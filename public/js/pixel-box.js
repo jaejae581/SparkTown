@@ -46,6 +46,7 @@ export class PixelBoxEngine {
 
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: 1.6 },
+      enableSleeping: true,
       positionIterations: 10,
       velocityIterations: 8
     });
@@ -96,11 +97,8 @@ export class PixelBoxEngine {
     window.addEventListener('pointerup', this._onPointerUp);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
-    let lastTime = performance.now();
-    const loop = (now) => {
-      const dt = Math.min(20, Math.max(8, now - lastTime));
-      lastTime = now;
-      Matter.Engine.update(this.engine, dt);
+    const loop = () => {
+      Matter.Engine.update(this.engine, 1000 / 60);
       this.draw();
       this.rafId = requestAnimationFrame(loop);
     };
@@ -197,6 +195,7 @@ export class PixelBoxEngine {
       const hits = Matter.Query.point(this.iconBodies, pt);
       if (hits.length > 0) {
         const iconBody = hits[hits.length - 1];
+        Matter.Sleeping.set(iconBody, false);
         Matter.Body.setAngularVelocity(iconBody, 0.22);
         Matter.Body.setVelocity(iconBody, {
           x: iconBody.velocity.x + (Math.random() - 0.5) * 2,
@@ -217,6 +216,7 @@ export class PixelBoxEngine {
 
     e.preventDefault();
     const iconBody = hits[hits.length - 1];
+    Matter.Sleeping.set(iconBody, false);
     const dir = e.deltaY > 0 ? 1 : -1;
     Matter.Body.setAngularVelocity(iconBody, dir * 0.18);
     this.emitIconsState();
@@ -286,17 +286,20 @@ export class PixelBoxEngine {
       const half = ICON_SIZE / 2;
       const parts = rects.map((r) =>
         Matter.Bodies.rectangle(x - half + r.x, y - half + r.y, r.w, r.h, {
-          restitution: 0.3,
-          friction: 0.4
+          restitution: 0.12,
+          friction: 0.6,
+          frictionStatic: 1.0
         })
       );
 
       const compound = Matter.Body.create({
         parts,
-        restitution: 0.3,
-        friction: 0.4,
-        frictionAir: 0.015,
+        restitution: 0.12,
+        friction: 0.6,
+        frictionStatic: 1.0,
+        frictionAir: 0.02,
         density: 0.003,
+        sleepThreshold: 25,
         plugin: {
           kind: 'icon',
           iconId,
