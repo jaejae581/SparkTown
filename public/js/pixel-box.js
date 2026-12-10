@@ -1,9 +1,8 @@
 import { getPixelIconUrl } from './shop-items.js';
 
 const PIXEL_COLORS = ['#ffd166', '#2dd4bf', '#38bdf8', '#ef476f', '#10b981'];
-// pixelarticons는 24x24 그리드이므로 ICON_SIZE = 24 * PIXEL_SIZE로 1:1 도트 크기 일치
-const PIXEL_SIZE = 3;
-const ICON_SIZE = 24 * PIXEL_SIZE; // 72px
+const PIXEL_SIZE = 5;
+const ICON_SIZE = 48;
 const MAX_PHYSICS_PIXELS = 800;
 
 export class PixelBoxEngine {
@@ -42,24 +41,38 @@ export class PixelBoxEngine {
     this.resize();
 
     this.engine = Matter.Engine.create({
-      gravity: { x: 0, y: 1.15 },
+      gravity: { x: 0, y: 1.6 },
       positionIterations: 10,
       velocityIterations: 8
     });
 
     this.buildWalls();
 
-    // 마우스/터치 드래그 물리 제약
+    // 마우스/터치 드래그 물리 제약 (부드럽게 잡고 날아가지 않도록 감쇠 적용)
     const mouse = Matter.Mouse.create(this.canvas);
     this.mouseConstraint = Matter.MouseConstraint.create(this.engine, {
       mouse,
       constraint: {
-        stiffness: 0.22,
-        damping: 0.1,
+        stiffness: 0.12,
+        damping: 0.25,
         render: { visible: false }
       }
     });
     Matter.Composite.add(this.engine.world, this.mouseConstraint);
+
+    // 최대 속도 제한으로 픽셀이 공중으로 튀어 날아가는 현상 방지
+    Matter.Events.on(this.engine, 'beforeUpdate', () => {
+      const maxSpeed = 12;
+      for (const b of this.pixelBodies) {
+        if (b.speed > maxSpeed) {
+          const ratio = maxSpeed / b.speed;
+          Matter.Body.setVelocity(b, {
+            x: b.velocity.x * ratio,
+            y: b.velocity.y * ratio
+          });
+        }
+      }
+    });
 
     // 드래그 종료 시 아이콘 위치/각도 저장
     Matter.Events.on(this.mouseConstraint, 'enddrag', (evt) => {
@@ -175,29 +188,7 @@ export class PixelBoxEngine {
 
   handlePointerMove(e) {
     if (!this.isPointerDown || !this.engine) return;
-    const pt = this.getCanvasPoint(e);
-    const prev = this.lastPointerPos || pt;
-    const vx = pt.x - prev.x;
-    const vy = pt.y - prev.y;
-    this.lastPointerPos = pt;
-
-    // 커서 주변 작은 픽셀들을 손으로 휘젓듯 촤르륵 밀어내는 효과
-    if (Math.hypot(vx, vy) > 0.5) {
-      const Matter = window.Matter;
-      const radius = 24;
-      for (const b of this.pixelBodies) {
-        const dx = b.position.x - pt.x;
-        const dy = b.position.y - pt.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < radius) {
-          const factor = (1 - dist / radius) * 0.00018;
-          Matter.Body.applyForce(b, b.position, {
-            x: vx * factor,
-            y: vy * factor - 0.00008
-          });
-        }
-      }
-    }
+    this.lastPointerPos = this.getCanvasPoint(e);
   }
 
   handlePointerUp(e) {
@@ -282,10 +273,10 @@ export class PixelBoxEngine {
     const color = PIXEL_COLORS[idx % PIXEL_COLORS.length];
 
     const body = Matter.Bodies.rectangle(x, y, PIXEL_SIZE, PIXEL_SIZE, {
-      restitution: 0.25,
-      friction: 0.25,
-      frictionAir: 0.005,
-      density: 0.001,
+      restitution: 0.15,
+      friction: 0.35,
+      frictionAir: 0.025,
+      density: 0.002,
       plugin: { kind: 'pixel', color, size: PIXEL_SIZE }
     });
 
@@ -318,11 +309,11 @@ export class PixelBoxEngine {
         : Math.max(half, this.height - half - 20);
 
     const body = Matter.Bodies.rectangle(x, y, ICON_SIZE, ICON_SIZE, {
-      chamfer: { radius: 10 },
-      restitution: 0.38,
-      friction: 0.35,
-      frictionAir: 0.008,
-      density: 0.0025,
+      chamfer: { radius: 8 },
+      restitution: 0.3,
+      friction: 0.4,
+      frictionAir: 0.015,
+      density: 0.003,
       angle: (angleDeg * Math.PI) / 180,
       plugin: { kind: 'icon', iconId, color, size: ICON_SIZE }
     });
