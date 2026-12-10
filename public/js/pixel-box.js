@@ -5,6 +5,34 @@ const PIXEL_SIZE = 5;
 const ICON_SIZE = 48;
 const MAX_PHYSICS_PIXELS = 800;
 
+// Andrew's Monotone Chain: 점 집합에서 볼록 껍질(Convex Hull) 추출
+function computeConvexHull(points) {
+  if (points.length <= 3) return points;
+  const sorted = [...points].sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+  const lower = [];
+  for (const p of sorted) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+
+  const upper = [];
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const p = sorted[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
 export class PixelBoxEngine {
   constructor(canvas, onIconsChange = null) {
     this.canvas = canvas;
@@ -17,7 +45,7 @@ export class PixelBoxEngine {
     this.pixelBodies = [];
     this.iconBodies = [];
     this.imageCache = new Map();
-    this.shapeCache = new Map(); // key -> { rects: [{x,y,w,h}] } (0~ICON_SIZE 기준)
+    this.hullCache = new Map(); // iconId -> [{x, y}] (0~ICON_SIZE 기준)
     this.rafId = null;
 
     this.width = 400;
@@ -27,7 +55,6 @@ export class PixelBoxEngine {
 
     this._onResize = () => this.resize();
     this._onPointerDown = (e) => this.handlePointerDown(e);
-    this._onPointerMove = (e) => this.handlePointerMove(e);
     this._onPointerUp = (e) => this.handlePointerUp(e);
     this._onWheel = (e) => this.handleWheel(e);
   }
@@ -39,16 +66,15 @@ export class PixelBoxEngine {
     this.stop();
     this.resize();
 
-    // 상점 아이콘 이미지 미리 로드 (실루엣 충돌체 캐시 준비)
     SHOP_ITEMS.forEach((item) => {
       this.getIconImage(item.id, item.color);
     });
 
     this.engine = Matter.Engine.create({
-      gravity: { x: 0, y: 1.6 },
+      gravity: { x: 0, y: 1.5 },
       enableSleeping: true,
-      positionIterations: 10,
-      velocityIterations: 8
+      positionIterations: 8,
+      velocityIterations: 6
     });
 
     this.buildWalls();
@@ -57,7 +83,7 @@ export class PixelBoxEngine {
     this.mouseConstraint = Matter.MouseConstraint.create(this.engine, {
       mouse,
       constraint: {
-        stiffness: 0.12,
+        stiffness: 0.14,
         damping: 0.25,
         render: { visible: false }
       }
@@ -66,13 +92,55 @@ export class PixelBoxEngine {
 
     Matter.Events.on(this.engine, 'beforeUpdate', () => {
       const maxSpeed = 12;
-      for (const b of this.pixelBodies) {
+      const maxSpin = 0.25;
+      const all = [...this.pixelBodies, ...this.iconBodies];
+      for (const b of all) {
+        if (b.isSleeping) continue;
         if (b.speed > maxSpeed) {
           const ratio = maxSpeed / b.speed;
           Matter.Body.setVelocity(b, {
             x: b.velocity.x * ratio,
             y: b.velocity.y * ratio
           });
+        }
+        if (Math.abs(b.angularVelocity) > maxSpin) {
+          Matter.Body.setAngularVelocity(b, Math.sign(b.angularVelocity) * maxSpin);
+        }
+      }
+    });
+
+    Matter.Events.on(this.engine, 'afterUpdate', () => {
+      const all = [...this.pixelBodies, ...this.iconBodies];
+      for (const b of all) {
+        if (b.isSleeping) continue;
+        if (!b.plugin.entered && b.bounds.min.y >= 0) {
+          b.plugin.entered = true;
+        }
+
+        let dx = 0;
+        let dy = 0;
+        let vx = b.velocity.x;
+        let vy = b.velocity.y;
+
+        if (b.bounds.min.x < 0) {
+          dx = -b.bounds.min.x;
+          if (vx < 0) vx = 0;
+        } else if (b.bounds.max.x > this.width) {
+          dx = this.width - b.bounds.max.x;
+          if (vx > 0) vx = 0;
+        }
+
+        if (b.bounds.max.y > this.height) {
+          dy = this.height - b.bounds.max.y;
+          if (vy > 0) vy = 0;
+        } else if (b.plugin.entered && b.bounds.min.y < 0) {
+          dy = -b.bounds.min.y;
+          if (vy < 0) vy = Math.abs(vy) * 0.15;
+        }
+
+        if (dx !== 0 || dy !== 0) {
+          Matter.Body.translate(b, { x: dx, y: dy });
+          Matter.Body.setVelocity(b, { x: vx, y: vy });
         }
       }
     });
@@ -93,7 +161,6 @@ export class PixelBoxEngine {
 
     window.addEventListener('resize', this._onResize);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
-    window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
@@ -111,7 +178,6 @@ export class PixelBoxEngine {
 
     window.removeEventListener('resize', this._onResize);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
-    window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
     this.canvas.removeEventListener('wheel', this._onWheel);
 
@@ -136,9 +202,21 @@ export class PixelBoxEngine {
     const w = this.width;
     const h = this.height;
     this.walls = [
-      Matter.Bodies.rectangle(w / 2, h + t / 2, w + t * 2, t, { isStatic: true, friction: 0.6 }),
-      Matter.Bodies.rectangle(-t / 2, h / 2, t, h * 3, { isStatic: true, friction: 0.3 }),
-      Matter.Bodies.rectangle(w + t / 2, h / 2, t, h * 3, { isStatic: true, friction: 0.3 }),
+      Matter.Bodies.rectangle(w / 2, h + t / 2, w + t * 2, t, {
+        isStatic: true,
+        friction: 0.8,
+        slop: 0.01
+      }),
+      Matter.Bodies.rectangle(-t / 2, h / 2, t, h * 3, {
+        isStatic: true,
+        friction: 0.4,
+        slop: 0.01
+      }),
+      Matter.Bodies.rectangle(w + t / 2, h / 2, t, h * 3, {
+        isStatic: true,
+        friction: 0.4,
+        slop: 0.01
+      }),
       Matter.Bodies.rectangle(w / 2, -h, w + t * 2, t, { isStatic: true })
     ];
     Matter.Composite.add(this.engine.world, this.walls);
@@ -178,10 +256,6 @@ export class PixelBoxEngine {
     this.pointerDownPos = this.getCanvasPoint(e);
   }
 
-  handlePointerMove() {
-    // 드래그는 Matter.MouseConstraint가 처리
-  }
-
   handlePointerUp(e) {
     if (!this.isPointerDown) return;
     this.isPointerDown = false;
@@ -198,10 +272,10 @@ export class PixelBoxEngine {
         Matter.Sleeping.set(iconBody, false);
         Matter.Body.setAngularVelocity(iconBody, 0.22);
         Matter.Body.setVelocity(iconBody, {
-          x: iconBody.velocity.x + (Math.random() - 0.5) * 2,
-          y: -2.2
+          x: iconBody.velocity.x + (Math.random() - 0.5) * 1.5,
+          y: -2.0
         });
-        setTimeout(() => this.emitIconsState(), 400);
+        setTimeout(() => this.emitIconsState(), 500);
       }
     }
     this.pointerDownPos = null;
@@ -234,14 +308,12 @@ export class PixelBoxEngine {
     this.onIconsChange(icons);
   }
 
-  // 아이콘 SVG에서 8x8 블록 단위로 실제 불투명 영역을 추출하여 단순화된 사각형 파트 생성
-  buildSilhouetteRects(img, iconId) {
-    if (this.shapeCache.has(iconId)) {
-      return this.shapeCache.get(iconId);
+  // 아이콘의 실제 불투명 픽셀 끝점을 감싸는 단일 볼록 다각형(Convex Hull) 추출
+  buildConvexHull(img, iconId) {
+    if (this.hullCache.has(iconId)) {
+      return this.hullCache.get(iconId);
     }
-    const grid = 6;
-    const cell = ICON_SIZE / grid; // 8px
-    const rects = [];
+    const pts = [];
 
     try {
       const off = document.createElement('canvas');
@@ -253,95 +325,87 @@ export class PixelBoxEngine {
       octx.drawImage(img, 0, 0, ICON_SIZE, ICON_SIZE);
       const data = octx.getImageData(0, 0, ICON_SIZE, ICON_SIZE).data;
 
-      const hasOpaqueInBlock = (gx, gy) => {
-        const startX = gx * cell;
-        const startY = gy * cell;
-        for (let py = startY; py < startY + cell; py++) {
-          for (let px = startX; px < startX + cell; px++) {
-            if (data[(py * ICON_SIZE + px) * 4 + 3] > 30) return true;
+      // 각 행의 최좌측/최우측 불투명 픽셀 모서리를 수집해 정확한 외곽 Convex Hull 생성
+      for (let y = 0; y < ICON_SIZE; y++) {
+        let minX = -1;
+        let maxX = -1;
+        for (let x = 0; x < ICON_SIZE; x++) {
+          if (data[(y * ICON_SIZE + x) * 4 + 3] > 30) {
+            if (minX === -1) minX = x;
+            maxX = x;
           }
         }
-        return false;
-      };
-
-      for (let y = 0; y < grid; y++) {
-        let runStart = -1;
-        for (let x = 0; x <= grid; x++) {
-          const solid = x < grid ? hasOpaqueInBlock(x, y) : false;
-          if (solid && runStart === -1) {
-            runStart = x;
-          } else if (!solid && runStart !== -1) {
-            const rw = (x - runStart) * cell;
-            const rh = cell;
-            const cx = runStart * cell + rw / 2;
-            const cy = y * cell + rh / 2;
-            rects.push({ x: cx, y: cy, w: rw, h: rh });
-            runStart = -1;
-          }
+        if (minX !== -1) {
+          pts.push({ x: minX, y });
+          pts.push({ x: maxX + 1, y });
+          pts.push({ x: minX, y: y + 1 });
+          pts.push({ x: maxX + 1, y: y + 1 });
         }
       }
     } catch (_) {
       return null;
     }
 
-    if (rects.length === 0) return null;
-    this.shapeCache.set(iconId, rects);
-    return rects;
+    if (pts.length < 3) return null;
+    const hull = computeConvexHull(pts);
+    if (hull.length < 3) return null;
+
+    this.hullCache.set(iconId, hull);
+    return hull;
   }
 
   createIconMatterBody(iconId, color, x, y, angleRad) {
     const Matter = window.Matter;
-    const rects = this.shapeCache.get(iconId);
+    const hull = this.hullCache.get(iconId);
 
-    if (rects && rects.length > 0) {
+    if (hull && hull.length >= 3) {
       const half = ICON_SIZE / 2;
-      const parts = rects.map((r) =>
-        Matter.Bodies.rectangle(x - half + r.x, y - half + r.y, r.w, r.h, {
+      const localVerts = hull.map((p) => ({ x: p.x - half, y: p.y - half }));
+      const centre = Matter.Vertices.centre(localVerts);
+
+      const body = Matter.Bodies.fromVertices(
+        x + centre.x,
+        y + centre.y,
+        [localVerts],
+        {
           restitution: 0.05,
-          friction: 0.7,
+          friction: 0.8,
           frictionStatic: 1.0,
-          slop: 0.05
-        })
+          frictionAir: 0.03,
+          density: 0.003,
+          slop: 0.01,
+          sleepThreshold: 15,
+          plugin: {
+            kind: 'icon',
+            iconId,
+            color,
+            size: ICON_SIZE,
+            shapeBuilt: true,
+            drawOffset: { x: centre.x, y: centre.y }
+          }
+        },
+        false,
+        0.01,
+        0
       );
 
-      const compound = Matter.Body.create({
-        parts,
-        restitution: 0.05,
-        friction: 0.7,
-        frictionStatic: 1.0,
-        frictionAir: 0.035,
-        density: 0.003,
-        slop: 0.05,
-        sleepThreshold: 12,
-        plugin: {
-          kind: 'icon',
-          iconId,
-          color,
-          size: ICON_SIZE,
-          shapeBuilt: true,
-          drawOffset: { x: 0, y: 0 }
+      if (body) {
+        if (angleRad) {
+          Matter.Body.setAngle(body, angleRad);
         }
-      });
-
-      // Body.create 이후 실제 position은 무게중심이므로, 이미지 중심(x, y)과의 차이를 저장
-      compound.plugin.drawOffset = {
-        x: compound.position.x - x,
-        y: compound.position.y - y
-      };
-
-      if (angleRad) {
-        Matter.Body.setAngle(compound, angleRad);
+        return body;
       }
-      return compound;
     }
 
-    // 이미지 로드 전 임시 바디 (로드 완료 시 실루엣 바디로 교체)
     return Matter.Bodies.rectangle(x, y, ICON_SIZE, ICON_SIZE, {
       chamfer: { radius: 8 },
-      restitution: 0.3,
-      friction: 0.4,
-      frictionAir: 0.015,
+      restitution: 0.05,
+      friction: 0.8,
+      frictionStatic: 1.0,
+      frictionAir: 0.03,
       density: 0.003,
+      slop: 0.01,
+      sleepThreshold: 15,
       angle: angleRad,
       plugin: {
         kind: 'icon',
@@ -356,8 +420,8 @@ export class PixelBoxEngine {
 
   upgradeIconBodies(iconId, img) {
     if (!this.engine || !window.Matter) return;
-    const rects = this.buildSilhouetteRects(img, iconId);
-    if (!rects) return;
+    const hull = this.buildConvexHull(img, iconId);
+    if (!hull) return;
 
     const Matter = window.Matter;
     for (let i = 0; i < this.iconBodies.length; i++) {
@@ -410,18 +474,21 @@ export class PixelBoxEngine {
     const pad = 14;
     const x = pad + Math.random() * Math.max(10, this.width - pad * 2);
     const y = animateDrop
-      ? 12
+      ? -PIXEL_SIZE
       : Math.max(20, this.height - 40 - Math.random() * 80);
 
     const idx = colorIndex !== null ? colorIndex : Math.floor(Math.random() * PIXEL_COLORS.length);
     const color = PIXEL_COLORS[idx % PIXEL_COLORS.length];
 
     const body = Matter.Bodies.rectangle(x, y, PIXEL_SIZE, PIXEL_SIZE, {
-      restitution: 0.15,
-      friction: 0.35,
+      restitution: 0.05,
+      friction: 0.6,
+      frictionStatic: 1.0,
       frictionAir: 0.025,
       density: 0.002,
-      plugin: { kind: 'pixel', color, size: PIXEL_SIZE }
+      slop: 0.01,
+      sleepThreshold: 15,
+      plugin: { kind: 'pixel', color, size: PIXEL_SIZE, entered: !animateDrop }
     });
 
     if (animateDrop) {
@@ -441,7 +508,7 @@ export class PixelBoxEngine {
     const angleDeg = Number(iconObj.angle) || 0;
     const img = this.getIconImage(iconId, color);
     if (img.complete && img.naturalWidth > 0) {
-      this.buildSilhouetteRects(img, iconId);
+      this.buildConvexHull(img, iconId);
     }
 
     const hasSavedPos = Number.isFinite(iconObj.rx) && Number.isFinite(iconObj.ry);
@@ -458,8 +525,8 @@ export class PixelBoxEngine {
     const body = this.createIconMatterBody(iconId, color, x, y, (angleDeg * Math.PI) / 180);
 
     if (animateDrop) {
-      Matter.Body.setVelocity(body, { x: (Math.random() - 0.5) * 2.2, y: 1.5 });
-      Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.08);
+      Matter.Body.setVelocity(body, { x: (Math.random() - 0.5) * 2.0, y: 1.5 });
+      Matter.Body.setAngularVelocity(body, (Math.random() - 0.5) * 0.06);
     }
 
     this.iconBodies.push(body);
@@ -500,7 +567,7 @@ export class PixelBoxEngine {
       ctx.restore();
     }
 
-    // 2. pixelarticons 아이콘 렌더링 (무게중심 오프셋 보정)
+    // 2. pixelarticons 아이콘 렌더링 (Convex Hull 무게중심 보정)
     for (const b of this.iconBodies) {
       const s = ICON_SIZE;
       const img = this.getIconImage(b.plugin.iconId, b.plugin.color);
