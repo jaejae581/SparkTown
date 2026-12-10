@@ -1,4 +1,4 @@
-import { getPixelIconUrl } from './shop-items.js';
+import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
 
 const PIXEL_COLORS = ['#ffd166', '#2dd4bf', '#38bdf8', '#ef476f', '#10b981'];
 const PIXEL_SIZE = 5;
@@ -12,19 +12,18 @@ export class PixelBoxEngine {
     this.onIconsChange = onIconsChange;
 
     this.engine = null;
-    this.runner = null;
     this.mouseConstraint = null;
     this.walls = [];
     this.pixelBodies = [];
     this.iconBodies = [];
     this.imageCache = new Map();
+    this.shapeCache = new Map(); // key -> { rects: [{x,y,w,h}] } (0~ICON_SIZE 기준)
     this.rafId = null;
 
     this.width = 400;
     this.height = 420;
     this.pointerDownPos = null;
     this.isPointerDown = false;
-    this.lastPointerPos = null;
 
     this._onResize = () => this.resize();
     this._onPointerDown = (e) => this.handlePointerDown(e);
@@ -40,6 +39,11 @@ export class PixelBoxEngine {
     this.stop();
     this.resize();
 
+    // 상점 아이콘 이미지 미리 로드 (실루엣 충돌체 캐시 준비)
+    SHOP_ITEMS.forEach((item) => {
+      this.getIconImage(item.id, item.color);
+    });
+
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: 1.6 },
       positionIterations: 10,
@@ -48,7 +52,6 @@ export class PixelBoxEngine {
 
     this.buildWalls();
 
-    // 마우스/터치 드래그 물리 제약 (부드럽게 잡고 날아가지 않도록 감쇠 적용)
     const mouse = Matter.Mouse.create(this.canvas);
     this.mouseConstraint = Matter.MouseConstraint.create(this.engine, {
       mouse,
@@ -60,7 +63,6 @@ export class PixelBoxEngine {
     });
     Matter.Composite.add(this.engine.world, this.mouseConstraint);
 
-    // 최대 속도 제한으로 픽셀이 공중으로 튀어 날아가는 현상 방지
     Matter.Events.on(this.engine, 'beforeUpdate', () => {
       const maxSpeed = 12;
       for (const b of this.pixelBodies) {
@@ -74,14 +76,12 @@ export class PixelBoxEngine {
       }
     });
 
-    // 드래그 종료 시 아이콘 위치/각도 저장
     Matter.Events.on(this.mouseConstraint, 'enddrag', (evt) => {
       if (evt?.body?.plugin?.kind === 'icon') {
         this.emitIconsState();
       }
     });
 
-    // 초기 보유 픽셀 및 아이콘 배치 (하단에서 자연스럽게 낙하/정착)
     const count = Math.min(MAX_PHYSICS_PIXELS, initialPixelCount);
     for (let i = 0; i < count; i++) {
       this.spawnPixel(false, i);
@@ -138,13 +138,9 @@ export class PixelBoxEngine {
     const w = this.width;
     const h = this.height;
     this.walls = [
-      // 바닥
       Matter.Bodies.rectangle(w / 2, h + t / 2, w + t * 2, t, { isStatic: true, friction: 0.6 }),
-      // 왼쪽 벽
       Matter.Bodies.rectangle(-t / 2, h / 2, t, h * 3, { isStatic: true, friction: 0.3 }),
-      // 오른쪽 벽
       Matter.Bodies.rectangle(w + t / 2, h / 2, t, h * 3, { isStatic: true, friction: 0.3 }),
-      // 천장 (너무 높게 튀어나가지 않도록)
       Matter.Bodies.rectangle(w / 2, -h, w + t * 2, t, { isStatic: true })
     ];
     Matter.Composite.add(this.engine.world, this.walls);
@@ -181,14 +177,11 @@ export class PixelBoxEngine {
 
   handlePointerDown(e) {
     this.isPointerDown = true;
-    const pt = this.getCanvasPoint(e);
-    this.pointerDownPos = pt;
-    this.lastPointerPos = pt;
+    this.pointerDownPos = this.getCanvasPoint(e);
   }
 
-  handlePointerMove(e) {
-    if (!this.isPointerDown || !this.engine) return;
-    this.lastPointerPos = this.getCanvasPoint(e);
+  handlePointerMove() {
+    // 드래그는 Matter.MouseConstraint가 처리
   }
 
   handlePointerUp(e) {
@@ -199,7 +192,6 @@ export class PixelBoxEngine {
       ? Math.hypot(pt.x - this.pointerDownPos.x, pt.y - this.pointerDownPos.y)
       : 999;
 
-    // 짧은 클릭 시 해당 위치 아이콘에 회전 토크 부여 (데굴데굴)
     if (moved < 5 && this.engine) {
       const Matter = window.Matter;
       const hits = Matter.Query.point(this.iconBodies, pt);
@@ -214,7 +206,6 @@ export class PixelBoxEngine {
       }
     }
     this.pointerDownPos = null;
-    this.lastPointerPos = null;
   }
 
   handleWheel(e) {
@@ -243,11 +234,144 @@ export class PixelBoxEngine {
     this.onIconsChange(icons);
   }
 
+  // 아이콘 SVG에서 실제 불투명 픽셀 영역만 추출하여 가로 연속 사각형(run-length) 목록 생성
+  buildSilhouetteRects(img, iconId) {
+    if (this.shapeCache.has(iconId)) {
+      return this.shapeCache.get(iconId);
+    }
+    const grid = 24;
+    const cell = ICON_SIZE / grid; // 2px
+    const rects = [];
+
+    try {
+      const off = document.createElement('canvas');
+      off.width = grid;
+      off.height = grid;
+      const octx = off.getContext('2d');
+      octx.clearRect(0, 0, grid, grid);
+      octx.drawImage(img, 0, 0, grid, grid);
+      const data = octx.getImageData(0, 0, grid, grid).data;
+
+      for (let y = 0; y < grid; y++) {
+        let runStart = -1;
+        for (let x = 0; x <= grid; x++) {
+          const alpha = x < grid ? data[(y * grid + x) * 4 + 3] : 0;
+          const solid = alpha > 40;
+          if (solid && runStart === -1) {
+            runStart = x;
+          } else if (!solid && runStart !== -1) {
+            const rw = (x - runStart) * cell;
+            const rh = cell;
+            const cx = runStart * cell + rw / 2;
+            const cy = y * cell + rh / 2;
+            rects.push({ x: cx, y: cy, w: rw, h: rh });
+            runStart = -1;
+          }
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+
+    if (rects.length === 0) return null;
+    this.shapeCache.set(iconId, rects);
+    return rects;
+  }
+
+  createIconMatterBody(iconId, color, x, y, angleRad) {
+    const Matter = window.Matter;
+    const rects = this.shapeCache.get(iconId);
+
+    if (rects && rects.length > 0) {
+      const half = ICON_SIZE / 2;
+      const parts = rects.map((r) =>
+        Matter.Bodies.rectangle(x - half + r.x, y - half + r.y, r.w, r.h, {
+          restitution: 0.3,
+          friction: 0.4
+        })
+      );
+
+      const compound = Matter.Body.create({
+        parts,
+        restitution: 0.3,
+        friction: 0.4,
+        frictionAir: 0.015,
+        density: 0.003,
+        plugin: {
+          kind: 'icon',
+          iconId,
+          color,
+          size: ICON_SIZE,
+          shapeBuilt: true,
+          drawOffset: { x: 0, y: 0 }
+        }
+      });
+
+      // Body.create 이후 실제 position은 무게중심이므로, 이미지 중심(x, y)과의 차이를 저장
+      compound.plugin.drawOffset = {
+        x: compound.position.x - x,
+        y: compound.position.y - y
+      };
+
+      if (angleRad) {
+        Matter.Body.setAngle(compound, angleRad);
+      }
+      return compound;
+    }
+
+    // 이미지 로드 전 임시 바디 (로드 완료 시 실루엣 바디로 교체)
+    return Matter.Bodies.rectangle(x, y, ICON_SIZE, ICON_SIZE, {
+      chamfer: { radius: 8 },
+      restitution: 0.3,
+      friction: 0.4,
+      frictionAir: 0.015,
+      density: 0.003,
+      angle: angleRad,
+      plugin: {
+        kind: 'icon',
+        iconId,
+        color,
+        size: ICON_SIZE,
+        shapeBuilt: false,
+        drawOffset: { x: 0, y: 0 }
+      }
+    });
+  }
+
+  upgradeIconBodies(iconId, img) {
+    if (!this.engine || !window.Matter) return;
+    const rects = this.buildSilhouetteRects(img, iconId);
+    if (!rects) return;
+
+    const Matter = window.Matter;
+    for (let i = 0; i < this.iconBodies.length; i++) {
+      const oldBody = this.iconBodies[i];
+      if (oldBody.plugin.iconId !== iconId || oldBody.plugin.shapeBuilt) continue;
+
+      const nextBody = this.createIconMatterBody(
+        iconId,
+        oldBody.plugin.color,
+        oldBody.position.x,
+        oldBody.position.y,
+        oldBody.angle
+      );
+      Matter.Body.setVelocity(nextBody, oldBody.velocity);
+      Matter.Body.setAngularVelocity(nextBody, oldBody.angularVelocity);
+
+      Matter.Composite.remove(this.engine.world, oldBody);
+      Matter.Composite.add(this.engine.world, nextBody);
+      this.iconBodies[i] = nextBody;
+    }
+  }
+
   getIconImage(iconId, color) {
     const key = `${iconId}_${color}`;
     if (!this.imageCache.has(key)) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        this.upgradeIconBodies(iconId, img);
+      };
       img.src = getPixelIconUrl(iconId, color);
       this.imageCache.set(key, img);
     }
@@ -295,7 +419,10 @@ export class PixelBoxEngine {
     const iconId = iconObj.id;
     const color = iconObj.color || '#ffd166';
     const angleDeg = Number(iconObj.angle) || 0;
-    this.getIconImage(iconId, color);
+    const img = this.getIconImage(iconId, color);
+    if (img.complete && img.naturalWidth > 0) {
+      this.buildSilhouetteRects(img, iconId);
+    }
 
     const hasSavedPos = Number.isFinite(iconObj.rx) && Number.isFinite(iconObj.ry);
     const half = ICON_SIZE / 2;
@@ -308,15 +435,7 @@ export class PixelBoxEngine {
         ? -half
         : Math.max(half, this.height - half - 20);
 
-    const body = Matter.Bodies.rectangle(x, y, ICON_SIZE, ICON_SIZE, {
-      chamfer: { radius: 8 },
-      restitution: 0.3,
-      friction: 0.4,
-      frictionAir: 0.015,
-      density: 0.003,
-      angle: (angleDeg * Math.PI) / 180,
-      plugin: { kind: 'icon', iconId, color, size: ICON_SIZE }
-    });
+    const body = this.createIconMatterBody(iconId, color, x, y, (angleDeg * Math.PI) / 180);
 
     if (animateDrop) {
       Matter.Body.setVelocity(body, { x: (Math.random() - 0.5) * 2.2, y: 1.5 });
@@ -350,7 +469,7 @@ export class PixelBoxEngine {
       }
     }
 
-    // 1. 일반 픽셀 렌더링 (3x3 도트)
+    // 1. 일반 픽셀 렌더링
     for (const b of this.pixelBodies) {
       const s = PIXEL_SIZE;
       ctx.save();
@@ -361,19 +480,20 @@ export class PixelBoxEngine {
       ctx.restore();
     }
 
-    // 2. pixelarticons 아이콘 렌더링 (72x72 = 24x24 * 3px)
+    // 2. pixelarticons 아이콘 렌더링 (무게중심 오프셋 보정)
     for (const b of this.iconBodies) {
       const s = ICON_SIZE;
       const img = this.getIconImage(b.plugin.iconId, b.plugin.color);
+      const off = b.plugin.drawOffset || { x: 0, y: 0 };
       ctx.save();
       ctx.translate(b.position.x, b.position.y);
       ctx.rotate(b.angle);
       if (img.complete && img.naturalWidth > 0) {
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(img, -s / 2, -s / 2, s, s);
+        ctx.drawImage(img, -s / 2 - off.x, -s / 2 - off.y, s, s);
       } else {
         ctx.fillStyle = b.plugin.color;
-        ctx.fillRect(-s / 2 + 6, -s / 2 + 6, s - 12, s - 12);
+        ctx.fillRect(-s / 2 + 6 - off.x, -s / 2 + 6 - off.y, s - 12, s - 12);
       }
       ctx.restore();
     }
