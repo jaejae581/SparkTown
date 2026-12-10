@@ -73,8 +73,8 @@ export class PixelBoxEngine {
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: 1.5 },
       enableSleeping: true,
-      positionIterations: 8,
-      velocityIterations: 6
+      positionIterations: 16,
+      velocityIterations: 12
     });
 
     this.buildWalls();
@@ -83,14 +83,22 @@ export class PixelBoxEngine {
     this.mouseConstraint = Matter.MouseConstraint.create(this.engine, {
       mouse,
       constraint: {
-        stiffness: 0.14,
-        damping: 0.25,
+        stiffness: 0.05,
+        damping: 0.3,
         render: { visible: false }
       }
     });
     Matter.Composite.add(this.engine.world, this.mouseConstraint);
 
     Matter.Events.on(this.engine, 'beforeUpdate', () => {
+      // 마우스가 벽 바깥으로 끌고 가며 다른 물체를 욱여넣지 못하도록 목표점 클램프
+      if (this.mouseConstraint?.body) {
+        const half = (this.mouseConstraint.body.plugin?.size || PIXEL_SIZE) / 2;
+        const ptA = this.mouseConstraint.constraint.pointA;
+        ptA.x = Math.max(half, Math.min(this.width - half, ptA.x));
+        ptA.y = Math.max(half, Math.min(this.height - half, ptA.y));
+      }
+
       const maxSpeed = 12;
       const maxSpin = 0.25;
       const all = [...this.pixelBodies, ...this.iconBodies];
@@ -110,6 +118,38 @@ export class PixelBoxEngine {
     });
 
     Matter.Events.on(this.engine, 'afterUpdate', () => {
+      // 1. 아이콘 간 겹침이 발생하면 즉시 위치 기반으로 분리 (샌드위치 압박 차단)
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < this.iconBodies.length; i++) {
+          for (let j = i + 1; j < this.iconBodies.length; j++) {
+            const a = this.iconBodies[i];
+            const b = this.iconBodies[j];
+            const col = Matter.Collision.collides(a, b);
+            if (!col || !col.collided || col.depth <= 0.3) continue;
+
+            const nx = col.normal.x;
+            const ny = col.normal.y;
+            const dot = (a.position.x - b.position.x) * nx + (a.position.y - b.position.y) * ny;
+            const sign = dot >= 0 ? 1 : -1;
+            const sepX = nx * col.depth * sign;
+            const sepY = ny * col.depth * sign;
+
+            const aPinnedWall = a.bounds.min.x <= 1 || a.bounds.max.x >= this.width - 1 || a.bounds.max.y >= this.height - 1;
+            const bPinnedWall = b.bounds.min.x <= 1 || b.bounds.max.x >= this.width - 1 || b.bounds.max.y >= this.height - 1;
+
+            if (aPinnedWall && !bPinnedWall) {
+              Matter.Body.translate(b, { x: -sepX, y: -sepY });
+            } else if (!aPinnedWall && bPinnedWall) {
+              Matter.Body.translate(a, { x: sepX, y: sepY });
+            } else {
+              Matter.Body.translate(a, { x: sepX * 0.5, y: sepY * 0.5 });
+              Matter.Body.translate(b, { x: -sepX * 0.5, y: -sepY * 0.5 });
+            }
+          }
+        }
+      }
+
+      // 2. 벽/바닥/원웨이 천장 경계 보정
       const all = [...this.pixelBodies, ...this.iconBodies];
       for (const b of all) {
         if (b.isSleeping) continue;
@@ -162,6 +202,8 @@ export class PixelBoxEngine {
     window.addEventListener('resize', this._onResize);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
+    window.addEventListener('blur', this._onPointerUp);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
     const loop = () => {
@@ -179,6 +221,8 @@ export class PixelBoxEngine {
     window.removeEventListener('resize', this._onResize);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
+    window.removeEventListener('blur', this._onPointerUp);
     this.canvas.removeEventListener('wheel', this._onWheel);
 
     if (this.engine && window.Matter) {
@@ -257,8 +301,16 @@ export class PixelBoxEngine {
   }
 
   handlePointerUp(e) {
+    if (this.mouseConstraint) {
+      this.mouseConstraint.constraint.bodyB = null;
+      this.mouseConstraint.mouse.button = -1;
+    }
     if (!this.isPointerDown) return;
     this.isPointerDown = false;
+    if (!e || typeof e.clientX !== 'number') {
+      this.pointerDownPos = null;
+      return;
+    }
     const pt = this.getCanvasPoint(e);
     const moved = this.pointerDownPos
       ? Math.hypot(pt.x - this.pointerDownPos.x, pt.y - this.pointerDownPos.y)
