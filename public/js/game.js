@@ -2,6 +2,13 @@ import { saveStudentGameState, createInitialGameState } from './firebase-service
 import { generateMathProblem } from './math-engine.js';
 import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
 import { PixelBoxEngine } from './pixel-box.js';
+import {
+  isSoundEnabled,
+  setSoundEnabled,
+  playCorrectSound,
+  playWrongSound,
+  playBuySound
+} from './sound.js';
 import { showToast, showConfirmModal } from './ui.js';
 
 let session = null;
@@ -41,6 +48,16 @@ function renderTopStats() {
   document.getElementById('stat-pixels').textContent = px.toLocaleString('ko-KR');
 }
 
+function renderSettingsInfo() {
+  if (!session) return;
+  document.getElementById('setting-stu-name').textContent = session.student.name || '-';
+  document.getElementById('setting-class-name').textContent = session.teacherName || session.classCode || '-';
+  document.getElementById('setting-total-solved').textContent = (
+    session.student.gameState.totalSolved || 0
+  ).toLocaleString('ko-KR');
+  document.getElementById('setting-sound-toggle').checked = isSoundEnabled();
+}
+
 function renderShop() {
   const gs = session.student.gameState;
   const px = gs.pixels || 0;
@@ -77,6 +94,7 @@ function renderShop() {
         pixelBox.spawnIcon(newIcon, true);
       }
 
+      playBuySound();
       markDirty();
       renderTopStats();
       renderShop();
@@ -116,6 +134,7 @@ function submitMathAnswer() {
       pixelBox.spawnPixel(true);
     }
 
+    playCorrectSound();
     markDirty();
     renderTopStats();
     renderShop();
@@ -124,6 +143,7 @@ function submitMathAnswer() {
     gs.streak = 0;
     input.value = '';
     input.focus();
+    playWrongSound();
     markDirty();
     showToast('오답', 'error');
   }
@@ -147,8 +167,6 @@ export function startGameSession(sessionData, onLogout) {
   session = sessionData;
   session.student.gameState = normalizeGameState(session.student.gameState);
   onStudentLogoutCallback = onLogout;
-
-  document.getElementById('game-student-name').textContent = session.student.name;
 
   const canvas = document.getElementById('pixel-canvas');
   if (pixelBox) pixelBox.stop();
@@ -214,6 +232,25 @@ export function initGameEvents() {
     });
   });
 
+  // 설정 모달 열기/닫기
+  const settingsModal = document.getElementById('student-settings-modal');
+  document.getElementById('btn-open-settings').addEventListener('click', () => {
+    renderSettingsInfo();
+    settingsModal.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-settings').addEventListener('click', () => {
+    settingsModal.classList.add('hidden');
+  });
+  settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) {
+      settingsModal.classList.add('hidden');
+    }
+  });
+
+  document.getElementById('setting-sound-toggle').addEventListener('change', (e) => {
+    setSoundEnabled(e.target.checked);
+  });
+
   document.getElementById('btn-student-logout').addEventListener('click', async () => {
     const ok = await showConfirmModal({
       title: '■ 로그아웃',
@@ -222,6 +259,7 @@ export function initGameEvents() {
       danger: true
     });
     if (!ok) return;
+    settingsModal.classList.add('hidden');
     await flushSave();
     stopGameSession();
     if (onStudentLogoutCallback) onStudentLogoutCallback();

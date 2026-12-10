@@ -262,35 +262,24 @@
        3. 학생 메인 게임 화면 (#view-game: 좌/우 반반)
        ==================================================== -->
   <main id="view-game" class="view-section">
-    <header class="top-bar retro-window">
-      <div class="top-bar-left">
-        <span class="sys-tag">■ SPARKTOWN</span>
-        <strong id="game-student-name" class="header-title">학생</strong>
-      </div>
-      <div class="top-bar-right">
-        <div class="stat-chip stat-gold">
-          <span class="stat-label">픽셀</span>
-          <span id="stat-pixels" class="stat-value tabular-nums">0</span>
-        </div>
-        <button type="button" id="btn-student-logout" class="btn-danger btn-sm">로그아웃</button>
-      </div>
-    </header>
-
     <div class="game-split-layout">
-      <!-- 좌측 패널: 픽셀 낙하 & 꾸미기 공간 -->
+      <!-- 좌측 패널: 픽셀 박스 -->
       <section class="retro-window panel-box town-panel">
-        <div class="window-header">
-          <span class="sys-tag">■ PIXEL BOX</span>
-        </div>
-
         <div class="pixel-stage-wrap">
+          <div class="pixel-hud-overlay">
+            <span id="stat-pixels" class="pixel-hud-value tabular-nums">0</span>
+            <span class="pixel-hud-unit">PX</span>
+          </div>
           <canvas id="pixel-canvas" class="pixel-canvas"></canvas>
         </div>
       </section>
 
-      <!-- 우측 패널: 문제 풀기 / 상점 탭 -->
+      <!-- 우측 패널: 설정 톱니 + 문제 풀기 / 상점 탭 -->
       <section class="retro-window panel-box math-panel">
-        <div class="window-header">
+        <div class="window-header right-panel-header">
+          <button type="button" id="btn-open-settings" class="btn-icon-gear" aria-label="설정">
+            <img src="https://api.iconify.design/pixelarticons/sliders.svg?color=%2394a3b8" alt="설정" width="18" height="18" />
+          </button>
           <div class="right-tab-bar">
             <button type="button" class="right-tab-btn active" data-right-tab="math">문제 풀기</button>
             <button type="button" class="right-tab-btn" data-right-tab="shop">상점</button>
@@ -337,6 +326,44 @@
           <div id="shop-grid" class="shop-grid"></div>
         </div>
       </section>
+    </div>
+
+    <!-- 학생 설정 모달 -->
+    <div id="student-settings-modal" class="modal-overlay hidden">
+      <div class="modal-box retro-window">
+        <div class="window-header">
+          <span class="sys-tag">■ 설정</span>
+          <button type="button" id="btn-close-settings" class="btn-window-close" aria-label="닫기">
+            <svg viewBox="0 0 12 12" width="12" height="12" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" fill="none" aria-hidden="true">
+              <line x1="2" y1="2" x2="10" y2="10"></line>
+              <line x1="10" y1="2" x2="2" y2="10"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="settings-modal-body">
+          <div class="account-info-box">
+            <div class="account-row">
+              <span class="field-label">이름</span>
+              <strong id="setting-stu-name">-</strong>
+            </div>
+            <div class="account-row">
+              <span class="field-label">학급</span>
+              <strong id="setting-class-name" class="tabular-nums">-</strong>
+            </div>
+            <div class="account-row">
+              <span class="field-label">누적 정답</span>
+              <strong id="setting-total-solved" class="tabular-nums">0</strong>
+            </div>
+          </div>
+
+          <label class="check-row sound-toggle-row">
+            <input id="setting-sound-toggle" type="checkbox" checked />
+            <span>효과음</span>
+          </label>
+
+          <button type="button" id="btn-student-logout" class="btn-danger btn-full">로그아웃</button>
+        </div>
+      </div>
     </div>
   </main>
 
