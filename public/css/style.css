@@ -148,3 +148,926 @@ body {
 .clean-input:focus {
   border-color: var(--accent-mint);
 }
+
+.clean-input.uppercase-input {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ====================================================
+   BUTTON VARIANTS (0s hover snap, hard shadow)
+   ==================================================== */
+.btn-secondary,
+.btn-green,
+.btn-sky,
+.btn-danger {
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+  font-family: inherit;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 10px 14px;
+  font-size: 0.92rem;
+}
+
+.btn-primary {
+  padding: 10px 14px;
+  font-size: 0.95rem;
+}
+
+.btn-secondary {
+  background: var(--surface-dark);
+  color: var(--text-main);
+}
+.btn-secondary:hover {
+  background: #222b49;
+}
+
+.btn-green {
+  background: #10b981;
+  color: var(--text-dark);
+}
+.btn-green:hover {
+  background: #22c55e;
+}
+
+.btn-sky {
+  background: var(--accent-cyan);
+  color: var(--text-dark);
+}
+.btn-sky:hover {
+  background: #60a5fa;
+}
+
+.btn-danger {
+  background: var(--danger-color);
+  color: #ffffff;
+}
+.btn-danger:hover {
+  background: var(--danger-hover);
+}
+
+.btn-secondary:active,
+.btn-green:active,
+.btn-sky:active,
+.btn-danger:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none !important;
+}
+
+.btn-full {
+  width: 100%;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+/* ====================================================
+   VIEW CONTAINERS & WINDOW CHROME
+   ==================================================== */
+.view-section {
+  display: none;
+  min-height: 100vh;
+  padding: 16px;
+}
+
+.view-section.active {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.window-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--surface-header);
+  border-bottom: 2px solid var(--border-hard);
+}
+
+.sys-tag {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-mint);
+  white-space: nowrap;
+}
+
+.sys-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  background: var(--surface-dark);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* ====================================================
+   1. LOGIN VIEW
+   ==================================================== */
+.login-wrapper {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  overflow: hidden;
+}
+
+.login-hero {
+  padding: 22px 20px 14px;
+  text-align: center;
+}
+
+.brand-title {
+  font-size: 2.1rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--text-main);
+}
+
+.title-accent {
+  color: var(--danger-color);
+}
+
+.brand-sub {
+  margin-top: 4px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.tab-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 0 20px 14px;
+}
+
+.tab-btn {
+  padding: 9px 10px;
+  background: var(--surface-dark);
+  color: var(--text-muted);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab-btn:hover {
+  color: var(--text-main);
+  border-color: var(--text-muted);
+}
+
+.tab-btn.active {
+  background: var(--primary-color);
+  color: var(--text-dark);
+  border-color: var(--border-hard);
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.login-form {
+  padding: 0 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login-form-centered .field-label,
+.login-form-centered .clean-input {
+  text-align: center;
+}
+
+.teacher-modal-form {
+  padding: 18px 20px 20px;
+}
+
+.btn-window-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: var(--surface-dark);
+  color: var(--text-muted);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+}
+
+.btn-window-close:hover {
+  background: var(--danger-color);
+  color: #ffffff;
+}
+
+.btn-window-close:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.btn-corner-teacher {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  padding: 10px 18px;
+  background: var(--surface-panel);
+  color: var(--primary-color);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 50;
+}
+
+.btn-corner-teacher:hover {
+  background: #232d52;
+}
+
+.btn-corner-teacher:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+/* ====================================================
+   TOP BAR (TEACHER & GAME)
+   ==================================================== */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.top-bar-left,
+.top-bar-right,
+.top-bar-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.header-title {
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.class-code-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+}
+
+.pill-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.pill-value {
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: var(--primary-color);
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+}
+
+.stat-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.stat-gold .stat-value {
+  color: var(--primary-color);
+}
+
+.stat-gps .stat-value {
+  color: var(--accent-mint);
+}
+
+/* ====================================================
+   2. TEACHER DASHBOARD VIEW
+   ==================================================== */
+.teacher-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+  min-height: 0;
+}
+
+.panel-box {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.inline-form {
+  display: flex;
+  gap: 8px;
+  padding: 14px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.pin-input {
+  max-width: 120px;
+  text-align: center;
+  letter-spacing: 0.15em;
+}
+
+.roster-list-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 14px 14px;
+}
+
+.roster-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.roster-table th {
+  text-align: left;
+  padding: 8px 6px;
+  color: var(--text-muted);
+  font-weight: 700;
+  border-bottom: 2px solid var(--border-frame);
+  white-space: nowrap;
+}
+
+.roster-table td {
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--border-muted);
+  vertical-align: middle;
+}
+
+.roster-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-mini {
+  padding: 4px 8px;
+  font-size: 0.76rem;
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 #000;
+  font-family: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-mini:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #000;
+}
+
+.btn-mini-sky {
+  background: var(--accent-cyan);
+  color: var(--text-dark);
+}
+
+.btn-mini-danger {
+  background: var(--danger-color);
+  color: #fff;
+}
+
+.empty-state {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.settings-form {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.op-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.op-check-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 800;
+  font-size: 0.9rem;
+}
+
+.op-check-card input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary-color);
+}
+
+.range-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.preview-box .preview-expr {
+  padding: 10px 12px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  font-weight: 900;
+  color: var(--primary-color);
+  text-align: center;
+}
+
+.option-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-mint);
+}
+
+/* ====================================================
+   3. GAME SPLIT VIEW (LEFT TOWN / RIGHT MATH)
+   ==================================================== */
+.game-split-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  min-height: 0;
+}
+
+.town-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.town-guide-text {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.town-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: #0e1326;
+}
+
+.town-grid {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 1 / 1;
+}
+
+.town-grid.grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.town-grid.grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+.town-grid.grid-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.town-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 6px;
+}
+
+.town-tile.empty {
+  background: var(--surface-dark);
+  border-style: dashed;
+}
+
+.town-tile.occupied {
+  border-color: var(--border-hard);
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.town-tile.occupied:hover {
+  background: #232d52;
+}
+
+.town-tile.selected {
+  border-color: var(--primary-color);
+  background: #262b4d;
+  box-shadow: 0 0 0 2px var(--primary-color), var(--pixel-shadow-sm);
+}
+
+.tile-svg {
+  width: 56%;
+  height: 56%;
+  image-rendering: pixelated;
+}
+
+.tile-lv-badge {
+  font-size: 0.76rem;
+  font-weight: 900;
+  color: var(--primary-color);
+}
+
+.tile-gps-text {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent-mint);
+}
+
+.tile-empty-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.town-footer {
+  padding: 12px 14px;
+  border-top: 2px solid var(--border-hard);
+  background: var(--surface-header);
+}
+
+/* ====================================================
+   RIGHT PANEL: BOSS RAID & MATH
+   ==================================================== */
+.boss-card {
+  margin: 14px 14px 0;
+  padding: 12px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.boss-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.boss-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.boss-tag {
+  padding: 2px 7px;
+  background: var(--danger-color);
+  color: #fff;
+  border: 1.5px solid #000;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 900;
+}
+
+.boss-title {
+  font-size: 0.98rem;
+  font-weight: 900;
+}
+
+.boss-hp-text {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.boss-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.boss-sprite {
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+}
+
+.boss-bar-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hp-bar-track {
+  height: 16px;
+  background: #0a0d1a;
+  border: 2px solid #000;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.hp-bar-fill {
+  height: 100%;
+  background: var(--danger-color);
+  transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.boss-reward-text {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
+.math-box {
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.math-expr-wrap {
+  padding: 18px 14px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  text-align: center;
+}
+
+.math-problem-text {
+  font-size: 2.1rem;
+  font-weight: 900;
+  color: var(--text-main);
+  letter-spacing: 0.04em;
+}
+
+.math-feedback {
+  margin-top: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.math-feedback.correct {
+  color: var(--accent-mint);
+}
+
+.math-feedback.wrong {
+  color: var(--danger-color);
+}
+
+.math-answer-row {
+  display: flex;
+  gap: 8px;
+}
+
+.math-input {
+  flex: 1;
+  font-size: 1.35rem;
+  font-weight: 900;
+  text-align: center;
+}
+
+.btn-submit-math {
+  min-width: 96px;
+}
+
+.keypad-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.btn-key {
+  background: var(--surface-dark);
+  color: var(--text-main);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  font-family: inherit;
+  font-size: 1.2rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.btn-key:hover {
+  background: #232d52;
+}
+
+.btn-key:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.btn-key-sub {
+  background: #1d2542;
+  color: var(--primary-color);
+  font-size: 0.95rem;
+}
+
+/* ====================================================
+   MODAL & TOAST
+   ==================================================== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 13, 26, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 1000;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 380px;
+  overflow: hidden;
+}
+
+.modal-body {
+  padding: 18px 16px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-main);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.toast-container {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 1100;
+  pointer-events: none;
+}
+
+.toast-item {
+  padding: 10px 16px;
+  background: var(--surface-panel);
+  color: var(--text-main);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: 3px 3px 0px #000000;
+  font-size: 0.88rem;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: toastSlideIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-item.success {
+  border-color: #10b981;
+  color: #10b981;
+}
+
+.toast-item.error {
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
+
+@keyframes toastSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ====================================================
+   RESPONSIVE
+   ==================================================== */
+@media (max-width: 960px) {
+  .teacher-grid,
+  .game-split-layout {
+    grid-template-columns: 1fr;
+  }
+}

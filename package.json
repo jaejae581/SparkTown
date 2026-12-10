@@ -1,0 +1,10 @@
+{
+  "name": "sparktown",
+  "version": "1.0.0",
+  "description": "기본 연산 학습과 레트로 도트 마을 성장을 결합한 장기 누적형 Idle/Clicker 웹 앱",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "private": true
+}

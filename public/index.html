@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SPARKTOWN</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- ====================================================
+       1. 로그인 화면 (#view-login)
+       ==================================================== -->
+  <main id="view-login" class="view-section active">
+    <div class="login-wrapper">
+      <section class="retro-window login-card">
+        <div class="window-header">
+          <span class="sys-tag">■ SPARKTOWN</span>
+        </div>
+
+        <div class="login-hero">
+          <h1 class="brand-title">SPARKTOWN<span class="title-accent">!</span></h1>
+        </div>
+
+        <!-- 학생 로그인 폼 (기본 중앙 정렬) -->
+        <form id="form-student-login" class="login-form login-form-centered">
+          <div class="field-group">
+            <label for="stu-class-code" class="field-label">학급 코드</label>
+            <input
+              id="stu-class-code"
+              type="text"
+              class="clean-input uppercase-input"
+              maxlength="10"
+              placeholder="6자리 코드"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <div class="field-group">
+            <label for="stu-name" class="field-label">학생 이름</label>
+            <input
+              id="stu-name"
+              type="text"
+              class="clean-input"
+              maxlength="20"
+              placeholder="이름 입력"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <div class="field-group">
+            <label for="stu-pin" class="field-label">비밀번호 4자리</label>
+            <input
+              id="stu-pin"
+              type="password"
+              inputmode="numeric"
+              pattern="\d{4}"
+              maxlength="4"
+              class="clean-input tabular-nums"
+              placeholder="숫자 4자리"
+              autocomplete="off"
+              required
+            />
+          </div>
+          <button type="submit" class="btn-primary btn-full">입장</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- 우측 하단 교사 로그인 고정 버튼 -->
+    <button type="button" id="btn-open-teacher-login" class="btn-corner-teacher">교사 로그인</button>
+
+    <!-- 교사 로그인 모달 -->
+    <div id="teacher-login-modal" class="modal-overlay hidden">
+      <div class="modal-box retro-window">
+        <div class="window-header">
+          <span class="sys-tag">■ TEACHER LOGIN</span>
+          <button type="button" id="btn-close-teacher-modal" class="btn-window-close" aria-label="닫기">
+            <svg viewBox="0 0 12 12" width="12" height="12" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" fill="none" aria-hidden="true">
+              <line x1="2" y1="2" x2="10" y2="10"></line>
+              <line x1="10" y1="2" x2="2" y2="10"></line>
+            </svg>
+          </button>
+        </div>
+        <form id="form-teacher-login" class="login-form teacher-modal-form">
+          <div class="field-group">
+            <label for="tch-email" class="field-label">교사 이메일</label>
+            <input
+              id="tch-email"
+              type="email"
+              class="clean-input"
+              placeholder="teacher@school.kr"
+              autocomplete="email"
+              required
+            />
+          </div>
+          <div class="field-group">
+            <label for="tch-password" class="field-label">비밀번호</label>
+            <input
+              id="tch-password"
+              type="password"
+              class="clean-input"
+              minlength="6"
+              placeholder="6자리 이상"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+          <div id="tch-name-group" class="field-group hidden">
+            <label for="tch-display-name" class="field-label">교사 / 학급명</label>
+            <input
+              id="tch-display-name"
+              type="text"
+              class="clean-input"
+              maxlength="24"
+              placeholder="예: 3학년 2반"
+            />
+          </div>
+          <button type="submit" id="btn-teacher-submit" class="btn-primary btn-full">교사 로그인</button>
+          <button type="button" id="btn-teacher-mode-toggle" class="btn-secondary btn-full">신규 교사 계정 생성</button>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <!-- ====================================================
+       2. 교사 관리 대시보드 (#view-teacher)
+       ==================================================== -->
+  <main id="view-teacher" class="view-section">
+    <header class="top-bar retro-window">
+      <div class="top-bar-left">
+        <span class="sys-tag">■ TEACHER PANEL</span>
+        <strong id="tch-header-name" class="header-title">학급 관리</strong>
+        <div class="class-code-pill">
+          <span class="pill-label">학급 코드</span>
+          <span id="tch-class-code" class="pill-value tabular-nums">------</span>
+        </div>
+        <button type="button" id="btn-copy-class-link" class="btn-sky btn-sm">접속 링크 복사</button>
+      </div>
+      <div class="top-bar-right">
+        <button type="button" id="btn-teacher-logout" class="btn-danger btn-sm">로그아웃</button>
+      </div>
+    </header>
+
+    <div class="teacher-grid">
+      <!-- 좌측: 학생 명단 관리 -->
+      <section class="retro-window panel-box">
+        <div class="window-header">
+          <span class="sys-tag">■ STUDENT ROSTER</span>
+          <span id="stu-count-badge" class="sys-badge tabular-nums">0명</span>
+        </div>
+
+        <form id="form-add-student" class="inline-form">
+          <input
+            id="new-stu-name"
+            type="text"
+            class="clean-input"
+            maxlength="20"
+            placeholder="학생 이름"
+            required
+          />
+          <input
+            id="new-stu-pin"
+            type="text"
+            inputmode="numeric"
+            pattern="\d{4}"
+            maxlength="4"
+            class="clean-input pin-input tabular-nums"
+            placeholder="4자리 PIN"
+            required
+          />
+          <button type="submit" class="btn-green btn-sm">학생 등록</button>
+        </form>
+
+        <div class="roster-list-wrap">
+          <table class="roster-table">
+            <thead>
+              <tr>
+                <th>이름</th>
+                <th>비밀번호</th>
+                <th>골드</th>
+                <th>마을</th>
+                <th>정답</th>
+                <th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="roster-tbody"></tbody>
+          </table>
+          <div id="roster-empty" class="empty-state hidden">등록된 학생 없음</div>
+        </div>
+      </section>
+
+      <!-- 우측: 연산 문제 출제 설정 -->
+      <section class="retro-window panel-box">
+        <div class="window-header">
+          <span class="sys-tag">■ MATH CONFIG</span>
+          <span class="sys-badge">출제 설정</span>
+        </div>
+
+        <form id="form-math-settings" class="settings-form">
+          <div class="field-group">
+            <span class="field-label">출제 연산</span>
+            <div class="op-toggle-grid">
+              <label class="op-check-card">
+                <input type="checkbox" name="op" value="add" checked />
+                <span>덧셈 (+)</span>
+              </label>
+              <label class="op-check-card">
+                <input type="checkbox" name="op" value="sub" checked />
+                <span>뺄셈 (-)</span>
+              </label>
+              <label class="op-check-card">
+                <input type="checkbox" name="op" value="mul" />
+                <span>곱셈 (×)</span>
+              </label>
+              <label class="op-check-card">
+                <input type="checkbox" name="op" value="div" />
+                <span>나눗셈 (÷)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="range-row">
+            <div class="field-group">
+              <label for="cfg-min-num" class="field-label">덧셈·뺄셈 최솟값</label>
+              <input id="cfg-min-num" type="number" class="clean-input tabular-nums" min="0" max="999" value="1" />
+            </div>
+            <div class="field-group">
+              <label for="cfg-max-num" class="field-label">덧셈·뺄셈 최댓값</label>
+              <input id="cfg-max-num" type="number" class="clean-input tabular-nums" min="1" max="9999" value="20" />
+            </div>
+          </div>
+
+          <div class="range-row">
+            <div class="field-group">
+              <label for="cfg-mul-max" class="field-label">곱셈·나눗셈 최대 수</label>
+              <input id="cfg-mul-max" type="number" class="clean-input tabular-nums" min="2" max="99" value="9" />
+            </div>
+            <div class="field-group preview-box">
+              <span class="field-label">출제 예시</span>
+              <div id="cfg-preview-expr" class="preview-expr tabular-nums">12 + 7 = ?</div>
+            </div>
+          </div>
+
+          <div class="option-checks">
+            <label class="check-row">
+              <input id="cfg-allow-negative" type="checkbox" />
+              <span>뺄셈 음수 결과 허용</span>
+            </label>
+            <label class="check-row">
+              <input id="cfg-div-exact" type="checkbox" checked />
+              <span>나눗셈 나누어떨어지는 문제만 출제</span>
+            </label>
+          </div>
+
+          <button type="submit" class="btn-green btn-full">출제 설정 저장</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <!-- ====================================================
+       3. 학생 메인 게임 화면 (#view-game: 좌/우 반반)
+       ==================================================== -->
+  <main id="view-game" class="view-section">
+    <header class="top-bar retro-window">
+      <div class="top-bar-left">
+        <span class="sys-tag">■ SPARKTOWN</span>
+        <strong id="game-student-name" class="header-title">학생</strong>
+        <span id="game-class-name" class="sys-badge">학급</span>
+      </div>
+      <div class="top-bar-stats">
+        <div class="stat-chip stat-gold">
+          <span class="stat-label">골드</span>
+          <span id="stat-gold" class="stat-value tabular-nums">0</span>
+        </div>
+        <div class="stat-chip stat-gps">
+          <span class="stat-label">초당 수익</span>
+          <span id="stat-gps" class="stat-value tabular-nums">+0/초</span>
+        </div>
+        <div class="stat-chip">
+          <span class="stat-label">누적 정답</span>
+          <span id="stat-solved" class="stat-value tabular-nums">0</span>
+        </div>
+      </div>
+      <div class="top-bar-right">
+        <span id="save-status-badge" class="sys-badge">동기화 완료</span>
+        <button type="button" id="btn-student-logout" class="btn-danger btn-sm">로그아웃</button>
+      </div>
+    </header>
+
+    <div class="game-split-layout">
+      <!-- 좌측 패널: 실시간 도트 머지 마을 -->
+      <section class="retro-window panel-box town-panel">
+        <div class="window-header">
+          <span class="sys-tag">■ DOT MERGE TOWN</span>
+          <span id="town-size-badge" class="sys-badge tabular-nums">2×2</span>
+        </div>
+
+        <div class="town-toolbar">
+          <div class="town-guide-text">동일 단계 건물 2개 선택 시 합성</div>
+          <button type="button" id="btn-expand-town" class="btn-sky btn-sm" disabled>
+            영토 확장 (<span id="expand-cost" class="tabular-nums">200</span>G)
+          </button>
+        </div>
+
+        <div class="town-stage">
+          <div id="town-grid" class="town-grid grid-2"></div>
+        </div>
+
+        <div class="town-footer">
+          <button type="button" id="btn-buy-building" class="btn-primary btn-full">
+            건물 배치 · 1단계 (<span id="build-cost" class="tabular-nums">10</span>G)
+          </button>
+        </div>
+      </section>
+
+      <!-- 우측 패널: 연산 풀이 + 보스 레이드 -->
+      <section class="retro-window panel-box math-panel">
+        <div class="window-header">
+          <span class="sys-tag">■ MATH &amp; RAID</span>
+          <span id="streak-badge" class="sys-badge tabular-nums">연속 0</span>
+        </div>
+
+        <!-- 보스 레이드 영역 -->
+        <div class="boss-card">
+          <div class="boss-header">
+            <div class="boss-info">
+              <span class="boss-tag tabular-nums">LV.<span id="boss-level">1</span></span>
+              <strong id="boss-name" class="boss-title">슬라임 왕</strong>
+            </div>
+            <div class="boss-hp-text tabular-nums">
+              HP <span id="boss-hp">100</span> / <span id="boss-max-hp">100</span>
+            </div>
+          </div>
+          <div class="boss-body">
+            <div id="boss-sprite" class="boss-sprite"></div>
+            <div class="boss-bar-wrap">
+              <div class="hp-bar-track">
+                <div id="boss-hp-fill" class="hp-bar-fill" style="width: 100%"></div>
+              </div>
+              <div class="boss-reward-text">처치 보상 <span id="boss-reward" class="tabular-nums">50</span>G</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 연산 문제 풀이 영역 -->
+        <div class="math-box">
+          <div class="math-expr-wrap">
+            <div id="math-problem-text" class="math-problem-text tabular-nums">12 + 7 = ?</div>
+            <div id="math-feedback" class="math-feedback">정답 입력 시 골드 획득 및 보스 공격</div>
+          </div>
+
+          <form id="form-math-answer" class="math-answer-row">
+            <input
+              id="math-answer-input"
+              type="text"
+              inputmode="numeric"
+              class="clean-input math-input tabular-nums"
+              placeholder="정답"
+              autocomplete="off"
+            />
+            <button type="submit" class="btn-green btn-submit-math">제출</button>
+          </form>
+
+          <!-- 터치/클릭용 숫자 키패드 -->
+          <div class="keypad-grid">
+            <button type="button" class="btn-key" data-key="7">7</button>
+            <button type="button" class="btn-key" data-key="8">8</button>
+            <button type="button" class="btn-key" data-key="9">9</button>
+            <button type="button" class="btn-key" data-key="4">4</button>
+            <button type="button" class="btn-key" data-key="5">5</button>
+            <button type="button" class="btn-key" data-key="6">6</button>
+            <button type="button" class="btn-key" data-key="1">1</button>
+            <button type="button" class="btn-key" data-key="2">2</button>
+            <button type="button" class="btn-key" data-key="3">3</button>
+            <button type="button" class="btn-key btn-key-sub" data-key="minus">-</button>
+            <button type="button" class="btn-key" data-key="0">0</button>
+            <button type="button" class="btn-key btn-key-sub" data-key="back">지우기</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ====================================================
+       커스텀 확인 / 입력 모달
+       ==================================================== -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-box retro-window">
+      <div class="window-header">
+        <span id="modal-title" class="sys-tag">■ CONFIRM</span>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel" class="btn-secondary">취소</button>
+        <button type="button" id="modal-confirm" class="btn-primary">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 컨테이너 -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
