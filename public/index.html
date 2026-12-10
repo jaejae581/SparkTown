@@ -177,8 +177,8 @@
               <tr>
                 <th>이름</th>
                 <th>비밀번호</th>
-                <th>골드</th>
-                <th>마을</th>
+                <th>픽셀</th>
+                <th>아이콘</th>
                 <th>정답</th>
                 <th>관리</th>
               </tr>
@@ -270,12 +270,12 @@
       </div>
       <div class="top-bar-stats">
         <div class="stat-chip stat-gold">
-          <span class="stat-label">골드</span>
-          <span id="stat-gold" class="stat-value tabular-nums">0</span>
+          <span class="stat-label">픽셀</span>
+          <span id="stat-pixels" class="stat-value tabular-nums">0</span>
         </div>
         <div class="stat-chip stat-gps">
-          <span class="stat-label">초당 수익</span>
-          <span id="stat-gps" class="stat-value tabular-nums">+0/초</span>
+          <span class="stat-label">아이콘</span>
+          <span id="stat-icons" class="stat-value tabular-nums">0</span>
         </div>
         <div class="stat-chip">
           <span class="stat-label">누적 정답</span>
@@ -289,65 +289,33 @@
     </header>
 
     <div class="game-split-layout">
-      <!-- 좌측 패널: 실시간 도트 머지 마을 -->
+      <!-- 좌측 패널: 픽셀 낙하 & 쌓기 공간 -->
       <section class="retro-window panel-box town-panel">
         <div class="window-header">
-          <span class="sys-tag">■ DOT MERGE TOWN</span>
-          <span id="town-size-badge" class="sys-badge tabular-nums">2×2</span>
+          <span class="sys-tag">■ PIXEL BOX</span>
+          <span id="pixel-count-badge" class="sys-badge tabular-nums">0 PX</span>
         </div>
 
-        <div class="town-toolbar">
-          <div class="town-guide-text">동일 단계 건물 2개 선택 시 합성</div>
-          <button type="button" id="btn-expand-town" class="btn-sky btn-sm" disabled>
-            영토 확장 (<span id="expand-cost" class="tabular-nums">200</span>G)
-          </button>
-        </div>
-
-        <div class="town-stage">
-          <div id="town-grid" class="town-grid grid-2"></div>
-        </div>
-
-        <div class="town-footer">
-          <button type="button" id="btn-buy-building" class="btn-primary btn-full">
-            건물 배치 · 1단계 (<span id="build-cost" class="tabular-nums">10</span>G)
-          </button>
+        <div class="pixel-stage-wrap">
+          <canvas id="pixel-canvas" class="pixel-canvas"></canvas>
         </div>
       </section>
 
-      <!-- 우측 패널: 연산 풀이 + 보스 레이드 -->
+      <!-- 우측 패널: 문제 풀기 / 상점 탭 -->
       <section class="retro-window panel-box math-panel">
         <div class="window-header">
-          <span class="sys-tag">■ MATH &amp; RAID</span>
+          <div class="right-tab-bar">
+            <button type="button" class="right-tab-btn active" data-right-tab="math">문제 풀기</button>
+            <button type="button" class="right-tab-btn" data-right-tab="shop">상점</button>
+          </div>
           <span id="streak-badge" class="sys-badge tabular-nums">연속 0</span>
         </div>
 
-        <!-- 보스 레이드 영역 -->
-        <div class="boss-card">
-          <div class="boss-header">
-            <div class="boss-info">
-              <span class="boss-tag tabular-nums">LV.<span id="boss-level">1</span></span>
-              <strong id="boss-name" class="boss-title">슬라임 왕</strong>
-            </div>
-            <div class="boss-hp-text tabular-nums">
-              HP <span id="boss-hp">100</span> / <span id="boss-max-hp">100</span>
-            </div>
-          </div>
-          <div class="boss-body">
-            <div id="boss-sprite" class="boss-sprite"></div>
-            <div class="boss-bar-wrap">
-              <div class="hp-bar-track">
-                <div id="boss-hp-fill" class="hp-bar-fill" style="width: 100%"></div>
-              </div>
-              <div class="boss-reward-text">처치 보상 <span id="boss-reward" class="tabular-nums">50</span>G</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 연산 문제 풀이 영역 -->
-        <div class="math-box">
+        <!-- 탭 1: 문제 풀기 -->
+        <div id="panel-tab-math" class="math-box">
           <div class="math-expr-wrap">
             <div id="math-problem-text" class="math-problem-text tabular-nums">12 + 7 = ?</div>
-            <div id="math-feedback" class="math-feedback">정답 입력 시 골드 획득 및 보스 공격</div>
+            <div id="math-feedback" class="math-feedback">정답 시 픽셀 1개 획득</div>
           </div>
 
           <form id="form-math-answer" class="math-answer-row">
@@ -377,6 +345,15 @@
             <button type="button" class="btn-key" data-key="0">0</button>
             <button type="button" class="btn-key btn-key-sub" data-key="back">지우기</button>
           </div>
+        </div>
+
+        <!-- 탭 2: pixelarticons 상점 -->
+        <div id="panel-tab-shop" class="shop-box hidden">
+          <div class="shop-header-bar">
+            <span class="shop-guide">보유 픽셀로 아이콘 구매</span>
+            <span id="shop-pixel-balance" class="sys-badge tabular-nums">보유 0 PX</span>
+          </div>
+          <div id="shop-grid" class="shop-grid"></div>
         </div>
       </section>
     </div>

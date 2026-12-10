@@ -65,7 +65,7 @@ async function refreshRoster() {
 
   students.forEach((stu) => {
     const gs = stu.gameState || {};
-    const gridSize = gs.gridSize || 2;
+    const iconCount = Array.isArray(gs.ownedIcons) ? gs.ownedIcons.length : 0;
     const tr = document.createElement('tr');
 
     const nameTd = document.createElement('td');
@@ -76,13 +76,13 @@ async function refreshRoster() {
     pinTd.className = 'tabular-nums';
     pinTd.textContent = stu.pin || '----';
 
-    const goldTd = document.createElement('td');
-    goldTd.className = 'tabular-nums';
-    goldTd.textContent = `${Math.floor(gs.gold || 0)}G`;
+    const pixelTd = document.createElement('td');
+    pixelTd.className = 'tabular-nums';
+    pixelTd.textContent = `${gs.pixels || 0} PX`;
 
-    const townTd = document.createElement('td');
-    townTd.className = 'tabular-nums';
-    townTd.textContent = `${gridSize}×${gridSize}`;
+    const iconTd = document.createElement('td');
+    iconTd.className = 'tabular-nums';
+    iconTd.textContent = `${iconCount}개`;
 
     const solvedTd = document.createElement('td');
     solvedTd.className = 'tabular-nums';
@@ -141,8 +141,8 @@ async function refreshRoster() {
 
     tr.appendChild(nameTd);
     tr.appendChild(pinTd);
-    tr.appendChild(goldTd);
-    tr.appendChild(townTd);
+    tr.appendChild(pixelTd);
+    tr.appendChild(iconTd);
     tr.appendChild(solvedTd);
     tr.appendChild(actionTd);
     tbody.appendChild(tr);

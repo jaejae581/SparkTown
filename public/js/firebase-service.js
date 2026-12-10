@@ -33,16 +33,10 @@ export const DEFAULT_MATH_SETTINGS = {
 
 export function createInitialGameState() {
   return {
-    gold: 20,
+    pixels: 0,
     totalSolved: 0,
     streak: 0,
-    gridSize: 2,
-    tiles: [1, null, null, null],
-    boss: {
-      level: 1,
-      hp: 100,
-      maxHp: 100
-    }
+    ownedIcons: []
   };
 }
 

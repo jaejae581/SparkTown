@@ -682,7 +682,7 @@ button:disabled {
 }
 
 /* ====================================================
-   3. GAME SPLIT VIEW (LEFT TOWN / RIGHT MATH)
+   3. GAME SPLIT VIEW (LEFT PIXEL BOX / RIGHT MATH & SHOP)
    ==================================================== */
 .game-split-layout {
   flex: 1;
@@ -690,6 +690,109 @@ button:disabled {
   grid-template-columns: 1fr 1fr;
   gap: 14px;
   min-height: 0;
+}
+
+.pixel-stage-wrap {
+  flex: 1;
+  position: relative;
+  min-height: 420px;
+  background: #0c1020;
+  overflow: hidden;
+}
+
+.pixel-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.right-tab-bar {
+  display: flex;
+  gap: 6px;
+}
+
+.right-tab-btn {
+  padding: 5px 12px;
+  background: var(--surface-dark);
+  color: var(--text-muted);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.right-tab-btn:hover {
+  color: var(--text-main);
+}
+
+.right-tab-btn.active {
+  background: var(--primary-color);
+  color: var(--text-dark);
+  border-color: var(--border-hard);
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.shop-box {
+  flex: 1;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.shop-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shop-guide {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 8px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.shop-icon-img {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+}
+
+.shop-item-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.shop-buy-btn {
+  width: 100%;
+  padding: 6px 8px;
+  font-size: 0.8rem;
 }
 
 .town-toolbar {

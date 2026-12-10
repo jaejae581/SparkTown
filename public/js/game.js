@@ -1,26 +1,15 @@
 import { saveStudentGameState, createInitialGameState } from './firebase-service.js';
 import { generateMathProblem } from './math-engine.js';
-import {
-  BUILDINGS,
-  MAX_BUILDING_LEVEL,
-  getBuildingSvg,
-  getBossSvg,
-  calcTownGps,
-  getBuildCost,
-  getExpandCost,
-  canExpandTown
-} from './town.js';
+import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
+import { PixelBoxEngine } from './pixel-box.js';
 import { showToast, showConfirmModal } from './ui.js';
 
-const BOSS_NAMES = ['슬라임 왕', '철갑 고블린', '바위 골렘', '어둠 기사', '스파크 드래곤'];
-
-let session = null; // { teacherUid, classCode, teacherName, mathSettings, student }
-let selectedTileIndex = null;
+let session = null;
 let currentProblem = null;
-let idleTimerId = null;
 let saveTimerId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
+let pixelBox = null;
 
 function setSaveStatus(text) {
   const el = document.getElementById('save-status-badge');
@@ -45,130 +34,77 @@ async function flushSave() {
   }
 }
 
-function getBossReward(level) {
-  return 40 + level * 30;
-}
-
-function getBossMaxHp(level) {
-  return Math.floor(100 * Math.pow(1.45, level - 1));
+function normalizeGameState(raw) {
+  const base = createInitialGameState();
+  if (!raw || typeof raw !== 'object') return base;
+  return {
+    pixels: Number.isFinite(Number(raw.pixels)) ? Number(raw.pixels) : 0,
+    totalSolved: Number.isFinite(Number(raw.totalSolved)) ? Number(raw.totalSolved) : 0,
+    streak: Number.isFinite(Number(raw.streak)) ? Number(raw.streak) : 0,
+    ownedIcons: Array.isArray(raw.ownedIcons) ? raw.ownedIcons : []
+  };
 }
 
 function renderTopStats() {
   const gs = session.student.gameState;
-  const gps = calcTownGps(gs);
-  document.getElementById('stat-gold').textContent = Math.floor(gs.gold || 0).toLocaleString('ko-KR');
-  document.getElementById('stat-gps').textContent = `+${gps}/초`;
+  const px = gs.pixels || 0;
+  const iconCount = (gs.ownedIcons || []).length;
+
+  document.getElementById('stat-pixels').textContent = px.toLocaleString('ko-KR');
+  document.getElementById('stat-icons').textContent = iconCount.toLocaleString('ko-KR');
   document.getElementById('stat-solved').textContent = (gs.totalSolved || 0).toLocaleString('ko-KR');
   document.getElementById('streak-badge').textContent = `연속 ${gs.streak || 0}`;
+  document.getElementById('pixel-count-badge').textContent = `${px} PX`;
+  document.getElementById('shop-pixel-balance').textContent = `보유 ${px} PX`;
 }
 
-function renderBoss() {
-  const boss = session.student.gameState.boss || { level: 1, hp: 100, maxHp: 100 };
-  const name = BOSS_NAMES[(boss.level - 1) % BOSS_NAMES.length];
-  const pct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
-
-  document.getElementById('boss-level').textContent = boss.level;
-  document.getElementById('boss-name').textContent = name;
-  document.getElementById('boss-hp').textContent = Math.max(0, Math.floor(boss.hp));
-  document.getElementById('boss-max-hp').textContent = boss.maxHp;
-  document.getElementById('boss-hp-fill').style.width = `${pct}%`;
-  document.getElementById('boss-reward').textContent = getBossReward(boss.level);
-  document.getElementById('boss-sprite').innerHTML = getBossSvg(boss.level);
-}
-
-function renderTown() {
+function renderShop() {
   const gs = session.student.gameState;
-  const gridSize = gs.gridSize || 2;
-  const tiles = gs.tiles || [];
+  const px = gs.pixels || 0;
+  const grid = document.getElementById('shop-grid');
+  grid.innerHTML = '';
 
-  document.getElementById('town-size-badge').textContent = `${gridSize}×${gridSize}`;
+  SHOP_ITEMS.forEach((item) => {
+    const card = document.createElement('div');
+    card.className = 'shop-card';
 
-  const gridEl = document.getElementById('town-grid');
-  gridEl.className = `town-grid grid-${gridSize}`;
-  gridEl.innerHTML = '';
+    const img = document.createElement('img');
+    img.className = 'shop-icon-img';
+    img.src = getPixelIconUrl(item.id, item.color);
+    img.alt = item.name;
 
-  for (let i = 0; i < gridSize * gridSize; i++) {
-    const lv = tiles[i] ?? null;
-    const tileBtn = document.createElement('button');
-    tileBtn.type = 'button';
-    tileBtn.className = 'town-tile';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'shop-item-name';
+    nameEl.textContent = item.name;
 
-    if (lv === null) {
-      tileBtn.classList.add('empty');
-      tileBtn.innerHTML = `<span class="tile-empty-label">빈 칸</span>`;
-    } else {
-      tileBtn.classList.add('occupied');
-      if (selectedTileIndex === i) tileBtn.classList.add('selected');
-      const info = BUILDINGS[lv] || BUILDINGS[1];
-      tileBtn.innerHTML = `
-        ${getBuildingSvg(lv)}
-        <span class="tile-lv-badge">${lv}단계 · ${info.name}</span>
-        <span class="tile-gps-text tabular-nums">+${info.gps}/초</span>
-      `;
-    }
+    const buyBtn = document.createElement('button');
+    buyBtn.type = 'button';
+    buyBtn.className = 'btn-primary shop-buy-btn tabular-nums';
+    buyBtn.textContent = `${item.price} PX`;
+    buyBtn.disabled = px < item.price;
 
-    tileBtn.addEventListener('click', () => onTileClick(i));
-    gridEl.appendChild(tileBtn);
-  }
+    buyBtn.addEventListener('click', () => {
+      if (!session || gs.pixels < item.price) return;
+      gs.pixels -= item.price;
+      gs.ownedIcons.push({ id: item.id, color: item.color });
 
-  const buildCost = getBuildCost(gs);
-  const hasEmpty = tiles.some((v) => v === null);
-  const buyBtn = document.getElementById('btn-buy-building');
-  document.getElementById('build-cost').textContent = buildCost;
-  buyBtn.disabled = !hasEmpty || gs.gold < buildCost;
+      if (pixelBox) {
+        pixelBox.consumePixels(item.price);
+        pixelBox.spawnIcon(item.id, item.color, true);
+      }
 
-  const expandBtn = document.getElementById('btn-expand-town');
-  const expandCost = getExpandCost(gridSize);
-  if (expandCost === null) {
-    expandBtn.textContent = '최대 확장 완료';
-    expandBtn.disabled = true;
-  } else {
-    expandBtn.innerHTML = `영토 확장 (<span id="expand-cost" class="tabular-nums">${expandCost}</span>G)`;
-    expandBtn.disabled = !canExpandTown(gs);
-  }
-}
+      markDirty();
+      renderTopStats();
+      renderShop();
+      flushSave();
+      showToast(`${item.name} 구매 완료`, 'success');
+    });
 
-function onTileClick(index) {
-  const gs = session.student.gameState;
-  const tiles = gs.tiles;
-  const clickedLv = tiles[index];
-
-  if (selectedTileIndex === null) {
-    if (clickedLv !== null) {
-      selectedTileIndex = index;
-      renderTown();
-    }
-    return;
-  }
-
-  if (selectedTileIndex === index) {
-    selectedTileIndex = null;
-    renderTown();
-    return;
-  }
-
-  const sourceLv = tiles[selectedTileIndex];
-  if (clickedLv === sourceLv && sourceLv < MAX_BUILDING_LEVEL) {
-    tiles[index] = sourceLv + 1;
-    tiles[selectedTileIndex] = null;
-    selectedTileIndex = null;
-    markDirty();
-    renderAll();
-    showToast(`${tiles[index]}단계 ${BUILDINGS[tiles[index]].name} 완성`, 'success');
-    return;
-  }
-
-  if (clickedLv === null) {
-    tiles[index] = sourceLv;
-    tiles[selectedTileIndex] = null;
-    selectedTileIndex = null;
-    markDirty();
-    renderTown();
-    return;
-  }
-
-  selectedTileIndex = index;
-  renderTown();
+    card.appendChild(img);
+    card.appendChild(nameEl);
+    card.appendChild(buyBtn);
+    grid.appendChild(card);
+  });
 }
 
 function nextMathProblem() {
@@ -191,32 +127,19 @@ function submitMathAnswer() {
   if (!Number.isFinite(userNum)) return;
 
   if (userNum === currentProblem.answer) {
+    gs.pixels = (gs.pixels || 0) + 1;
     gs.totalSolved = (gs.totalSolved || 0) + 1;
     gs.streak = (gs.streak || 0) + 1;
 
-    const gps = calcTownGps(gs);
-    const goldGain = 5 + Math.min(15, gs.streak) + Math.floor(gps * 0.5);
-    gs.gold = (gs.gold || 0) + goldGain;
-
-    // 보스 공격
-    const dmg = 15 + Math.min(20, gs.streak * 2) + Math.floor(gps * 0.3);
-    gs.boss.hp -= dmg;
-    let bossMsg = '';
-    if (gs.boss.hp <= 0) {
-      const reward = getBossReward(gs.boss.level);
-      gs.gold += reward;
-      gs.boss.level += 1;
-      const nextHp = getBossMaxHp(gs.boss.level);
-      gs.boss.maxHp = nextHp;
-      gs.boss.hp = nextHp;
-      bossMsg = ` · 보스 처치 +${reward}G`;
-      showToast(`보스 처치 보상 +${reward}G`, 'success');
+    if (pixelBox) {
+      pixelBox.spawnPixel(true);
     }
 
     feedback.className = 'math-feedback correct';
-    feedback.textContent = `정답 +${goldGain}G · 보스 피해 ${dmg}${bossMsg}`;
+    feedback.textContent = '정답 · +1 PX';
     markDirty();
-    renderAll();
+    renderTopStats();
+    renderShop();
     nextMathProblem();
   } else {
     gs.streak = 0;
@@ -229,39 +152,41 @@ function submitMathAnswer() {
   }
 }
 
-function renderAll() {
-  renderTopStats();
-  renderBoss();
-  renderTown();
+function switchRightTab(tabName) {
+  document.querySelectorAll('[data-right-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.rightTab === tabName);
+  });
+  document.getElementById('panel-tab-math').classList.toggle('hidden', tabName !== 'math');
+  document.getElementById('panel-tab-shop').classList.toggle('hidden', tabName !== 'shop');
+
+  if (tabName === 'math') {
+    document.getElementById('math-answer-input').focus();
+  } else {
+    renderShop();
+  }
 }
 
 export function startGameSession(sessionData, onLogout) {
   session = sessionData;
-  if (!session.student.gameState) {
-    session.student.gameState = createInitialGameState();
-  }
+  session.student.gameState = normalizeGameState(session.student.gameState);
   onStudentLogoutCallback = onLogout;
-  selectedTileIndex = null;
 
   document.getElementById('game-student-name').textContent = session.student.name;
   document.getElementById('game-class-name').textContent = session.teacherName || session.classCode;
 
-  renderAll();
+  const canvas = document.getElementById('pixel-canvas');
+  if (pixelBox) pixelBox.stop();
+  pixelBox = new PixelBoxEngine(canvas);
+  pixelBox.start(
+    session.student.gameState.pixels,
+    session.student.gameState.ownedIcons
+  );
+
+  renderTopStats();
+  renderShop();
+  switchRightTab('math');
   nextMathProblem();
   setSaveStatus('동기화 완료');
-
-  if (idleTimerId) clearInterval(idleTimerId);
-  idleTimerId = setInterval(() => {
-    if (!session) return;
-    const gs = session.student.gameState;
-    const gps = calcTownGps(gs);
-    if (gps > 0) {
-      gs.gold = (gs.gold || 0) + gps;
-      dirty = true;
-      renderTopStats();
-      renderTown();
-    }
-  }, 1000);
 
   if (saveTimerId) clearInterval(saveTimerId);
   saveTimerId = setInterval(() => {
@@ -270,53 +195,20 @@ export function startGameSession(sessionData, onLogout) {
 }
 
 export function stopGameSession() {
-  if (idleTimerId) clearInterval(idleTimerId);
   if (saveTimerId) clearInterval(saveTimerId);
-  idleTimerId = null;
   saveTimerId = null;
+  if (pixelBox) {
+    pixelBox.stop();
+    pixelBox = null;
+  }
   session = null;
-  selectedTileIndex = null;
 }
 
 export function initGameEvents() {
-  document.getElementById('btn-buy-building').addEventListener('click', () => {
-    if (!session) return;
-    const gs = session.student.gameState;
-    const cost = getBuildCost(gs);
-    const emptyIdx = gs.tiles.findIndex((v) => v === null);
-    if (emptyIdx === -1 || gs.gold < cost) return;
-
-    gs.gold -= cost;
-    gs.tiles[emptyIdx] = 1;
-    markDirty();
-    renderAll();
-    flushSave();
-  });
-
-  document.getElementById('btn-expand-town').addEventListener('click', () => {
-    if (!session) return;
-    const gs = session.student.gameState;
-    if (!canExpandTown(gs)) return;
-
-    const oldSize = gs.gridSize || 2;
-    const cost = getExpandCost(oldSize);
-    const newSize = oldSize + 1;
-    const newTiles = new Array(newSize * newSize).fill(null);
-
-    for (let r = 0; r < oldSize; r++) {
-      for (let c = 0; c < oldSize; c++) {
-        newTiles[r * newSize + c] = gs.tiles[r * oldSize + c];
-      }
-    }
-
-    gs.gold -= cost;
-    gs.gridSize = newSize;
-    gs.tiles = newTiles;
-    selectedTileIndex = null;
-    markDirty();
-    renderAll();
-    flushSave();
-    showToast(`${newSize}×${newSize} 영토 확장 완료`, 'success');
+  document.querySelectorAll('[data-right-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchRightTab(btn.dataset.rightTab);
+    });
   });
 
   document.getElementById('form-math-answer').addEventListener('submit', (e) => {
