@@ -266,34 +266,21 @@
       <div class="top-bar-left">
         <span class="sys-tag">■ SPARKTOWN</span>
         <strong id="game-student-name" class="header-title">학생</strong>
-        <span id="game-class-name" class="sys-badge">학급</span>
       </div>
-      <div class="top-bar-stats">
+      <div class="top-bar-right">
         <div class="stat-chip stat-gold">
           <span class="stat-label">픽셀</span>
           <span id="stat-pixels" class="stat-value tabular-nums">0</span>
         </div>
-        <div class="stat-chip stat-gps">
-          <span class="stat-label">아이콘</span>
-          <span id="stat-icons" class="stat-value tabular-nums">0</span>
-        </div>
-        <div class="stat-chip">
-          <span class="stat-label">누적 정답</span>
-          <span id="stat-solved" class="stat-value tabular-nums">0</span>
-        </div>
-      </div>
-      <div class="top-bar-right">
-        <span id="save-status-badge" class="sys-badge">동기화 완료</span>
         <button type="button" id="btn-student-logout" class="btn-danger btn-sm">로그아웃</button>
       </div>
     </header>
 
     <div class="game-split-layout">
-      <!-- 좌측 패널: 픽셀 낙하 & 쌓기 공간 -->
+      <!-- 좌측 패널: 픽셀 낙하 & 꾸미기 공간 -->
       <section class="retro-window panel-box town-panel">
         <div class="window-header">
           <span class="sys-tag">■ PIXEL BOX</span>
-          <span id="pixel-count-badge" class="sys-badge tabular-nums">0 PX</span>
         </div>
 
         <div class="pixel-stage-wrap">
@@ -308,14 +295,12 @@
             <button type="button" class="right-tab-btn active" data-right-tab="math">문제 풀기</button>
             <button type="button" class="right-tab-btn" data-right-tab="shop">상점</button>
           </div>
-          <span id="streak-badge" class="sys-badge tabular-nums">연속 0</span>
         </div>
 
         <!-- 탭 1: 문제 풀기 -->
         <div id="panel-tab-math" class="math-box">
           <div class="math-expr-wrap">
             <div id="math-problem-text" class="math-problem-text tabular-nums">12 + 7 = ?</div>
-            <div id="math-feedback" class="math-feedback">정답 시 픽셀 1개 획득</div>
           </div>
 
           <form id="form-math-answer" class="math-answer-row">
@@ -347,12 +332,8 @@
           </div>
         </div>
 
-        <!-- 탭 2: pixelarticons 상점 -->
+        <!-- 탭 2: 상점 -->
         <div id="panel-tab-shop" class="shop-box hidden">
-          <div class="shop-header-bar">
-            <span class="shop-guide">보유 픽셀로 아이콘 구매</span>
-            <span id="shop-pixel-balance" class="sys-badge tabular-nums">보유 0 PX</span>
-          </div>
           <div id="shop-grid" class="shop-grid"></div>
         </div>
       </section>
