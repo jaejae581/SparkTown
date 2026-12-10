@@ -1,0 +1,150 @@
+/* ====================================================
+   SPARKTOWN 8-BIT RETRO DESIGN SYSTEM
+   - Font: Pretendard (Local WOFF2)
+   - Layout: 8-Bit Pixel Window & Split Town/Math View
+   - Rules: No Emojis, Noun-based Labels, Tabular-nums
+   ==================================================== */
+
+@font-face {
+  font-family: 'Pretendard';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/PretendardVariable.woff2') format('woff2-variations');
+}
+
+:root {
+  --bg-color: #111528;
+  --bg-tile-dot: #252e4d;
+  --surface-panel: #1a213b;
+  --surface-dark: #12172a;
+  --surface-header: #101424;
+
+  --border-hard: #000000;
+  --border-frame: #334166;
+  --border-muted: #242e4c;
+
+  --primary-color: #ffd166;
+  --primary-hover: #ffbe0b;
+  --primary-dark: #e09f00;
+
+  --accent-mint: #2dd4bf;
+  --accent-cyan: #38bdf8;
+  --accent-gold: #fbbf24;
+
+  --danger-color: #ef476f;
+  --danger-hover: #e63946;
+
+  --text-main: #ffffff;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+  --text-dark: #111528;
+
+  --pixel-shadow: 4px 4px 0px #000000;
+  --pixel-shadow-sm: 2px 2px 0px #000000;
+  --pixel-shadow-btn: 3px 3px 0px #000000;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  word-break: keep-all;
+  outline: none;
+  scrollbar-width: thin;
+  scrollbar-color: #252e4d #0c0f1d;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0c0f1d;
+  border: 1px solid var(--border-frame);
+  box-shadow: inset 1px 1px 0px #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #252e4d;
+  border: 1px solid var(--border-hard);
+  box-shadow: 1px 1px 0px #000000;
+  border-radius: 0px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #374573;
+  border-color: var(--accent-mint);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: var(--accent-mint);
+}
+
+::-webkit-scrollbar-corner {
+  background: #0c0f1d;
+}
+
+html,
+body {
+  height: 100%;
+  font-family: 'Pretendard', system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-color);
+  background-image: radial-gradient(var(--bg-tile-dot) 1.5px, transparent 1.5px);
+  background-size: 20px 20px;
+  color: var(--text-main);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.retro-window {
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+}
+
+.btn-primary {
+  background: var(--primary-color);
+  color: var(--text-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+  font-family: inherit;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+}
+
+.btn-primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.clean-input {
+  width: 100%;
+  background: var(--surface-dark);
+  color: var(--text-main);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.clean-input:focus {
+  border-color: var(--accent-mint);
+}
