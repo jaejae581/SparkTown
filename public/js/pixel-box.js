@@ -234,29 +234,40 @@ export class PixelBoxEngine {
     this.onIconsChange(icons);
   }
 
-  // 아이콘 SVG에서 실제 불투명 픽셀 영역만 추출하여 가로 연속 사각형(run-length) 목록 생성
+  // 아이콘 SVG에서 8x8 블록 단위로 실제 불투명 영역을 추출하여 단순화된 사각형 파트 생성
   buildSilhouetteRects(img, iconId) {
     if (this.shapeCache.has(iconId)) {
       return this.shapeCache.get(iconId);
     }
-    const grid = 24;
-    const cell = ICON_SIZE / grid; // 2px
+    const grid = 6;
+    const cell = ICON_SIZE / grid; // 8px
     const rects = [];
 
     try {
       const off = document.createElement('canvas');
-      off.width = grid;
-      off.height = grid;
+      off.width = ICON_SIZE;
+      off.height = ICON_SIZE;
       const octx = off.getContext('2d');
-      octx.clearRect(0, 0, grid, grid);
-      octx.drawImage(img, 0, 0, grid, grid);
-      const data = octx.getImageData(0, 0, grid, grid).data;
+      octx.clearRect(0, 0, ICON_SIZE, ICON_SIZE);
+      octx.imageSmoothingEnabled = false;
+      octx.drawImage(img, 0, 0, ICON_SIZE, ICON_SIZE);
+      const data = octx.getImageData(0, 0, ICON_SIZE, ICON_SIZE).data;
+
+      const hasOpaqueInBlock = (gx, gy) => {
+        const startX = gx * cell;
+        const startY = gy * cell;
+        for (let py = startY; py < startY + cell; py++) {
+          for (let px = startX; px < startX + cell; px++) {
+            if (data[(py * ICON_SIZE + px) * 4 + 3] > 30) return true;
+          }
+        }
+        return false;
+      };
 
       for (let y = 0; y < grid; y++) {
         let runStart = -1;
         for (let x = 0; x <= grid; x++) {
-          const alpha = x < grid ? data[(y * grid + x) * 4 + 3] : 0;
-          const solid = alpha > 40;
+          const solid = x < grid ? hasOpaqueInBlock(x, y) : false;
           if (solid && runStart === -1) {
             runStart = x;
           } else if (!solid && runStart !== -1) {
@@ -286,20 +297,22 @@ export class PixelBoxEngine {
       const half = ICON_SIZE / 2;
       const parts = rects.map((r) =>
         Matter.Bodies.rectangle(x - half + r.x, y - half + r.y, r.w, r.h, {
-          restitution: 0.12,
-          friction: 0.6,
-          frictionStatic: 1.0
+          restitution: 0.05,
+          friction: 0.7,
+          frictionStatic: 1.0,
+          slop: 0.05
         })
       );
 
       const compound = Matter.Body.create({
         parts,
-        restitution: 0.12,
-        friction: 0.6,
+        restitution: 0.05,
+        friction: 0.7,
         frictionStatic: 1.0,
-        frictionAir: 0.02,
+        frictionAir: 0.035,
         density: 0.003,
-        sleepThreshold: 25,
+        slop: 0.05,
+        sleepThreshold: 12,
         plugin: {
           kind: 'icon',
           iconId,
@@ -360,6 +373,10 @@ export class PixelBoxEngine {
       );
       Matter.Body.setVelocity(nextBody, oldBody.velocity);
       Matter.Body.setAngularVelocity(nextBody, oldBody.angularVelocity);
+
+      if (nextBody.bounds.max.y > this.height) {
+        Matter.Body.translate(nextBody, { x: 0, y: this.height - nextBody.bounds.max.y });
+      }
 
       Matter.Composite.remove(this.engine.world, oldBody);
       Matter.Composite.add(this.engine.world, nextBody);
