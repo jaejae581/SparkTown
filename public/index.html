@@ -263,14 +263,65 @@
        ==================================================== -->
   <main id="view-game" class="view-section">
     <div class="game-split-layout">
-      <!-- 좌측 패널: 픽셀 박스 -->
+      <!-- 좌측 패널: 머지 배틀 (상단 적 4칸 / 중앙 3x2 보드 / 하단 10칸 배낭) -->
       <section class="retro-window panel-box town-panel">
-        <div class="pixel-stage-wrap">
-          <div class="pixel-hud-overlay">
-            <span id="stat-pixels" class="pixel-hud-value tabular-nums">0</span>
-            <span class="pixel-hud-unit">PX</span>
+        <div class="battle-top-bar">
+          <div class="battle-stat-group">
+            <span class="sys-tag" id="battle-wave-label">WAVE 1/3</span>
+            <div class="battle-pill">
+              <span class="battle-pill-label">픽셀</span>
+              <span id="stat-pixels" class="battle-pill-val tabular-nums">0</span>
+            </div>
+            <div class="battle-pill">
+              <span class="battle-pill-label">풀이</span>
+              <span id="battle-solved-count" class="battle-pill-val tabular-nums">0</span>
+            </div>
           </div>
-          <canvas id="pixel-canvas" class="pixel-canvas"></canvas>
+        </div>
+
+        <div id="battle-stage" class="battle-stage">
+          <svg id="battle-fx-svg" class="battle-fx-svg" aria-hidden="true"></svg>
+          <!-- 상단: 적 4칸 -->
+          <div id="enemy-row" class="enemy-row" aria-label="적 목록"></div>
+
+          <!-- 중앙: 머지 보드 (기본 3x2) -->
+          <div class="merge-board-area">
+            <div id="merge-board" class="merge-board" aria-label="머지 보드"></div>
+          </div>
+
+          <!-- 배낭 바로 위 좌측: 플레이어 체력바 -->
+          <div class="battle-hp-row">
+            <div id="battle-hp-wrap" class="battle-hp-wrap">
+              <span class="battle-hp-label">HP</span>
+              <div class="battle-hp-bar">
+                <div id="battle-hp-fill" class="battle-hp-fill" style="width: 100%"></div>
+              </div>
+              <span id="battle-hp-text" class="battle-hp-text tabular-nums">100/100</span>
+            </div>
+          </div>
+
+          <!-- 하단: 배낭 10칸 -->
+          <div class="bag-section">
+            <div class="bag-header">
+              <span class="bag-title">배낭</span>
+              <span id="bag-count-text" class="bag-count tabular-nums">0/10</span>
+            </div>
+            <div id="bag-row" class="bag-row" aria-label="배낭"></div>
+          </div>
+
+          <!-- 결과 오버레이 (클리어 / 패배) -->
+          <div id="battle-result-overlay" class="battle-result-overlay hidden">
+            <div class="battle-result-card retro-window">
+              <div class="window-header">
+                <span id="battle-result-tag" class="sys-tag">■ CLEAR</span>
+              </div>
+              <div class="battle-result-body">
+                <div id="battle-result-title" class="battle-result-title">던전 클리어</div>
+                <div id="battle-result-stats" class="battle-result-stats tabular-nums"></div>
+                <button type="button" id="btn-battle-retry" class="btn-primary btn-full">다시 도전</button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -425,7 +476,6 @@
   <!-- 토스트 컨테이너 -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

@@ -58,6 +58,12 @@
   scrollbar-color: #252e4d #0c0f1d;
 }
 
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -1554,6 +1560,484 @@ button:disabled {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* ====================================================
+   3B. MERGE BATTLE (LEFT PANEL)
+   ==================================================== */
+.battle-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-header);
+  border-bottom: 2px solid var(--border-hard);
+  flex-wrap: wrap;
+}
+
+.battle-stat-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.battle-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 3px 8px;
+  background: var(--surface-dark);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+}
+
+.battle-pill-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.battle-pill-val {
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: var(--primary-color);
+}
+
+.battle-hp-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.battle-hp-label {
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: var(--danger-color);
+  letter-spacing: 0.04em;
+}
+
+.battle-hp-bar {
+  width: 84px;
+  height: 12px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.battle-hp-fill {
+  height: 100%;
+  background: #10b981;
+  transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.battle-hp-fill.is-low {
+  background: var(--danger-color);
+}
+
+.battle-hp-text {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.battle-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #0c1020;
+  position: relative;
+  overflow: visible;
+}
+
+.battle-fx-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.battle-stage.is-player-hit {
+  animation: stageShake 0.18s linear;
+}
+
+@keyframes stageShake {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(-4px, 2px); }
+  50% { transform: translate(4px, -2px); }
+  75% { transform: translate(-2px, 1px); }
+}
+
+/* 상단: 적 4칸 */
+.enemy-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-width: 390px;
+  margin: 0 auto;
+  padding: 14px 10px 6px;
+}
+
+.enemy-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 6px;
+  height: 152px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.enemy-card:hover:not(.is-dead) {
+  background: #232c4f;
+}
+
+.enemy-card.is-targeted {
+  border-color: var(--primary-color);
+  background: #222b4d;
+}
+
+.enemy-card.is-dead {
+  background: rgba(18, 23, 42, 0.55);
+  border: 2px dashed var(--border-frame);
+  box-shadow: none;
+  cursor: default;
+  pointer-events: none;
+}
+
+.enemy-visual-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.06s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.enemy-card.is-hit .enemy-visual-group {
+  transform: translateY(-2px) scale(1.05);
+}
+
+.enemy-card.is-hit .enemy-hp {
+  color: #ffffff;
+}
+
+.enemy-card.is-hit .enemy-sprite {
+  filter: brightness(0) invert(1);
+}
+
+.enemy-card.is-dying .enemy-sprite {
+  transform: rotate(-15deg);
+  animation: enemyDeathShake 0.16s steps(2, end) infinite;
+}
+
+@keyframes enemyDeathShake {
+  0%   { transform: rotate(-15deg) translate(0, 0); }
+  25%  { transform: rotate(-15deg) translate(-3px, 2px); }
+  50%  { transform: rotate(-15deg) translate(3px, -2px); }
+  75%  { transform: rotate(-15deg) translate(-2px, -2px); }
+  100% { transform: rotate(-15deg) translate(2px, 2px); }
+}
+
+.enemy-hp {
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--accent-gold);
+  line-height: 1;
+}
+
+.enemy-sprite-wrap {
+  width: 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.enemy-sprite {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.enemy-card.is-urgent .enemy-sprite {
+  animation: enemyDoubleHop 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes enemyDoubleHop {
+  0% { transform: translateY(0); }
+  10% { transform: translateY(-7px); }
+  20% { transform: translateY(0); }
+  30% { transform: translateY(-7px); }
+  40% { transform: translateY(0); }
+  100% { transform: translateY(0); }
+}
+
+.enemy-intent {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: var(--surface-dark);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.enemy-intent.is-urgent {
+  border-color: var(--danger-color);
+  color: var(--danger-color);
+}
+
+.enemy-dmg-float {
+  position: absolute;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--danger-color);
+  pointer-events: none;
+  z-index: 6;
+  animation: dmgPop 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes dmgPop {
+  0% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+}
+
+/* 중앙: 머지 보드 */
+.merge-board-area {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+}
+
+.merge-board {
+  --board-cols: 3;
+  display: grid;
+  grid-template-columns: repeat(var(--board-cols), minmax(54px, 78px));
+  gap: 8px;
+  padding: 10px;
+  background: var(--surface-header);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+}
+
+.board-cell {
+  aspect-ratio: 1 / 1;
+  padding: 4px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  touch-action: manipulation;
+}
+
+.board-cell.is-drop-valid {
+  border-color: var(--accent-mint);
+  background: #142834;
+}
+
+.board-cell.is-merge-valid {
+  border-color: var(--primary-color);
+  background: #2b2718;
+}
+
+/* 숫자 타일 (1~9) */
+.num-tile {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+  touch-action: none;
+  position: relative;
+}
+
+.pixel-digit-svg {
+  width: 56%;
+  height: 56%;
+  shape-rendering: crispEdges;
+  pointer-events: none;
+  display: block;
+}
+
+.bag-slot .pixel-digit-svg {
+  width: 64%;
+  height: 64%;
+}
+
+.num-tile:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.num-tile.is-selected {
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 2px var(--primary-color);
+}
+
+.num-tile.is-dragging-src {
+  opacity: 0.35;
+}
+
+.tile-lv-1 { background: #334155; color: #f8fafc; }
+.tile-lv-2 { background: #1d4ed8; color: #ffffff; }
+.tile-lv-3 { background: #0f766e; color: #ffffff; }
+.tile-lv-4 { background: #15803d; color: #ffffff; }
+.tile-lv-5 { background: #ca8a04; color: #111528; }
+.tile-lv-6 { background: #c2410c; color: #ffffff; }
+.tile-lv-7 { background: #be123c; color: #ffffff; }
+.tile-lv-8 { background: #7e22ce; color: #ffffff; }
+.tile-lv-9 { background: #ffd166; color: #111528; }
+
+.drag-ghost-tile {
+  position: fixed;
+  width: 56px;
+  height: 56px;
+  pointer-events: none;
+  z-index: 999;
+  transform: translate(-50%, -50%) scale(1.06);
+}
+
+/* 하단: 배낭 10칸 */
+.bag-section {
+  background: var(--surface-header);
+  border-top: 2px solid var(--border-hard);
+  padding: 8px 10px 10px;
+}
+
+.bag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.bag-title {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.bag-count {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent-mint);
+}
+
+.bag-row {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+}
+
+.bag-slot {
+  aspect-ratio: 1 / 1;
+  padding: 3px;
+  background: var(--surface-dark);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.bag-slot .num-tile {
+  font-size: 0.92rem;
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.battle-hp-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px 12px 6px;
+}
+
+.battle-hp-wrap {
+  position: relative;
+  padding: 4px 8px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.battle-hp-wrap.is-hit {
+  border-color: var(--danger-color);
+  background: #3d1d2d;
+}
+
+/* 결과 오버레이 */
+.battle-result-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 14, 28, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 20;
+}
+
+.battle-result-overlay.hidden {
+  display: none;
+}
+
+.battle-result-card {
+  width: 100%;
+  max-width: 280px;
+}
+
+.battle-result-body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.battle-result-title {
+  font-size: 1.25rem;
+  font-weight: 900;
+  color: var(--primary-color);
+}
+
+.battle-result-stats {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-main);
+  line-height: 1.6;
+  white-space: pre-line;
 }
 
 /* ====================================================

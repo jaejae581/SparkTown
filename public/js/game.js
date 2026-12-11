@@ -1,7 +1,7 @@
 import { saveStudentGameState, createInitialGameState } from './firebase-service.js';
 import { generateMathProblem } from './math-engine.js';
 import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
-import { PixelBoxEngine } from './pixel-box.js';
+import { MergeBattleEngine } from './merge-battle.js';
 import { NotebookCanvas } from './notebook.js';
 import { AnswerPad } from './handwriting.js';
 import {
@@ -18,7 +18,7 @@ let currentProblem = null;
 let saveTimerId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
-let pixelBox = null;
+let mergeBattle = null;
 let notebook = null;
 let answerPad = null;
 let wrongBlinkTimer = null;
@@ -94,11 +94,6 @@ function renderShop() {
       gs.pixels -= item.price;
       gs.ownedIcons.push(newIcon);
 
-      if (pixelBox) {
-        pixelBox.consumePixels(item.price);
-        pixelBox.spawnIcon(newIcon, true);
-      }
-
       playBuySound();
       markDirty();
       renderTopStats();
@@ -138,18 +133,16 @@ function submitMathAnswer() {
   if (!Number.isFinite(userNum)) return;
 
   if (userNum === currentProblem.answer) {
-    gs.pixels = (gs.pixels || 0) + 1;
     gs.totalSolved = (gs.totalSolved || 0) + 1;
     gs.streak = (gs.streak || 0) + 1;
 
-    if (pixelBox) {
-      pixelBox.spawnPixel(true);
+    if (mergeBattle) {
+      mergeBattle.addSolvedTile();
     }
 
     playCorrectSound();
     markDirty();
     renderTopStats();
-    renderShop();
     nextMathProblem();
   } else {
     gs.streak = 0;
@@ -190,17 +183,21 @@ export function startGameSession(sessionData, onLogout) {
   session.student.gameState = normalizeGameState(session.student.gameState);
   onStudentLogoutCallback = onLogout;
 
-  const canvas = document.getElementById('pixel-canvas');
-  if (pixelBox) pixelBox.stop();
-  pixelBox = new PixelBoxEngine(canvas, (updatedIcons) => {
-    if (!session) return;
-    session.student.gameState.ownedIcons = updatedIcons;
-    markDirty();
+  if (mergeBattle) mergeBattle.destroy();
+  mergeBattle = new MergeBattleEngine({
+    onDungeonClear: (reward) => {
+      if (!session) return;
+      session.student.gameState.pixels = (session.student.gameState.pixels || 0) + reward;
+      playBuySound();
+      markDirty();
+      renderTopStats();
+      renderShop();
+      flushSave();
+    },
+    onActionSound: () => {
+      playBuySound();
+    }
   });
-  pixelBox.start(
-    session.student.gameState.pixels,
-    session.student.gameState.ownedIcons
-  );
 
   if (notebook) notebook.destroy();
   notebook = new NotebookCanvas(
@@ -238,9 +235,9 @@ export function startGameSession(sessionData, onLogout) {
 export function stopGameSession() {
   if (saveTimerId) clearInterval(saveTimerId);
   saveTimerId = null;
-  if (pixelBox) {
-    pixelBox.stop();
-    pixelBox = null;
+  if (mergeBattle) {
+    mergeBattle.destroy();
+    mergeBattle = null;
   }
   if (notebook) {
     notebook.destroy();
@@ -295,6 +292,40 @@ export function initGameEvents() {
   answerInputEl.addEventListener('input', () => {
     if (answerPad) answerPad.renderText(answerInputEl.value);
     updateInlineCheckState();
+  });
+
+  // 게임 화면에서 포커스 없이도 바로 숫자 타이핑/백스페이스/엔터 제출 가능
+  window.addEventListener('keydown', (e) => {
+    const viewGame = document.getElementById('view-game');
+    if (!viewGame || !viewGame.classList.contains('active') || !session) return;
+    if (document.activeElement === answerInputEl) return;
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    if (!document.getElementById('student-settings-modal').classList.contains('hidden')) return;
+    if (!document.getElementById('modal-overlay').classList.contains('hidden')) return;
+    if (document.getElementById('panel-tab-math').classList.contains('hidden')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key >= '0' && e.key <= '9') {
+      e.preventDefault();
+      answerInputEl.value += e.key;
+      if (answerPad) answerPad.renderText(answerInputEl.value);
+      updateInlineCheckState();
+    } else if (e.key === '.') {
+      e.preventDefault();
+      if (!answerInputEl.value.includes('.')) {
+        answerInputEl.value = (answerInputEl.value || '0') + '.';
+        if (answerPad) answerPad.renderText(answerInputEl.value);
+        updateInlineCheckState();
+      }
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      answerInputEl.value = answerInputEl.value.slice(0, -1);
+      if (answerPad) answerPad.renderText(answerInputEl.value);
+      updateInlineCheckState();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      submitMathAnswer();
+    }
   });
 
   // 하단 2행 숫자 키패드 (입력/지우기 시 노란 필기 칸에도 반영)

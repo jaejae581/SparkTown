@@ -1,0 +1,763 @@
+import { showToast } from './ui.js';
+
+const MAX_BAG_SIZE = 10;
+const CLEAR_BONUS_PIXELS = 20;
+
+const PIXEL_DIGITS = {
+  1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  2: ['.###.', '#...#', '....#', '..##.', '.#...', '#....', '#####'],
+  3: ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
+  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+  5: ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+  6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+  7: ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
+  8: ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+  9: ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..']
+};
+
+function createPixelDigitSvg(lv) {
+  const rows = PIXEL_DIGITS[lv] || PIXEL_DIGITS[1];
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 5 7');
+  svg.setAttribute('class', 'pixel-digit-svg');
+  svg.setAttribute('aria-hidden', 'true');
+
+  const fgGroup = document.createElementNS(svgNS, 'g');
+  fgGroup.setAttribute('fill', 'currentColor');
+
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x += 1) {
+      if (row[x] !== '#') continue;
+      const fr = document.createElementNS(svgNS, 'rect');
+      fr.setAttribute('x', String(x));
+      fr.setAttribute('y', String(y));
+      fr.setAttribute('width', '1');
+      fr.setAttribute('height', '1');
+      fgGroup.appendChild(fr);
+    }
+  });
+
+  svg.appendChild(fgGroup);
+  return svg;
+}
+
+const ENEMY_TYPES = {
+  bug: { name: '버그', icon: 'bug', color: '2dd4bf' },
+  ghost: { name: '외계인', icon: 'alien', color: '38bdf8' },
+  bot: { name: '로봇', icon: 'android', color: 'ffd166' },
+  skull: { name: '해골', icon: 'skull', color: 'ef476f' }
+};
+
+function getEnemyIconUrl(icon, color) {
+  return `https://api.iconify.design/pixelarticons/${icon}.svg?color=%23${color}`;
+}
+
+function createWaveEnemies(wave) {
+  if (wave === 1) {
+    return [
+      { ...ENEMY_TYPES.bug, hp: 5, maxHp: 5, atk: 4, cooldown: 3, maxCooldown: 3 },
+      { ...ENEMY_TYPES.bug, hp: 6, maxHp: 6, atk: 4, cooldown: 4, maxCooldown: 4 },
+      { ...ENEMY_TYPES.ghost, hp: 7, maxHp: 7, atk: 5, cooldown: 4, maxCooldown: 4 },
+      null
+    ];
+  }
+  if (wave === 2) {
+    return [
+      { ...ENEMY_TYPES.bug, hp: 8, maxHp: 8, atk: 5, cooldown: 3, maxCooldown: 3 },
+      { ...ENEMY_TYPES.ghost, hp: 10, maxHp: 10, atk: 6, cooldown: 3, maxCooldown: 3 },
+      { ...ENEMY_TYPES.bot, hp: 12, maxHp: 12, atk: 7, cooldown: 4, maxCooldown: 4 },
+      { ...ENEMY_TYPES.ghost, hp: 9, maxHp: 9, atk: 5, cooldown: 4, maxCooldown: 4 }
+    ];
+  }
+  return [
+    { ...ENEMY_TYPES.bot, hp: 14, maxHp: 14, atk: 7, cooldown: 3, maxCooldown: 3 },
+    { ...ENEMY_TYPES.skull, hp: 22, maxHp: 22, atk: 10, cooldown: 4, maxCooldown: 4 },
+    { ...ENEMY_TYPES.bot, hp: 14, maxHp: 14, atk: 7, cooldown: 3, maxCooldown: 3 },
+    { ...ENEMY_TYPES.ghost, hp: 12, maxHp: 12, atk: 6, cooldown: 4, maxCooldown: 4 }
+  ];
+}
+
+export class MergeBattleEngine {
+  constructor({ onDungeonClear, onActionSound }) {
+    this.onDungeonClear = onDungeonClear;
+    this.onActionSound = onActionSound;
+
+    this.cols = 3;
+    this.rows = 2;
+    this.maxWaves = 3;
+    this.speedMultiplier = 1;
+    this.dyingEnemyIdx = null;
+    this.isTurnLocked = false;
+    this.fxTimers = [];
+
+    this.stageEl = document.getElementById('battle-stage');
+    this.fxSvgEl = document.getElementById('battle-fx-svg');
+    this.enemyRowEl = document.getElementById('enemy-row');
+    this.boardEl = document.getElementById('merge-board');
+    this.bagRowEl = document.getElementById('bag-row');
+    this.waveLabelEl = document.getElementById('battle-wave-label');
+    this.solvedEl = document.getElementById('battle-solved-count');
+    this.hpWrapEl = document.getElementById('battle-hp-wrap');
+    this.hpFillEl = document.getElementById('battle-hp-fill');
+    this.hpTextEl = document.getElementById('battle-hp-text');
+    this.bagCountEl = document.getElementById('bag-count-text');
+
+    this.resultOverlayEl = document.getElementById('battle-result-overlay');
+    this.resultTagEl = document.getElementById('battle-result-tag');
+    this.resultTitleEl = document.getElementById('battle-result-title');
+    this.resultStatsEl = document.getElementById('battle-result-stats');
+    this.retryBtnEl = document.getElementById('btn-battle-retry');
+
+    this.boundRetry = () => this.resetRun();
+    this.retryBtnEl.addEventListener('click', this.boundRetry);
+
+    this.dragState = null;
+    this.lastTap = null;
+    this.resetRun();
+  }
+
+  destroy() {
+    this.retryBtnEl.removeEventListener('click', this.boundRetry);
+    this.clearFxTimers();
+    this.cleanupDrag();
+  }
+
+  clearFxTimers() {
+    this.fxTimers.forEach((id) => clearTimeout(id));
+    this.fxTimers = [];
+  }
+
+  scheduleFx(fn, delayMs) {
+    const id = setTimeout(fn, delayMs);
+    this.fxTimers.push(id);
+    return id;
+  }
+
+  resetRun() {
+    this.clearFxTimers();
+    this.hp = 100;
+    this.maxHp = 100;
+    this.wave = 1;
+    this.solvedInRun = 0;
+    this.isOver = false;
+    this.isTurnLocked = false;
+    this.selected = null;
+    this.lastTap = null;
+    this.dyingEnemyIdx = null;
+    if (this.fxSvgEl) this.fxSvgEl.innerHTML = '';
+
+    this.board = Array(this.cols * this.rows).fill(null);
+    this.bag = Array(MAX_BAG_SIZE).fill(null);
+    // 시작 시 기본 1 타일 2개 제공해 바로 머지 체험 가능
+    this.bag[0] = { lv: 1 };
+    this.bag[1] = { lv: 1 };
+
+    this.enemies = createWaveEnemies(1);
+    this.targetIdx = this.findFirstLivingEnemy();
+    this.pendingAttackFx = null;
+    this.pendingEnemyAttacks = [];
+
+    this.resultOverlayEl.classList.add('hidden');
+    this.renderAll();
+  }
+
+  findFirstLivingEnemy() {
+    return this.enemies.findIndex((e) => e && e.hp > 0);
+  }
+
+  addSolvedTile() {
+    if (this.isOver) return false;
+    this.solvedInRun += 1;
+    const emptyIdx = this.bag.findIndex((item) => item === null);
+    if (emptyIdx === -1) {
+      showToast('배낭 가득 참', 'error');
+      this.renderTopBar();
+      return false;
+    }
+    this.bag[emptyIdx] = { lv: 1 };
+    this.renderTopBar();
+    this.renderBag();
+    return true;
+  }
+
+  getTileAt(loc) {
+    if (!loc) return null;
+    return loc.zone === 'bag' ? this.bag[loc.index] : this.board[loc.index];
+  }
+
+  canDropOrMerge(src, dstBoardIdx) {
+    if (!src || this.isOver) return null;
+    if (src.zone === 'board' && src.index === dstBoardIdx) return null;
+
+    const srcTile = this.getTileAt(src);
+    if (!srcTile) return null;
+
+    const dstTile = this.board[dstBoardIdx];
+    if (!dstTile) {
+      return src.zone === 'bag' ? 'place' : null;
+    }
+    if (dstTile.lv === srcTile.lv && dstTile.lv < 9) {
+      return 'merge';
+    }
+    return null;
+  }
+
+  executeAction(src, dstBoardIdx) {
+    if (this.isTurnLocked) return false;
+    const action = this.canDropOrMerge(src, dstBoardIdx);
+    if (!action) return false;
+
+    const srcTile = this.getTileAt(src);
+    if (action === 'place') {
+      this.bag[src.index] = null;
+      this.board[dstBoardIdx] = { lv: srcTile.lv };
+    } else if (action === 'merge') {
+      if (src.zone === 'bag') {
+        this.bag[src.index] = null;
+      } else {
+        this.board[src.index] = null;
+      }
+      this.board[dstBoardIdx] = { lv: srcTile.lv + 1 };
+    }
+
+    this.selected = null;
+    // 배치 / 머지 모두 Appear 판정 → 1 데미지
+    this.dealDamageToTarget(1, dstBoardIdx);
+    if (!this.isOver) {
+      this.advanceTurn();
+    }
+    if (this.onActionSound) this.onActionSound(action);
+    this.renderAll();
+    this.flushPendingAttackFx();
+    return true;
+  }
+
+  useBoardTile(boardIdx) {
+    if (this.isOver || this.isTurnLocked) return;
+    const tile = this.board[boardIdx];
+    if (!tile) return;
+
+    const dmg = Math.max(0, tile.lv - 1);
+    this.board[boardIdx] = null;
+    this.selected = null;
+
+    if (dmg > 0) {
+      this.dealDamageToTarget(dmg, boardIdx);
+    }
+    if (!this.isOver) {
+      this.advanceTurn();
+    }
+    if (this.onActionSound) this.onActionSound('use');
+    this.renderAll();
+    this.flushPendingAttackFx();
+  }
+
+  dealDamageToTarget(dmg, sourceBoardIdx = null) {
+    if (dmg <= 0) return;
+    if (this.targetIdx < 0 || !this.enemies[this.targetIdx] || this.enemies[this.targetIdx].hp <= 0) {
+      this.targetIdx = this.findFirstLivingEnemy();
+    }
+    if (this.targetIdx < 0) return;
+
+    const hitIdx = this.targetIdx;
+    const enemy = this.enemies[hitIdx];
+    enemy.hp = Math.max(0, enemy.hp - dmg);
+    this.pendingAttackFx = { sourceBoardIdx, enemyIdx: hitIdx, dmg };
+
+    if (enemy.hp === 0) {
+      this.dyingEnemyIdx = hitIdx;
+      const nextIdx = this.findFirstLivingEnemy();
+      if (nextIdx === -1) {
+        this.handleWaveClear();
+      } else {
+        this.targetIdx = nextIdx;
+      }
+    }
+  }
+
+  launchArcTrail({ x1, y1, x2, y2, color, cx, cy, durationMs, impactMs, onImpact }) {
+    if (!this.fxSvgEl) {
+      if (onImpact) onImpact();
+      return;
+    }
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', `M ${x1.toFixed(1)} ${y1.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', '10');
+    path.setAttribute('stroke-linecap', 'round');
+    this.fxSvgEl.appendChild(path);
+
+    const len = path.getTotalLength() || 160;
+    const tailLen = Math.min(len * 0.5, 110);
+    const gapLen = len + tailLen + 20;
+    const hitOffset = -(len - tailLen);
+    path.style.strokeDasharray = `${tailLen} ${gapLen}`;
+    path.style.strokeDashoffset = `${tailLen}`;
+
+    const anim = path.animate(
+      [
+        { strokeDashoffset: tailLen, opacity: 1, offset: 0 },
+        { strokeDashoffset: hitOffset, opacity: 1, offset: 0.62 },
+        { strokeDashoffset: -len, opacity: 0.7, offset: 1 }
+      ],
+      { duration: durationMs, easing: 'cubic-bezier(0.22, 0.78, 0.36, 1)', fill: 'forwards' }
+    );
+
+    if (onImpact) {
+      this.scheduleFx(onImpact, Math.round(durationMs * 0.62));
+    }
+    anim.onfinish = () => path.remove();
+  }
+
+  flushPendingAttackFx() {
+    const playerDurationMs = Math.round(520 / this.speedMultiplier);
+    const playerImpactMs = Math.round(playerDurationMs * 0.62);
+    const enemyDurationMs = Math.round(460 / this.speedMultiplier);
+    const enemyImpactMs = Math.round(enemyDurationMs * 0.62);
+    const stageRect = this.stageEl.getBoundingClientRect();
+
+    let enemyPhaseStartMs = 0;
+
+    if (this.pendingAttackFx) {
+      const { sourceBoardIdx, enemyIdx, dmg } = this.pendingAttackFx;
+      this.pendingAttackFx = null;
+
+      const card = this.enemyRowEl.children[enemyIdx];
+      const cell = sourceBoardIdx !== null ? this.boardEl.children[sourceBoardIdx] : null;
+      if (card && cell) {
+        const cellRect = cell.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        const x1 = cellRect.left + cellRect.width / 2 - stageRect.left;
+        const y1 = cellRect.top + cellRect.height / 2 - stageRect.top;
+        const x2 = cardRect.left + cardRect.width / 2 - stageRect.left;
+        const y2 = cardRect.top + cardRect.height * 0.48 - stageRect.top;
+
+        // 적 카드 높이의 약 30% 위로 솟구쳤다가 아래로 떨어지는 곡사포 궤적
+        const curveDir = x1 <= x2 ? -1 : 1;
+        const cx = (x1 + x2) / 2 + curveDir * Math.max(24, Math.abs(x2 - x1) * 0.28);
+        const cy = cardRect.top - stageRect.top - cardRect.height * 0.65;
+
+        this.launchArcTrail({
+          x1,
+          y1,
+          x2,
+          y2,
+          color: '#ffffff',
+          cx,
+          cy,
+          durationMs: playerDurationMs,
+          impactMs: playerImpactMs,
+          onImpact: () => {
+            this.showEnemyHitEffect(enemyIdx, dmg);
+          }
+        });
+
+        if (this.dyingEnemyIdx === enemyIdx) {
+          this.scheduleFx(() => {
+            this.dyingEnemyIdx = null;
+            this.renderEnemies();
+          }, playerImpactMs + 320);
+        }
+        enemyPhaseStartMs = playerImpactMs + 220;
+      } else {
+        if (card) this.showEnemyHitEffect(enemyIdx, dmg);
+        if (this.dyingEnemyIdx === enemyIdx) {
+          this.scheduleFx(() => {
+            this.dyingEnemyIdx = null;
+            this.renderEnemies();
+          }, 160);
+        }
+        enemyPhaseStartMs = 200;
+      }
+    }
+
+    const attacks = this.pendingEnemyAttacks;
+    this.pendingEnemyAttacks = [];
+
+    if (attacks.length > 0) {
+      this.isTurnLocked = true;
+      const hpRect = this.hpWrapEl ? this.hpWrapEl.getBoundingClientRect() : null;
+      const staggerMs = Math.round(500 / this.speedMultiplier);
+
+      attacks.forEach((atkInfo, order) => {
+        const startDelay = enemyPhaseStartMs + order * staggerMs;
+        this.scheduleFx(() => {
+          const card = this.enemyRowEl.children[atkInfo.enemyIdx];
+          if (!card || !hpRect) {
+            this.triggerPlayerHitFx();
+            if (order === attacks.length - 1) {
+              this.isTurnLocked = false;
+              if (this.hp <= 0) this.showResult(false);
+            }
+            return;
+          }
+          const cardRect = card.getBoundingClientRect();
+          const x1 = cardRect.left + cardRect.width / 2 - stageRect.left;
+          const y1 = cardRect.top + cardRect.height * 0.55 - stageRect.top;
+          const x2 = hpRect.left + hpRect.width / 2 - stageRect.left;
+          const y2 = hpRect.top + hpRect.height / 2 - stageRect.top;
+
+          const cx = (x1 + x2) / 2 + (x1 <= x2 ? 32 : -32);
+          const cy = Math.min(y1, y2) - 24;
+
+          this.launchArcTrail({
+            x1,
+            y1,
+            x2,
+            y2,
+            color: '#ef476f',
+            cx,
+            cy,
+            durationMs: enemyDurationMs,
+            impactMs: enemyImpactMs,
+            onImpact: () => {
+              this.triggerPlayerHitFx();
+              if (order === attacks.length - 1) {
+                this.isTurnLocked = false;
+                if (this.hp <= 0) this.showResult(false);
+              }
+            }
+          });
+        }, startDelay);
+      });
+    } else if (enemyPhaseStartMs > 0) {
+      this.isTurnLocked = true;
+      this.scheduleFx(() => {
+        this.isTurnLocked = false;
+      }, Math.min(enemyPhaseStartMs, 420));
+    }
+  }
+
+  triggerPlayerHitFx() {
+    if (this.hpWrapEl) {
+      this.hpWrapEl.classList.remove('is-hit');
+      void this.hpWrapEl.offsetWidth;
+      this.hpWrapEl.classList.add('is-hit');
+      setTimeout(() => this.hpWrapEl.classList.remove('is-hit'), 160);
+    }
+    this.stageEl.classList.remove('is-player-hit');
+    void this.stageEl.offsetWidth;
+    this.stageEl.classList.add('is-player-hit');
+    setTimeout(() => this.stageEl.classList.remove('is-player-hit'), 200);
+  }
+
+  showEnemyHitEffect(idx, dmg) {
+    const card = this.enemyRowEl.children[idx];
+    if (!card) return;
+    card.classList.remove('is-hit');
+    void card.offsetWidth;
+    card.classList.add('is-hit');
+    if (this.dyingEnemyIdx === idx) {
+      card.classList.add('is-dying');
+    }
+    setTimeout(() => card.classList.remove('is-hit'), 100);
+
+    const dmgEl = document.createElement('span');
+    dmgEl.className = 'enemy-dmg-float tabular-nums';
+    dmgEl.textContent = String(dmg);
+    const isLeftSide = Math.random() < 0.5;
+    dmgEl.style.left = `${Math.round(isLeftSide ? 8 + Math.random() * 18 : 74 + Math.random() * 18)}%`;
+    dmgEl.style.top = `${Math.round(4 + Math.random() * 18)}px`;
+    card.appendChild(dmgEl);
+    setTimeout(() => dmgEl.remove(), 850);
+  }
+
+  advanceTurn() {
+    this.pendingEnemyAttacks = [];
+    this.enemies.forEach((enemy, idx) => {
+      if (!enemy || enemy.hp <= 0) return;
+      enemy.cooldown -= 1;
+      if (enemy.cooldown <= 0) {
+        this.hp = Math.max(0, this.hp - enemy.atk);
+        enemy.cooldown = enemy.maxCooldown;
+        this.pendingEnemyAttacks.push({ enemyIdx: idx, atk: enemy.atk });
+      }
+    });
+
+    if (this.hp <= 0) {
+      this.isOver = true;
+    }
+  }
+
+  handleWaveClear() {
+    if (this.wave < this.maxWaves) {
+      this.wave += 1;
+      this.enemies = createWaveEnemies(this.wave);
+      this.targetIdx = this.findFirstLivingEnemy();
+      showToast(`WAVE ${this.wave} 시작`, 'success');
+    } else {
+      this.isOver = true;
+      const reward = this.solvedInRun + CLEAR_BONUS_PIXELS;
+      if (this.onDungeonClear) {
+        this.onDungeonClear(reward, this.solvedInRun);
+      }
+      this.showResult(true, reward);
+    }
+  }
+
+  showResult(isClear, reward = 0) {
+    this.resultOverlayEl.classList.remove('hidden');
+    if (isClear) {
+      this.resultTagEl.textContent = '■ CLEAR';
+      this.resultTitleEl.textContent = '던전 클리어';
+      this.resultStatsEl.textContent =
+        `푼 문제: ${this.solvedInRun}개\n` +
+        `클리어 보상: +${CLEAR_BONUS_PIXELS} PX\n` +
+        `총 획득: +${reward} PX`;
+    } else {
+      this.resultTagEl.textContent = '■ DEFEAT';
+      this.resultTitleEl.textContent = '체력 소진';
+      this.resultStatsEl.textContent = `도달 웨이브: ${this.wave}/${this.maxWaves}\n푼 문제: ${this.solvedInRun}개`;
+    }
+  }
+
+  renderAll() {
+    this.renderTopBar();
+    this.renderEnemies();
+    this.renderBoard();
+    this.renderBag();
+  }
+
+  renderTopBar() {
+    this.waveLabelEl.textContent = `WAVE ${this.wave}/${this.maxWaves}`;
+    this.solvedEl.textContent = String(this.solvedInRun);
+    const pct = Math.max(0, Math.min(100, Math.round((this.hp / this.maxHp) * 100)));
+    this.hpFillEl.style.width = `${pct}%`;
+    this.hpFillEl.classList.toggle('is-low', pct <= 30);
+    this.hpTextEl.textContent = `${this.hp}/${this.maxHp}`;
+  }
+
+  renderEnemies() {
+    this.enemyRowEl.innerHTML = '';
+    this.enemies.forEach((enemy, idx) => {
+      const card = document.createElement('div');
+      const isDying = idx === this.dyingEnemyIdx && enemy && enemy.hp === 0;
+      const isDead = !enemy || (enemy.hp <= 0 && !isDying);
+      card.className = 'enemy-card';
+      if (isDead) {
+        card.classList.add('is-dead');
+        this.enemyRowEl.appendChild(card);
+        return;
+      }
+
+      if (idx === this.targetIdx && !isDying) {
+        card.classList.add('is-targeted');
+      }
+      if (enemy.cooldown === 1 && !isDying) {
+        card.classList.add('is-urgent');
+      }
+
+      const hpEl = document.createElement('div');
+      hpEl.className = 'enemy-hp tabular-nums';
+      hpEl.textContent = String(enemy.hp);
+
+      const spriteWrap = document.createElement('div');
+      spriteWrap.className = 'enemy-sprite-wrap';
+      const img = document.createElement('img');
+      img.className = 'enemy-sprite';
+      img.src = getEnemyIconUrl(enemy.icon, enemy.color);
+      img.alt = enemy.name;
+      spriteWrap.appendChild(img);
+
+      const intentEl = document.createElement('div');
+      intentEl.className = 'enemy-intent tabular-nums';
+      if (enemy.cooldown === 1) intentEl.classList.add('is-urgent');
+      intentEl.textContent = `공격 ${enemy.atk} · ${enemy.cooldown}T`;
+
+      card.addEventListener('click', () => {
+        if (this.isOver || enemy.hp <= 0) return;
+        this.targetIdx = idx;
+        this.renderEnemies();
+      });
+
+      const visualGroup = document.createElement('div');
+      visualGroup.className = 'enemy-visual-group';
+      visualGroup.appendChild(hpEl);
+      visualGroup.appendChild(spriteWrap);
+
+      card.appendChild(visualGroup);
+      card.appendChild(intentEl);
+      this.enemyRowEl.appendChild(card);
+    });
+  }
+
+  createTileElement(tile, loc) {
+    const el = document.createElement('div');
+    el.className = `num-tile tile-lv-${tile.lv}`;
+    el.appendChild(createPixelDigitSvg(tile.lv));
+    if (this.selected && this.selected.zone === loc.zone && this.selected.index === loc.index) {
+      el.classList.add('is-selected');
+    }
+    el.addEventListener('pointerdown', (e) => this.handleTilePointerDown(e, loc, el));
+    return el;
+  }
+
+  renderBoard() {
+    this.boardEl.style.setProperty('--board-cols', String(this.cols));
+    this.boardEl.innerHTML = '';
+
+    this.board.forEach((tile, idx) => {
+      const cell = document.createElement('div');
+      cell.className = 'board-cell';
+      cell.dataset.boardIdx = String(idx);
+
+      if (this.selected) {
+        const action = this.canDropOrMerge(this.selected, idx);
+        if (action === 'place') cell.classList.add('is-drop-valid');
+        if (action === 'merge') cell.classList.add('is-merge-valid');
+      }
+
+      if (tile) {
+        cell.appendChild(this.createTileElement(tile, { zone: 'board', index: idx }));
+      } else {
+        cell.addEventListener('click', () => {
+          if (this.selected) {
+            this.executeAction(this.selected, idx);
+          }
+        });
+      }
+
+      this.boardEl.appendChild(cell);
+    });
+  }
+
+  renderBag() {
+    const filledCount = this.bag.filter((t) => t !== null).length;
+    this.bagCountEl.textContent = `${filledCount}/${MAX_BAG_SIZE}`;
+    this.bagRowEl.innerHTML = '';
+
+    this.bag.forEach((tile, idx) => {
+      const slot = document.createElement('div');
+      slot.className = 'bag-slot';
+      if (tile) {
+        slot.appendChild(this.createTileElement(tile, { zone: 'bag', index: idx }));
+      }
+      this.bagRowEl.appendChild(slot);
+    });
+  }
+
+  handleTilePointerDown(e, loc, tileEl) {
+    if (this.isOver || this.isTurnLocked || e.button > 0) return;
+    e.preventDefault();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    let ghostEl = null;
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!dragging && Math.hypot(dx, dy) > 8) {
+        dragging = true;
+        this.selected = loc;
+        tileEl.classList.add('is-dragging-src');
+
+        const srcTile = this.getTileAt(loc);
+        ghostEl = document.createElement('div');
+        ghostEl.className = `num-tile tile-lv-${srcTile.lv} drag-ghost-tile`;
+        ghostEl.appendChild(createPixelDigitSvg(srcTile.lv));
+        document.body.appendChild(ghostEl);
+        this.highlightValidCells(loc);
+      }
+      if (dragging && ghostEl) {
+        ghostEl.style.left = `${ev.clientX}px`;
+        ghostEl.style.top = `${ev.clientY}px`;
+      }
+    };
+
+    const onUp = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+
+      if (ghostEl) {
+        ghostEl.remove();
+        ghostEl = null;
+      }
+      tileEl.classList.remove('is-dragging-src');
+
+      if (dragging) {
+        const elBelow = document.elementFromPoint(ev.clientX, ev.clientY);
+        const cell = elBelow ? elBelow.closest('.board-cell') : null;
+        if (cell) {
+          const dstIdx = Number(cell.dataset.boardIdx);
+          if (this.executeAction(loc, dstIdx)) {
+            return;
+          }
+        }
+        this.selected = null;
+        this.renderBoard();
+        this.renderBag();
+      } else {
+        this.handleTileTap(loc);
+      }
+    };
+
+    this.dragState = { onMove, onUp };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+
+  cleanupDrag() {
+    if (!this.dragState) return;
+    window.removeEventListener('pointermove', this.dragState.onMove);
+    window.removeEventListener('pointerup', this.dragState.onUp);
+    window.removeEventListener('pointercancel', this.dragState.onUp);
+    this.dragState = null;
+  }
+
+  highlightValidCells(src) {
+    Array.from(this.boardEl.children).forEach((cell, idx) => {
+      const action = this.canDropOrMerge(src, idx);
+      cell.classList.toggle('is-drop-valid', action === 'place');
+      cell.classList.toggle('is-merge-valid', action === 'merge');
+    });
+  }
+
+  handleTileTap(loc) {
+    const now = Date.now();
+    const isDoubleTap =
+      this.lastTap &&
+      this.lastTap.zone === loc.zone &&
+      this.lastTap.index === loc.index &&
+      now - this.lastTap.time < 320;
+
+    if (isDoubleTap && loc.zone === 'board') {
+      this.lastTap = null;
+      this.useBoardTile(loc.index);
+      return;
+    }
+
+    this.lastTap = { zone: loc.zone, index: loc.index, time: now };
+
+    if (!this.selected) {
+      this.selected = loc;
+      this.renderBoard();
+      this.renderBag();
+      return;
+    }
+
+    if (this.selected.zone === loc.zone && this.selected.index === loc.index) {
+      this.selected = null;
+      this.renderBoard();
+      this.renderBag();
+      return;
+    }
+
+    if (loc.zone === 'board') {
+      if (this.executeAction(this.selected, loc.index)) {
+        return;
+      }
+    }
+
+    this.selected = loc;
+    this.renderBoard();
+    this.renderBag();
+  }
+}
