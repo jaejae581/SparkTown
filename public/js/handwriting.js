@@ -414,6 +414,20 @@ async function recognizeWithGoogle(strokes, width, height) {
   }
 }
 
+export async function recognizeAnswerStrokes(strokes, width, height, fallbackCanvas = null) {
+  if (!strokes || strokes.length === 0) return '';
+  let result = null;
+  try {
+    result = await recognizeWithGoogle(strokes, width, height);
+  } catch (_) {
+    result = null;
+  }
+  if (result === null && fallbackCanvas) {
+    result = recognizeDigitsFromCanvas(fallbackCanvas).replace(/[^\d]/g, '');
+  }
+  return result || '';
+}
+
 export class AnswerPad {
   constructor(canvasEl, onRecognized) {
     this.canvas = canvasEl;

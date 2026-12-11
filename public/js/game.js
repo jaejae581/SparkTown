@@ -3,7 +3,7 @@ import { generateMathProblem } from './math-engine.js';
 import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
 import { PixelBoxEngine } from './pixel-box.js';
 import { NotebookCanvas } from './notebook.js';
-import { AnswerPad } from './handwriting.js';
+import { recognizeAnswerStrokes } from './handwriting.js';
 import {
   isSoundEnabled,
   setSoundEnabled,
@@ -20,7 +20,7 @@ let dirty = false;
 let onStudentLogoutCallback = null;
 let pixelBox = null;
 let notebook = null;
-let answerPad = null;
+let answerRecSeq = 0;
 
 function markDirty() {
   dirty = true;
@@ -116,7 +116,7 @@ function nextMathProblem() {
   currentProblem = generateMathProblem(session.mathSettings);
   document.getElementById('math-problem-text').textContent = `${currentProblem.a} ${currentProblem.symbol} ${currentProblem.b} =`;
   document.getElementById('math-answer-input').value = '';
-  if (answerPad) answerPad.clear();
+  answerRecSeq++;
   if (notebook) notebook.clear();
 }
 
@@ -146,7 +146,8 @@ function submitMathAnswer() {
   } else {
     gs.streak = 0;
     input.value = '';
-    if (answerPad) answerPad.clear();
+    answerRecSeq++;
+    if (notebook) notebook.clearAnswer();
     playWrongSound();
     markDirty();
     showToast('오답', 'error');
@@ -162,7 +163,6 @@ function switchRightTab(tabName) {
 
   if (tabName === 'math') {
     if (notebook) notebook.resize();
-    if (answerPad) answerPad.resize();
   } else {
     renderShop();
   }
@@ -189,14 +189,18 @@ export function startGameSession(sessionData, onLogout) {
   notebook = new NotebookCanvas(
     document.getElementById('notebook-stage'),
     document.getElementById('notebook-sheet'),
-    document.getElementById('notebook-canvas')
-  );
-
-  if (answerPad) answerPad.destroy();
-  answerPad = new AnswerPad(
-    document.getElementById('answer-canvas'),
-    (recognized) => {
-      document.getElementById('math-answer-input').value = recognized;
+    document.getElementById('notebook-canvas'),
+    document.getElementById('nb-answer-box'),
+    async (strokes, w, h, fallbackCanvas) => {
+      const seq = ++answerRecSeq;
+      if (!strokes || strokes.length === 0) {
+        document.getElementById('math-answer-input').value = '';
+        return;
+      }
+      const recognized = await recognizeAnswerStrokes(strokes, w, h, fallbackCanvas);
+      if (seq === answerRecSeq) {
+        document.getElementById('math-answer-input').value = recognized;
+      }
     }
   );
 
@@ -227,10 +231,6 @@ export function stopGameSession() {
     notebook.destroy();
     notebook = null;
   }
-  if (answerPad) {
-    answerPad.destroy();
-    answerPad = null;
-  }
   session = null;
 }
 
@@ -253,13 +253,14 @@ export function initGameEvents() {
   });
 
   document.getElementById('btn-nb-clear').addEventListener('click', () => {
+    answerRecSeq++;
     if (notebook) notebook.clear();
-    if (answerPad) answerPad.clear();
     document.getElementById('math-answer-input').value = '';
   });
 
   document.getElementById('btn-clear-answer').addEventListener('click', () => {
-    if (answerPad) answerPad.clear();
+    answerRecSeq++;
+    if (notebook) notebook.clearAnswer();
     document.getElementById('math-answer-input').value = '';
   });
 
