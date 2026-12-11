@@ -37,8 +37,8 @@ export class NotebookCanvas {
 
   resize() {
     const rect = this.sheetEl.getBoundingClientRect();
-    const w = Math.max(240, Math.floor(rect.width));
-    const h = Math.max(360, Math.floor(rect.height));
+    const w = Math.max(200, Math.floor(rect.width));
+    const h = Math.max(200, Math.floor(rect.height));
     if (this.canvas.width === w && this.canvas.height === h) return;
 
     const temp = document.createElement('canvas');

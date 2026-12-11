@@ -260,11 +260,6 @@ export function initGameEvents() {
     document.getElementById('math-answer-input').value = '';
   });
 
-  document.getElementById('btn-clear-answer').addEventListener('click', () => {
-    if (answerPad) answerPad.clear();
-    document.getElementById('math-answer-input').value = '';
-  });
-
   document.getElementById('btn-submit-math').addEventListener('click', submitMathAnswer);
   document.getElementById('math-answer-input').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
