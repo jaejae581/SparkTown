@@ -485,7 +485,34 @@ export class AnswerPad {
     this.strokes = [];
     this.currentStroke = null;
     this.strokeStartTime = 0;
+    this.hasRenderedText = false;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  renderText(text) {
+    this.clearCanvasOnly();
+    const str = String(text || '').trim();
+    if (!str) return;
+
+    this.hasRenderedText = true;
+    const ctx = this.ctx;
+    const h = this.canvas.height;
+    const fontSize = Math.max(24, Math.min(46, Math.floor(h * 0.62)));
+    ctx.save();
+    ctx.fillStyle = '#ffd166';
+    ctx.font = `900 ${fontSize}px 'Pretendard', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(str, this.canvas.width / 2, this.canvas.height / 2 + 2);
+    ctx.restore();
+  }
+
+  hasAnyInk() {
+    const data = this.ctx.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] > 25) return true;
+    }
+    return false;
   }
 
   clear() {
@@ -530,6 +557,10 @@ export class AnswerPad {
       return;
     }
 
+    if (this.hasRenderedText) {
+      this.clearCanvasOnly();
+    }
+
     if (this.strokes.length === 0) {
       this.strokeStartTime = Date.now();
     }
@@ -566,8 +597,20 @@ export class AnswerPad {
     this.currentStroke = null;
 
     if (this.recTimer) clearTimeout(this.recTimer);
+    if (this.tool === 'eraser') {
+      if (!this.hasAnyInk()) {
+        this.clear();
+        return;
+      }
+      if (this.hasRenderedText) {
+        const local = recognizeDigitsFromCanvas(this.canvas).replace(/[^\d]/g, '');
+        if (this.onRecognized) this.onRecognized(local);
+        return;
+      }
+    }
+
     if (this.strokes.length === 0) {
-      if (this.onRecognized) this.onRecognized('');
+      if (!this.hasRenderedText && this.onRecognized) this.onRecognized('');
       return;
     }
 

@@ -261,28 +261,31 @@ export function initGameEvents() {
   });
 
   document.getElementById('btn-submit-math').addEventListener('click', submitMathAnswer);
-  document.getElementById('math-answer-input').addEventListener('keydown', (e) => {
+  const answerInputEl = document.getElementById('math-answer-input');
+  answerInputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       submitMathAnswer();
     }
   });
+  answerInputEl.addEventListener('input', () => {
+    if (answerPad) answerPad.renderText(answerInputEl.value);
+  });
 
-  // 하단 2행 숫자 키패드 (지우기 시 노란 필기 칸도 함께 비움)
+  // 하단 2행 숫자 키패드 (입력/지우기 시 노란 필기 칸에도 반영)
   document.querySelectorAll('[data-nb-key]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const key = btn.dataset.nbKey;
-      const input = document.getElementById('math-answer-input');
       if (key === 'back') {
-        input.value = input.value.slice(0, -1);
-        if (answerPad) answerPad.clearCanvasOnly();
+        answerInputEl.value = answerInputEl.value.slice(0, -1);
       } else if (key === '.') {
-        if (!input.value.includes('.')) {
-          input.value = (input.value || '0') + '.';
+        if (!answerInputEl.value.includes('.')) {
+          answerInputEl.value = (answerInputEl.value || '0') + '.';
         }
       } else {
-        input.value += key;
+        answerInputEl.value += key;
       }
+      if (answerPad) answerPad.renderText(answerInputEl.value);
     });
   });
 

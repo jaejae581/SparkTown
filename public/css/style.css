@@ -1320,11 +1320,11 @@ button:disabled {
 }
 
 .nb-recognized-input {
-  width: 96px;
-  height: 44px;
-  padding: 0 8px;
+  width: 84px;
+  height: 36px;
+  padding: 0 6px;
   text-align: center;
-  font-size: 1.35rem;
+  font-size: 1.15rem;
   font-weight: 900;
   color: var(--accent-mint);
   background: var(--surface-dark);
@@ -1357,41 +1357,42 @@ button:disabled {
 }
 
 .notebook-footer {
-  padding: 10px 12px;
+  padding: 6px 8px;
   background: var(--surface-header);
   border-top: 2px solid var(--border-hard);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 5px;
 }
 
 .nb-submit-row {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
 }
 
 .nb-submit-btn {
   flex: 1;
-  height: 44px;
-  padding: 0 14px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.92rem;
 }
 
 .nb-keypad-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  gap: 4px;
 }
 
 .nb-key-btn {
-  height: 38px;
+  height: 30px;
   background: var(--surface-dark);
   color: var(--text-main);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
-  box-shadow: var(--pixel-shadow-sm);
+  box-shadow: 2px 2px 0px #000000;
   font-family: inherit;
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
