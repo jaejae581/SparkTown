@@ -1,44 +1,82 @@
 const NORM_W = 20;
 const NORM_H = 28;
 
-// 각 숫자별 대표 손글씨 스트로크 경로 (0~1 정규화 좌표계)
-const DIGIT_STROKES = {
+// 숫자별 다양한 손글씨 스트로크 변형 (0~1 정규화 좌표)
+const DIGIT_VARIANTS = {
   '0': [
-    [[0.5, 0.08], [0.2, 0.25], [0.15, 0.5], [0.2, 0.78], [0.5, 0.92], [0.8, 0.78], [0.85, 0.5], [0.8, 0.25], [0.5, 0.08]]
+    [[[0.5, 0.08], [0.22, 0.24], [0.16, 0.5], [0.22, 0.78], [0.5, 0.92], [0.78, 0.78], [0.84, 0.5], [0.78, 0.24], [0.5, 0.08]]],
+    [[[0.55, 0.08], [0.28, 0.25], [0.22, 0.55], [0.3, 0.85], [0.52, 0.92], [0.76, 0.76], [0.8, 0.45], [0.72, 0.18], [0.55, 0.08]]]
   ],
   '1': [
-    [[0.5, 0.1], [0.5, 0.9]],
-    [[0.3, 0.25], [0.5, 0.1], [0.5, 0.9]]
+    [[[0.5, 0.08], [0.5, 0.92]]],
+    [[[0.32, 0.24], [0.52, 0.08], [0.52, 0.92]]],
+    [[[0.32, 0.24], [0.52, 0.08], [0.52, 0.92]], [[0.28, 0.92], [0.76, 0.92]]]
   ],
   '2': [
-    [[0.2, 0.28], [0.35, 0.1], [0.65, 0.1], [0.8, 0.28], [0.75, 0.48], [0.2, 0.9], [0.85, 0.9]]
+    [[[0.2, 0.28], [0.35, 0.1], [0.65, 0.1], [0.82, 0.26], [0.74, 0.48], [0.2, 0.9], [0.85, 0.9]]],
+    [[[0.22, 0.22], [0.48, 0.08], [0.76, 0.2], [0.7, 0.45], [0.22, 0.88], [0.82, 0.88]]],
+    [[[0.2, 0.18], [0.8, 0.18], [0.22, 0.88], [0.84, 0.88]]]
   ],
   '3': [
-    [[0.22, 0.16], [0.55, 0.08], [0.78, 0.24], [0.5, 0.48], [0.8, 0.68], [0.55, 0.92], [0.2, 0.84]]
+    [[[0.22, 0.16], [0.55, 0.08], [0.78, 0.24], [0.48, 0.48], [0.8, 0.68], [0.55, 0.92], [0.2, 0.84]]],
+    [[[0.24, 0.12], [0.78, 0.12], [0.46, 0.45], [0.78, 0.62], [0.72, 0.88], [0.24, 0.88]]],
+    [[[0.26, 0.2], [0.5, 0.1], [0.72, 0.24], [0.52, 0.45], [0.76, 0.68], [0.52, 0.9], [0.24, 0.8]]]
   ],
   '4': [
-    // 열린 4 & 닫힌 4 모두 대응
-    [[0.68, 0.1], [0.18, 0.62], [0.86, 0.62]],
-    [[0.68, 0.1], [0.68, 0.92]]
+    [[[0.66, 0.1], [0.16, 0.62], [0.88, 0.62]], [[0.66, 0.1], [0.66, 0.92]]],
+    [[[0.24, 0.1], [0.24, 0.56], [0.84, 0.56]], [[0.72, 0.12], [0.72, 0.92]]],
+    [[[0.64, 0.08], [0.18, 0.6], [0.84, 0.6]], [[0.64, 0.42], [0.64, 0.92]]]
   ],
   '5': [
-    [[0.8, 0.1], [0.25, 0.1], [0.22, 0.45], [0.6, 0.44], [0.82, 0.64], [0.65, 0.9], [0.22, 0.86]]
+    [[[0.8, 0.1], [0.26, 0.1], [0.22, 0.45], [0.6, 0.44], [0.82, 0.66], [0.62, 0.92], [0.22, 0.86]]],
+    [[[0.26, 0.1], [0.24, 0.48], [0.62, 0.46], [0.82, 0.68], [0.58, 0.92], [0.22, 0.86]], [[0.26, 0.1], [0.82, 0.1]]],
+    [[[0.78, 0.12], [0.26, 0.12], [0.24, 0.44], [0.76, 0.56], [0.72, 0.88], [0.24, 0.88]]]
   ],
   '6': [
-    [[0.65, 0.1], [0.3, 0.3], [0.18, 0.65], [0.35, 0.9], [0.7, 0.9], [0.82, 0.68], [0.6, 0.52], [0.22, 0.58]]
+    [[[0.66, 0.1], [0.32, 0.3], [0.18, 0.65], [0.35, 0.9], [0.7, 0.9], [0.82, 0.68], [0.6, 0.52], [0.22, 0.58]]],
+    [[[0.54, 0.08], [0.26, 0.42], [0.22, 0.72], [0.48, 0.92], [0.76, 0.74], [0.7, 0.54], [0.32, 0.56]]]
   ],
   '7': [
-    [[0.18, 0.1], [0.82, 0.1], [0.42, 0.9]]
+    [[[0.18, 0.1], [0.82, 0.1], [0.44, 0.92]]],
+    [[[0.2, 0.12], [0.8, 0.12], [0.68, 0.92]]],
+    [[[0.18, 0.1], [0.82, 0.1], [0.46, 0.92]], [[0.34, 0.52], [0.74, 0.52]]],
+    [[[0.2, 0.25], [0.2, 0.1], [0.82, 0.1], [0.44, 0.92]]]
   ],
   '8': [
-    [[0.5, 0.48], [0.24, 0.3], [0.32, 0.1], [0.68, 0.1], [0.76, 0.3], [0.5, 0.48], [0.2, 0.7], [0.32, 0.92], [0.68, 0.92], [0.8, 0.7], [0.5, 0.48]]
+    [[[0.5, 0.48], [0.24, 0.3], [0.32, 0.1], [0.68, 0.1], [0.76, 0.3], [0.5, 0.48], [0.2, 0.7], [0.32, 0.92], [0.68, 0.92], [0.8, 0.7], [0.5, 0.48]]],
+    [[[0.5, 0.46], [0.28, 0.28], [0.5, 0.1], [0.72, 0.28], [0.5, 0.46], [0.24, 0.72], [0.5, 0.92], [0.76, 0.72], [0.5, 0.46]]]
   ],
   '9': [
-    [[0.78, 0.35], [0.62, 0.1], [0.3, 0.1], [0.18, 0.32], [0.35, 0.52], [0.72, 0.48], [0.78, 0.35], [0.72, 0.9]]
+    [[[0.78, 0.34], [0.6, 0.1], [0.3, 0.1], [0.18, 0.32], [0.34, 0.52], [0.72, 0.48], [0.78, 0.34], [0.72, 0.92]]],
+    [[[0.74, 0.3], [0.5, 0.1], [0.24, 0.24], [0.28, 0.48], [0.68, 0.46], [0.74, 0.26], [0.58, 0.92]]],
+    [[[0.72, 0.24], [0.46, 0.1], [0.22, 0.28], [0.34, 0.5], [0.72, 0.44]], [[0.74, 0.14], [0.74, 0.92]]]
   ]
 };
 
-function renderStrokeTemplate(strokes) {
+function toNormalizedBlurVector(srcCanvas) {
+  const blurred = document.createElement('canvas');
+  blurred.width = NORM_W;
+  blurred.height = NORM_H;
+  const bctx = blurred.getContext('2d');
+  bctx.filter = 'blur(1.6px)';
+  bctx.drawImage(srcCanvas, 0, 0, NORM_W, NORM_H);
+
+  const data = bctx.getImageData(0, 0, NORM_W, NORM_H).data;
+  const vec = new Float32Array(NORM_W * NORM_H);
+  let normSq = 0;
+  for (let i = 0; i < vec.length; i++) {
+    const v = data[i * 4 + 3] / 255;
+    vec[i] = v;
+    normSq += v * v;
+  }
+  const norm = Math.sqrt(normSq) || 1;
+  for (let i = 0; i < vec.length; i++) {
+    vec[i] /= norm;
+  }
+  return vec;
+}
+
+function renderVariantToVector(strokes, slantRad = 0) {
   const c = document.createElement('canvas');
   c.width = NORM_W;
   c.height = NORM_H;
@@ -48,31 +86,40 @@ function renderStrokeTemplate(strokes) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
+  if (slantRad !== 0) {
+    ctx.translate(NORM_W / 2, NORM_H / 2);
+    ctx.transform(1, 0, Math.tan(slantRad), 1, 0, 0);
+    ctx.translate(-NORM_W / 2, -NORM_H / 2);
+  }
+
   for (const path of strokes) {
     ctx.beginPath();
     path.forEach(([nx, ny], idx) => {
-      const px = 2 + nx * (NORM_W - 4);
-      const py = 2 + ny * (NORM_H - 4);
+      const px = 2.5 + nx * (NORM_W - 5);
+      const py = 2.5 + ny * (NORM_H - 5);
       if (idx === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
   }
 
-  const data = ctx.getImageData(0, 0, NORM_W, NORM_H).data;
-  const bin = new Uint8Array(NORM_W * NORM_H);
-  for (let i = 0; i < bin.length; i++) {
-    bin[i] = data[i * 4 + 3] > 40 ? 1 : 0;
+  return toNormalizedBlurVector(c);
+}
+
+// 각 숫자별 다중 변형 + 기울기 벡터 사전 생성
+const TEMPLATE_BANK = [];
+const SLANTS = [-0.16, 0, 0.16];
+for (const [digit, variants] of Object.entries(DIGIT_VARIANTS)) {
+  for (const strokes of variants) {
+    for (const slant of SLANTS) {
+      TEMPLATE_BANK.push({
+        digit,
+        vec: renderVariantToVector(strokes, slant)
+      });
+    }
   }
-  return bin;
 }
 
-const TEMPLATES = {};
-for (const [digit, strokes] of Object.entries(DIGIT_STROKES)) {
-  TEMPLATES[digit] = renderStrokeTemplate(strokes);
-}
-
-// 바깥 테두리에서 Flood-Fill하여 닫힌 구멍(Loop) 개수 및 중심 Y 계산
 function analyzeHoles(bin) {
   const visited = new Uint8Array(NORM_W * NORM_H);
   const queue = [];
@@ -144,16 +191,16 @@ function analyzeHoles(bin) {
   return holes;
 }
 
-function normalizeRegionToBinary(srcCanvas, minX, minY, maxX, maxY) {
+function prepareInputChar(srcCanvas, minX, minY, maxX, maxY) {
   const rw = maxX - minX + 1;
   const rh = maxY - minY + 1;
 
-  const off = document.createElement('canvas');
-  off.width = NORM_W;
-  off.height = NORM_H;
-  const ctx = off.getContext('2d');
+  const normCanvas = document.createElement('canvas');
+  normCanvas.width = NORM_W;
+  normCanvas.height = NORM_H;
+  const ctx = normCanvas.getContext('2d');
 
-  const pad = 2;
+  const pad = 2.5;
   const availW = NORM_W - pad * 2;
   const availH = NORM_H - pad * 2;
   const scale = Math.min(availW / rw, availH / rh);
@@ -163,12 +210,17 @@ function normalizeRegionToBinary(srcCanvas, minX, minY, maxX, maxY) {
   const dy = (NORM_H - drawH) / 2;
 
   ctx.drawImage(srcCanvas, minX, minY, rw, rh, dx, dy, drawW, drawH);
+
   const data = ctx.getImageData(0, 0, NORM_W, NORM_H).data;
   const bin = new Uint8Array(NORM_W * NORM_H);
   for (let i = 0; i < bin.length; i++) {
     bin[i] = data[i * 4 + 3] > 25 ? 1 : 0;
   }
-  return bin;
+
+  return {
+    vec: toNormalizedBlurVector(normCanvas),
+    holes: analyzeHoles(bin)
+  };
 }
 
 function classifySingleChar(srcCanvas, minX, minY, maxX, maxY) {
@@ -176,49 +228,53 @@ function classifySingleChar(srcCanvas, minX, minY, maxX, maxY) {
   const rh = maxY - minY + 1;
 
   // 마이너스(-) 부호 판별
-  if (rw >= 8 && rh <= 14 && rw / rh >= 2.0) {
+  if (rw >= 8 && rh <= 16 && rw / rh >= 2.0) {
     return '-';
   }
 
   // 매우 좁고 긴 세로선은 '1'
-  if (rh >= 12 && rw / rh <= 0.34) {
+  if (rh >= 14 && rw / rh <= 0.34) {
     return '1';
   }
 
-  const bin = normalizeRegionToBinary(srcCanvas, minX, minY, maxX, maxY);
-  const holes = analyzeHoles(bin);
+  const { vec, holes } = prepareInputChar(srcCanvas, minX, minY, maxX, maxY);
+
+  // 숫자별 최고 코사인 유사도 계산
+  const bestByDigit = {};
+  for (const tpl of TEMPLATE_BANK) {
+    let dot = 0;
+    const tvec = tpl.vec;
+    for (let i = 0; i < vec.length; i++) {
+      dot += vec[i] * tvec[i];
+    }
+    if (bestByDigit[tpl.digit] === undefined || dot > bestByDigit[tpl.digit]) {
+      bestByDigit[tpl.digit] = dot;
+    }
+  }
+
+  // 위상(구멍) 가중치 보정
+  if (holes.length >= 2) {
+    bestByDigit['8'] += 0.25;
+  } else if (holes.length === 1) {
+    const hy = holes[0].avgY;
+    if (hy > 0.34 && hy < 0.66 && holes[0].size > 14) bestByDigit['0'] += 0.16;
+    if (hy < 0.48) bestByDigit['9'] += 0.16;
+    if (hy > 0.52) bestByDigit['6'] += 0.16;
+    if (hy > 0.35 && hy < 0.72) bestByDigit['4'] += 0.1;
+  } else {
+    ['1', '2', '3', '5', '7'].forEach((d) => {
+      bestByDigit[d] += 0.04;
+    });
+  }
 
   let bestDigit = '1';
   let bestScore = -Infinity;
-
-  for (const [digit, tpl] of Object.entries(TEMPLATES)) {
-    let intersection = 0;
-    let union = 0;
-    for (let i = 0; i < bin.length; i++) {
-      if (bin[i] && tpl[i]) intersection++;
-      if (bin[i] || tpl[i]) union++;
-    }
-    let score = union > 0 ? intersection / union : 0;
-
-    // 위상(구멍) 보너스/페널티
-    if (holes.length >= 2) {
-      if (digit === '8') score += 0.35;
-    } else if (holes.length === 1) {
-      const hy = holes[0].avgY;
-      if (digit === '0' && hy > 0.35 && hy < 0.65 && holes[0].size > 16) score += 0.25;
-      if (digit === '9' && hy < 0.48) score += 0.25;
-      if (digit === '6' && hy > 0.52) score += 0.25;
-      if (digit === '4' && hy > 0.35 && hy < 0.7) score += 0.15;
-    } else {
-      if (['1', '2', '3', '5', '7'].includes(digit)) score += 0.08;
-    }
-
+  for (const [digit, score] of Object.entries(bestByDigit)) {
     if (score > bestScore) {
       bestScore = score;
       bestDigit = digit;
     }
   }
-
   return bestDigit;
 }
 
@@ -230,7 +286,6 @@ export function recognizeDigitsFromCanvas(canvas) {
   const ctx = canvas.getContext('2d');
   const data = ctx.getImageData(0, 0, w, h).data;
 
-  // X축 투영으로 글자 구간 분리
   const colHasInk = new Uint8Array(w);
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) {
@@ -241,7 +296,6 @@ export function recognizeDigitsFromCanvas(canvas) {
     }
   }
 
-  // 3px 이하의 작은 빈 틈은 같은 글자로 묶음
   const segments = [];
   let start = -1;
   let gap = 0;
@@ -251,7 +305,7 @@ export function recognizeDigitsFromCanvas(canvas) {
       gap = 0;
     } else if (start !== -1) {
       gap++;
-      if (gap >= 3) {
+      if (gap >= 4) {
         segments.push([start, x - gap]);
         start = -1;
         gap = 0;
@@ -275,7 +329,7 @@ export function recognizeDigitsFromCanvas(canvas) {
       }
     }
     if (maxY < minY) continue;
-    if (ex - sx + 1 < 2 && maxY - minY + 1 < 4) continue;
+    if (ex - sx + 1 < 3 && maxY - minY + 1 < 5) continue;
     result += classifySingleChar(canvas, sx, minY, ex, maxY);
   }
 
@@ -368,7 +422,7 @@ export class AnswerPad {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4.2;
     ctx.strokeStyle = '#ffd166';
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);

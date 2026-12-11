@@ -1239,13 +1239,10 @@ button:disabled {
   height: 100%;
   min-height: 600px;
   background-color: var(--surface-dark);
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent,
-    transparent 39px,
-    var(--border-muted) 39px,
-    var(--border-muted) 40px
-  );
+  background-image:
+    linear-gradient(to right, var(--border-muted) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-muted) 1px, transparent 1px);
+  background-size: 32px 32px;
   transform-origin: 0 0;
 }
 
@@ -1254,13 +1251,15 @@ button:disabled {
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 20px 18px 14px;
+  justify-content: center;
+  width: 100%;
+  gap: 14px;
+  padding: 24px 16px 18px;
   pointer-events: none;
 }
 
 .nb-problem-expr {
-  font-size: 2rem;
+  font-size: clamp(2.1rem, 3.6vw, 3.2rem);
   font-weight: 900;
   color: var(--text-main);
   letter-spacing: 0.04em;
@@ -1269,9 +1268,9 @@ button:disabled {
 
 .nb-answer-box {
   position: relative;
-  width: 148px;
-  height: 72px;
-  background: rgba(16, 20, 36, 0.88);
+  width: 176px;
+  height: 84px;
+  background: rgba(16, 20, 36, 0.9);
   border: 2px solid var(--primary-color);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
