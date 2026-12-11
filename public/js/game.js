@@ -2,6 +2,8 @@ import { saveStudentGameState, createInitialGameState } from './firebase-service
 import { generateMathProblem } from './math-engine.js';
 import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
 import { PixelBoxEngine } from './pixel-box.js';
+import { NotebookCanvas } from './notebook.js';
+import { AnswerPad } from './handwriting.js';
 import {
   isSoundEnabled,
   setSoundEnabled,
@@ -17,6 +19,8 @@ let saveTimerId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
 let pixelBox = null;
+let notebook = null;
+let answerPad = null;
 
 function markDirty() {
   dirty = true;
@@ -110,10 +114,10 @@ function renderShop() {
 
 function nextMathProblem() {
   currentProblem = generateMathProblem(session.mathSettings);
-  document.getElementById('math-problem-text').textContent = currentProblem.expression;
-  const input = document.getElementById('math-answer-input');
-  input.value = '';
-  input.focus();
+  document.getElementById('math-problem-text').textContent = `${currentProblem.a} ${currentProblem.symbol} ${currentProblem.b} =`;
+  document.getElementById('math-answer-input').value = '';
+  if (answerPad) answerPad.clear();
+  if (notebook) notebook.clear();
 }
 
 function submitMathAnswer() {
@@ -142,7 +146,7 @@ function submitMathAnswer() {
   } else {
     gs.streak = 0;
     input.value = '';
-    input.focus();
+    if (answerPad) answerPad.clear();
     playWrongSound();
     markDirty();
     showToast('오답', 'error');
@@ -157,7 +161,8 @@ function switchRightTab(tabName) {
   document.getElementById('panel-tab-shop').classList.toggle('hidden', tabName !== 'shop');
 
   if (tabName === 'math') {
-    document.getElementById('math-answer-input').focus();
+    if (notebook) notebook.resize();
+    if (answerPad) answerPad.resize();
   } else {
     renderShop();
   }
@@ -180,6 +185,26 @@ export function startGameSession(sessionData, onLogout) {
     session.student.gameState.ownedIcons
   );
 
+  if (notebook) notebook.destroy();
+  notebook = new NotebookCanvas(
+    document.getElementById('notebook-stage'),
+    document.getElementById('notebook-sheet'),
+    document.getElementById('notebook-canvas')
+  );
+
+  if (answerPad) answerPad.destroy();
+  answerPad = new AnswerPad(
+    document.getElementById('answer-canvas'),
+    (recognized) => {
+      document.getElementById('math-answer-input').value = recognized;
+    }
+  );
+
+  // 기본 도구 '쓰기' 활성화
+  document.querySelectorAll('[data-nb-tool]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.nbTool === 'pen');
+  });
+
   renderTopStats();
   renderShop();
   switchRightTab('math');
@@ -198,6 +223,14 @@ export function stopGameSession() {
     pixelBox.stop();
     pixelBox = null;
   }
+  if (notebook) {
+    notebook.destroy();
+    notebook = null;
+  }
+  if (answerPad) {
+    answerPad.destroy();
+    answerPad = null;
+  }
   session = null;
 }
 
@@ -208,28 +241,34 @@ export function initGameEvents() {
     });
   });
 
-  document.getElementById('form-math-answer').addEventListener('submit', (e) => {
-    e.preventDefault();
-    submitMathAnswer();
+  // 공책 도구 전환 (쓰기 / 지우개 / 이동)
+  document.querySelectorAll('[data-nb-tool]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tool = btn.dataset.nbTool;
+      document.querySelectorAll('[data-nb-tool]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      if (notebook) notebook.setTool(tool);
+    });
   });
 
-  document.querySelectorAll('.btn-key').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.key;
-      const input = document.getElementById('math-answer-input');
-      if (key === 'back') {
-        input.value = input.value.slice(0, -1);
-      } else if (key === 'minus') {
-        if (input.value.startsWith('-')) {
-          input.value = input.value.slice(1);
-        } else {
-          input.value = '-' + input.value;
-        }
-      } else {
-        input.value += key;
-      }
-      input.focus();
-    });
+  document.getElementById('btn-nb-clear').addEventListener('click', () => {
+    if (notebook) notebook.clear();
+    if (answerPad) answerPad.clear();
+    document.getElementById('math-answer-input').value = '';
+  });
+
+  document.getElementById('btn-clear-answer').addEventListener('click', () => {
+    if (answerPad) answerPad.clear();
+    document.getElementById('math-answer-input').value = '';
+  });
+
+  document.getElementById('btn-submit-math').addEventListener('click', submitMathAnswer);
+  document.getElementById('math-answer-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitMathAnswer();
+    }
   });
 
   // 설정 모달 열기/닫기

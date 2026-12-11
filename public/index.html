@@ -286,38 +286,43 @@
           </div>
         </div>
 
-        <!-- 탭 1: 문제 풀기 -->
-        <div id="panel-tab-math" class="math-box">
-          <div class="math-expr-wrap">
-            <div id="math-problem-text" class="math-problem-text tabular-nums">12 + 7 = ?</div>
+        <!-- 탭 1: 문제 풀기 (공책 필기 + 답 칸 인식) -->
+        <div id="panel-tab-math" class="notebook-panel">
+          <div class="notebook-toolbar">
+            <div class="nb-tool-group">
+              <button type="button" class="nb-tool-btn active" data-nb-tool="pen">쓰기</button>
+              <button type="button" class="nb-tool-btn" data-nb-tool="eraser">지우개</button>
+              <button type="button" class="nb-tool-btn" data-nb-tool="pan">이동</button>
+            </div>
+            <button type="button" id="btn-nb-clear" class="btn-secondary btn-sm">비우기</button>
           </div>
 
-          <form id="form-math-answer" class="math-answer-row">
-            <input
-              id="math-answer-input"
-              type="text"
-              inputmode="numeric"
-              class="clean-input math-input tabular-nums"
-              placeholder="정답"
-              autocomplete="off"
-            />
-            <button type="submit" class="btn-green btn-submit-math">제출</button>
-          </form>
+          <div id="notebook-stage" class="notebook-stage">
+            <div id="notebook-sheet" class="notebook-sheet">
+              <!-- 문제 한 줄 + 등호 옆 답 필기 칸 -->
+              <div class="notebook-problem-row">
+                <div id="math-problem-text" class="nb-problem-expr tabular-nums">12 + 7 =</div>
+                <div class="nb-answer-box">
+                  <canvas id="answer-canvas" class="answer-canvas"></canvas>
+                  <button type="button" id="btn-clear-answer" class="answer-clear-btn" aria-label="답 지우기">×</button>
+                </div>
+                <input
+                  id="math-answer-input"
+                  type="text"
+                  inputmode="numeric"
+                  class="clean-input nb-recognized-input tabular-nums"
+                  placeholder="?"
+                  autocomplete="off"
+                />
+              </div>
 
-          <!-- 터치/클릭용 숫자 키패드 -->
-          <div class="keypad-grid">
-            <button type="button" class="btn-key" data-key="7">7</button>
-            <button type="button" class="btn-key" data-key="8">8</button>
-            <button type="button" class="btn-key" data-key="9">9</button>
-            <button type="button" class="btn-key" data-key="4">4</button>
-            <button type="button" class="btn-key" data-key="5">5</button>
-            <button type="button" class="btn-key" data-key="6">6</button>
-            <button type="button" class="btn-key" data-key="1">1</button>
-            <button type="button" class="btn-key" data-key="2">2</button>
-            <button type="button" class="btn-key" data-key="3">3</button>
-            <button type="button" class="btn-key btn-key-sub" data-key="minus">-</button>
-            <button type="button" class="btn-key" data-key="0">0</button>
-            <button type="button" class="btn-key btn-key-sub" data-key="back">지우기</button>
+              <!-- 공책 전체 자유 필기 캔버스 (문제 위에도 줄 긋기 가능) -->
+              <canvas id="notebook-canvas" class="notebook-canvas"></canvas>
+            </div>
+          </div>
+
+          <div class="notebook-footer">
+            <button type="button" id="btn-submit-math" class="btn-green btn-full">제출</button>
           </div>
         </div>
 
