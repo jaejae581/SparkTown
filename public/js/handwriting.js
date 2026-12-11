@@ -336,6 +336,84 @@ export function recognizeDigitsFromCanvas(canvas) {
   return result;
 }
 
+const GOOGLE_HW_URL =
+  'https://inputtools.google.com/request?ime=handwriting&app=mobilesearch&dbg=1&cs=1&oe=UTF-8';
+
+function pickNumericCandidate(candidates) {
+  if (!Array.isArray(candidates)) return null;
+
+  // 1순위: 순수 숫자(0~9)로만 이루어진 최상위 후보
+  for (const raw of candidates) {
+    const cleaned = String(raw).replace(/\s+/g, '');
+    if (/^\d+$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+
+  // 2순위: 숫자 유사 문자 치환 후 순수 숫자가 되는 후보
+  const charMap = {
+    l: '1',
+    I: '1',
+    '|': '1',
+    O: '0',
+    o: '0',
+    S: '5',
+    s: '5',
+    Z: '2',
+    z: '2',
+    B: '8',
+    g: '9',
+    q: '9'
+  };
+  for (const raw of candidates) {
+    const mapped = String(raw)
+      .replace(/\s+/g, '')
+      .split('')
+      .map((ch) => charMap[ch] ?? ch)
+      .join('');
+    if (/^\d+$/.test(mapped)) {
+      return mapped;
+    }
+  }
+
+  return null;
+}
+
+async function recognizeWithGoogle(strokes, width, height) {
+  if (!strokes || strokes.length === 0) return '';
+  const payload = {
+    options: 'enable_pre_space',
+    requests: [
+      {
+        writing_guide: {
+          writing_area_width: Math.round(width),
+          writing_area_height: Math.round(height)
+        },
+        ink: strokes,
+        language: 'en'
+      }
+    ]
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(GOOGLE_HW_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (json?.[0] !== 'SUCCESS') throw new Error('API FAIL');
+    const candidates = json?.[1]?.[0]?.[1];
+    return pickNumericCandidate(candidates);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export class AnswerPad {
   constructor(canvasEl, onRecognized) {
     this.canvas = canvasEl;
@@ -345,6 +423,10 @@ export class AnswerPad {
     this.drawing = false;
     this.lastPt = null;
     this.recTimer = null;
+    this.strokes = [];
+    this.currentStroke = null;
+    this.strokeStartTime = 0;
+    this.requestSeq = 0;
 
     this._onResize = () => this.resize();
     this._onPointerDown = (e) => this.handlePointerDown(e);
@@ -379,6 +461,10 @@ export class AnswerPad {
 
   clear() {
     if (this.recTimer) clearTimeout(this.recTimer);
+    this.requestSeq++;
+    this.strokes = [];
+    this.currentStroke = null;
+    this.strokeStartTime = 0;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (this.onRecognized) this.onRecognized('');
   }
@@ -394,14 +480,30 @@ export class AnswerPad {
   handlePointerDown(e) {
     e.stopPropagation();
     if (this.recTimer) clearTimeout(this.recTimer);
+    this.requestSeq++;
     this.drawing = true;
-    this.lastPt = this.getPoint(e);
-    this.drawLine(this.lastPt, this.lastPt);
+
+    const pt = this.getPoint(e);
+    this.lastPt = pt;
+    if (this.strokes.length === 0) {
+      this.strokeStartTime = Date.now();
+    }
+    const t = Math.max(0, Date.now() - this.strokeStartTime);
+    this.currentStroke = [[Math.round(pt.x)], [Math.round(pt.y)], [t]];
+    this.strokes.push(this.currentStroke);
+
+    this.drawLine(pt, pt);
   }
 
   handlePointerMove(e) {
     if (!this.drawing) return;
     const pt = this.getPoint(e);
+    if (this.currentStroke) {
+      const t = Math.max(0, Date.now() - this.strokeStartTime);
+      this.currentStroke[0].push(Math.round(pt.x));
+      this.currentStroke[1].push(Math.round(pt.y));
+      this.currentStroke[2].push(t);
+    }
     this.drawLine(this.lastPt, pt);
     this.lastPt = pt;
   }
@@ -410,11 +512,26 @@ export class AnswerPad {
     if (!this.drawing) return;
     this.drawing = false;
     this.lastPt = null;
+    this.currentStroke = null;
+
     if (this.recTimer) clearTimeout(this.recTimer);
-    this.recTimer = setTimeout(() => {
-      const recognized = recognizeDigitsFromCanvas(this.canvas);
-      if (this.onRecognized) this.onRecognized(recognized);
-    }, 380);
+    const seq = ++this.requestSeq;
+    this.recTimer = setTimeout(async () => {
+      let result = null;
+      try {
+        result = await recognizeWithGoogle(this.strokes, this.canvas.width, this.canvas.height);
+      } catch (_) {
+        result = null;
+      }
+
+      if (seq !== this.requestSeq) return;
+
+      if (result === null) {
+        const local = recognizeDigitsFromCanvas(this.canvas).replace(/[^\d]/g, '');
+        result = local;
+      }
+      if (this.onRecognized) this.onRecognized(result || '');
+    }, 320);
   }
 
   drawLine(p1, p2) {
