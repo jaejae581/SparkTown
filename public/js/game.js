@@ -11,7 +11,7 @@ import {
   playWrongSound,
   playBuySound
 } from './sound.js';
-import { showToast, showConfirmModal } from './ui.js';
+import { showConfirmModal } from './ui.js';
 
 let session = null;
 let currentProblem = null;
@@ -21,6 +21,7 @@ let onStudentLogoutCallback = null;
 let pixelBox = null;
 let notebook = null;
 let answerPad = null;
+let wrongBlinkTimer = null;
 
 function markDirty() {
   dirty = true;
@@ -112,12 +113,19 @@ function renderShop() {
   });
 }
 
+function updateInlineCheckState() {
+  const val = document.getElementById('math-answer-input').value.trim();
+  const isReady = /^\d+(\.\d+)?$/.test(val);
+  document.getElementById('btn-submit-math-inline').disabled = !isReady;
+}
+
 function nextMathProblem() {
   currentProblem = generateMathProblem(session.mathSettings);
   document.getElementById('math-problem-text').textContent = `${currentProblem.a} ${currentProblem.symbol} ${currentProblem.b} =`;
   document.getElementById('math-answer-input').value = '';
   if (answerPad) answerPad.clear();
   if (notebook) notebook.clear();
+  updateInlineCheckState();
 }
 
 function submitMathAnswer() {
@@ -147,9 +155,18 @@ function submitMathAnswer() {
     gs.streak = 0;
     input.value = '';
     if (answerPad) answerPad.clear();
+    updateInlineCheckState();
     playWrongSound();
     markDirty();
-    showToast('오답', 'error');
+
+    const box = document.getElementById('nb-answer-box');
+    box.classList.remove('is-wrong');
+    void box.offsetWidth;
+    box.classList.add('is-wrong');
+    if (wrongBlinkTimer) clearTimeout(wrongBlinkTimer);
+    wrongBlinkTimer = setTimeout(() => {
+      box.classList.remove('is-wrong');
+    }, 580);
   }
 }
 
@@ -197,6 +214,7 @@ export function startGameSession(sessionData, onLogout) {
     document.getElementById('answer-canvas'),
     (recognized) => {
       document.getElementById('math-answer-input').value = recognized;
+      updateInlineCheckState();
     }
   );
   answerPad.setTool('pen');
@@ -258,9 +276,15 @@ export function initGameEvents() {
     if (notebook) notebook.clear();
     if (answerPad) answerPad.clear();
     document.getElementById('math-answer-input').value = '';
+    updateInlineCheckState();
+  });
+
+  document.getElementById('answer-canvas').addEventListener('pointerdown', () => {
+    document.getElementById('btn-submit-math-inline').disabled = true;
   });
 
   document.getElementById('btn-submit-math').addEventListener('click', submitMathAnswer);
+  document.getElementById('btn-submit-math-inline').addEventListener('click', submitMathAnswer);
   const answerInputEl = document.getElementById('math-answer-input');
   answerInputEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
@@ -270,6 +294,7 @@ export function initGameEvents() {
   });
   answerInputEl.addEventListener('input', () => {
     if (answerPad) answerPad.renderText(answerInputEl.value);
+    updateInlineCheckState();
   });
 
   // 하단 2행 숫자 키패드 (입력/지우기 시 노란 필기 칸에도 반영)
@@ -286,6 +311,7 @@ export function initGameEvents() {
         answerInputEl.value += key;
       }
       if (answerPad) answerPad.renderText(answerInputEl.value);
+      updateInlineCheckState();
     });
   });
 

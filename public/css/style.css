@@ -1306,6 +1306,63 @@ button:disabled {
   overflow: hidden;
 }
 
+.nb-answer-box.is-wrong {
+  border-style: solid;
+  border-color: var(--danger-color);
+  background: rgba(239, 71, 111, 0.14);
+}
+
+.nb-wrong-badge {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  font-weight: 900;
+  color: var(--danger-color);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.nb-answer-box.is-wrong .nb-wrong-badge {
+  animation: wrongBlink 0.55s steps(2, end) forwards;
+}
+
+@keyframes wrongBlink {
+  0% {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.25;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.nb-inline-check-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 76px;
+  padding: 0;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.nb-inline-check-btn:disabled {
+  background: var(--surface-dark);
+  color: var(--text-dim);
+  border-color: var(--border-frame);
+  opacity: 0.7;
+  box-shadow: none;
+}
+
 .answer-canvas {
   display: block;
   width: 100%;
@@ -1376,6 +1433,10 @@ button:disabled {
   height: 36px;
   padding: 0 12px;
   font-size: 0.92rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 .nb-keypad-grid {
@@ -1508,6 +1569,10 @@ button:disabled {
   }
   .nb-answer-box {
     width: 136px;
+    height: 64px;
+  }
+  .nb-inline-check-btn {
+    width: 48px;
     height: 64px;
   }
   .nb-recognized-input {

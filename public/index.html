@@ -307,12 +307,18 @@
             </div>
 
             <div id="notebook-sheet" class="notebook-sheet">
-              <!-- 문제 한 줄 + 등호 옆 노란 답 필기 칸 -->
+              <!-- 문제 한 줄 + 등호 옆 노란 답 필기 칸 + 체크 제출 -->
               <div class="notebook-problem-row">
                 <div id="math-problem-text" class="nb-problem-expr tabular-nums">12 + 7 =</div>
                 <div id="nb-answer-box" class="nb-answer-box">
                   <canvas id="answer-canvas" class="answer-canvas"></canvas>
+                  <span id="nb-wrong-badge" class="nb-wrong-badge">오답</span>
                 </div>
+                <button type="button" id="btn-submit-math-inline" class="btn-green nb-inline-check-btn" title="제출" aria-label="제출" disabled>
+                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                  </svg>
+                </button>
               </div>
 
               <!-- 공책 전체 자유 필기 캔버스 (문제 위에도 줄 긋기 가능) -->
@@ -330,7 +336,12 @@
                 placeholder="?"
                 autocomplete="off"
               />
-              <button type="button" id="btn-submit-math" class="btn-green nb-submit-btn">제출</button>
+              <button type="button" id="btn-submit-math" class="btn-green nb-submit-btn">
+                <span>제출</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+              </button>
             </div>
             <div class="nb-keypad-grid">
               <button type="button" class="nb-key-btn" data-nb-key="1">1</button>
