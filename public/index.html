@@ -288,21 +288,29 @@
 
         <!-- 탭 1: 문제 풀기 (공책 필기 + 답 칸 인식) -->
         <div id="panel-tab-math" class="notebook-panel">
-          <div class="notebook-toolbar">
-            <div class="nb-tool-group">
-              <button type="button" class="nb-tool-btn active" data-nb-tool="pen">쓰기</button>
-              <button type="button" class="nb-tool-btn" data-nb-tool="eraser">지우개</button>
-              <button type="button" class="nb-tool-btn" data-nb-tool="pan">이동</button>
-            </div>
-            <button type="button" id="btn-nb-clear" class="btn-secondary btn-sm">비우기</button>
-          </div>
-
           <div id="notebook-stage" class="notebook-stage">
+            <!-- 공책 우측 상단 플로팅 도구 (쓰기 / 지우개 / 비우기) -->
+            <div class="nb-floating-tools">
+              <button type="button" class="nb-float-btn active" data-nb-tool="pen" title="쓰기" aria-label="쓰기">
+                <img src="https://api.iconify.design/pixelarticons/edit.svg?color=%23111528" alt="쓰기" width="18" height="18" />
+              </button>
+              <button type="button" class="nb-float-btn" data-nb-tool="eraser" title="지우개" aria-label="지우개">
+                <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                  <polygon points="3,10 9,4 14,9 8,15 3,15"></polygon>
+                  <line x1="6" y1="7" x2="11" y2="12"></line>
+                </svg>
+              </button>
+              <button type="button" id="btn-nb-clear" class="nb-float-btn nb-float-danger" title="비우기" aria-label="비우기">
+                <img src="https://api.iconify.design/pixelarticons/trash.svg?color=%2394a3b8" alt="비우기" width="18" height="18" />
+              </button>
+            </div>
+
             <div id="notebook-sheet" class="notebook-sheet">
-              <!-- 문제 한 줄 + 등호 옆 답 필기 영역 (격자 1장 통합) -->
+              <!-- 문제 한 줄 + 등호 옆 투명 답 필기 레이어 -->
               <div class="notebook-problem-row">
                 <div id="math-problem-text" class="nb-problem-expr tabular-nums">12 + 7 =</div>
                 <div id="nb-answer-box" class="nb-answer-box">
+                  <canvas id="answer-canvas" class="answer-canvas"></canvas>
                   <button type="button" id="btn-clear-answer" class="answer-clear-btn" aria-label="답 지우기">×</button>
                 </div>
                 <input

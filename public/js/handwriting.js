@@ -434,6 +434,7 @@ export class AnswerPad {
     this.ctx = canvasEl.getContext('2d');
     this.onRecognized = onRecognized;
 
+    this.tool = 'pen';
     this.drawing = false;
     this.lastPt = null;
     this.recTimer = null;
@@ -453,6 +454,11 @@ export class AnswerPad {
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('pointercancel', this._onPointerUp);
+  }
+
+  setTool(tool) {
+    this.tool = tool;
+    this.canvas.classList.toggle('mode-eraser', tool === 'eraser');
   }
 
   destroy() {
@@ -491,6 +497,20 @@ export class AnswerPad {
     };
   }
 
+  eraseNearPoint(pt) {
+    const r = 13;
+    this.strokes = this.strokes.filter((stroke) => {
+      const xs = stroke[0];
+      const ys = stroke[1];
+      for (let i = 0; i < xs.length; i++) {
+        if (Math.hypot(xs[i] - pt.x, ys[i] - pt.y) <= r) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }
+
   handlePointerDown(e) {
     e.stopPropagation();
     if (this.recTimer) clearTimeout(this.recTimer);
@@ -499,6 +519,13 @@ export class AnswerPad {
 
     const pt = this.getPoint(e);
     this.lastPt = pt;
+
+    if (this.tool === 'eraser') {
+      this.eraseNearPoint(pt);
+      this.drawLine(pt, pt);
+      return;
+    }
+
     if (this.strokes.length === 0) {
       this.strokeStartTime = Date.now();
     }
@@ -512,6 +539,12 @@ export class AnswerPad {
   handlePointerMove(e) {
     if (!this.drawing) return;
     const pt = this.getPoint(e);
+    if (this.tool === 'eraser') {
+      this.eraseNearPoint(pt);
+      this.drawLine(this.lastPt, pt);
+      this.lastPt = pt;
+      return;
+    }
     if (this.currentStroke) {
       const t = Math.max(0, Date.now() - this.strokeStartTime);
       this.currentStroke[0].push(Math.round(pt.x));
@@ -529,21 +562,20 @@ export class AnswerPad {
     this.currentStroke = null;
 
     if (this.recTimer) clearTimeout(this.recTimer);
+    if (this.strokes.length === 0) {
+      if (this.onRecognized) this.onRecognized('');
+      return;
+    }
+
     const seq = ++this.requestSeq;
     this.recTimer = setTimeout(async () => {
-      let result = null;
-      try {
-        result = await recognizeWithGoogle(this.strokes, this.canvas.width, this.canvas.height);
-      } catch (_) {
-        result = null;
-      }
-
+      const result = await recognizeAnswerStrokes(
+        this.strokes,
+        this.canvas.width,
+        this.canvas.height,
+        this.canvas
+      );
       if (seq !== this.requestSeq) return;
-
-      if (result === null) {
-        const local = recognizeDigitsFromCanvas(this.canvas).replace(/[^\d]/g, '');
-        result = local;
-      }
       if (this.onRecognized) this.onRecognized(result || '');
     }, 320);
   }
@@ -553,8 +585,15 @@ export class AnswerPad {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 4.2;
-    ctx.strokeStyle = '#ffd166';
+    if (this.tool === 'eraser') {
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.lineWidth = 22;
+      ctx.strokeStyle = 'rgba(0,0,0,1)';
+    } else {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = '#ffd166';
+    }
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);
     ctx.lineTo(p2.x, p2.y);

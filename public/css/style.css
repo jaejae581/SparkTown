@@ -1186,43 +1186,53 @@ button:disabled {
   min-height: 0;
 }
 
-.notebook-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--surface-panel);
-  border-bottom: 1px solid var(--border-muted);
-}
-
-.nb-tool-group {
+.nb-floating-tools {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 10;
   display: flex;
   gap: 6px;
 }
 
-.nb-tool-btn {
-  padding: 5px 12px;
-  background: var(--surface-dark);
+.nb-float-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: var(--surface-panel);
   color: var(--text-muted);
-  border: 2px solid var(--border-frame);
+  border: 2px solid var(--border-hard);
   border-radius: 4px;
-  font-family: inherit;
-  font-size: 0.82rem;
-  font-weight: 800;
+  box-shadow: var(--pixel-shadow-sm);
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.nb-tool-btn:hover {
+.nb-float-btn:hover {
+  background: #232d52;
   color: var(--text-main);
 }
 
-.nb-tool-btn.active {
+.nb-float-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.nb-float-btn.active {
   background: var(--accent-cyan);
   color: var(--text-dark);
-  border-color: var(--border-hard);
-  box-shadow: var(--pixel-shadow-sm);
+}
+
+.nb-float-btn.nb-float-danger:hover {
+  background: var(--danger-color);
+  color: #ffffff;
+}
+
+.nb-float-btn img {
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
 .notebook-stage {
@@ -1270,11 +1280,25 @@ button:disabled {
   position: relative;
   width: 176px;
   height: 84px;
-  background: transparent;
+  background: rgba(18, 23, 42, 0.58);
   border: 2px dashed rgba(255, 209, 102, 0.55);
   border-radius: 4px;
-  pointer-events: none;
+  pointer-events: auto;
   flex-shrink: 0;
+  overflow: hidden;
+}
+
+.answer-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.answer-canvas.mode-eraser {
+  cursor: cell;
 }
 
 .answer-clear-btn {
