@@ -1186,7 +1186,16 @@ button:disabled {
   min-height: 0;
 }
 
-.nb-floating-tools {
+.nb-floating-tools-left {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 10;
+  display: flex;
+  gap: 6px;
+}
+
+.nb-floating-tools-right {
   position: absolute;
   top: 10px;
   right: 10px;
