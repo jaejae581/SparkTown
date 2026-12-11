@@ -268,6 +268,24 @@ export function initGameEvents() {
     }
   });
 
+  // 하단 2행 숫자 키패드 (지우기 시 노란 필기 칸도 함께 비움)
+  document.querySelectorAll('[data-nb-key]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.nbKey;
+      const input = document.getElementById('math-answer-input');
+      if (key === 'back') {
+        input.value = input.value.slice(0, -1);
+        if (answerPad) answerPad.clearCanvasOnly();
+      } else if (key === '.') {
+        if (!input.value.includes('.')) {
+          input.value = (input.value || '0') + '.';
+        }
+      } else {
+        input.value += key;
+      }
+    });
+  });
+
   // 설정 모달 열기/닫기
   const settingsModal = document.getElementById('student-settings-modal');
   document.getElementById('btn-open-settings').addEventListener('click', () => {

@@ -1320,19 +1320,18 @@ button:disabled {
 }
 
 .nb-recognized-input {
-  width: 76px;
-  height: 76px;
-  padding: 0 6px;
+  width: 96px;
+  height: 44px;
+  padding: 0 8px;
   text-align: center;
-  font-size: 1.6rem;
+  font-size: 1.35rem;
   font-weight: 900;
   color: var(--accent-mint);
-  background: var(--surface-panel);
+  background: var(--surface-dark);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
   flex-shrink: 0;
-  pointer-events: auto;
 }
 
 .notebook-canvas {
@@ -1361,6 +1360,55 @@ button:disabled {
   padding: 10px 12px;
   background: var(--surface-header);
   border-top: 2px solid var(--border-hard);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nb-submit-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.nb-submit-btn {
+  flex: 1;
+  height: 44px;
+  padding: 0 14px;
+}
+
+.nb-keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.nb-key-btn {
+  height: 38px;
+  background: var(--surface-dark);
+  color: var(--text-main);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.nb-key-btn:hover {
+  background: #232d52;
+}
+
+.nb-key-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.nb-key-back {
+  background: #1d2542;
+  color: var(--primary-color);
 }
 
 /* ====================================================

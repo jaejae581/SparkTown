@@ -307,20 +307,12 @@
             </div>
 
             <div id="notebook-sheet" class="notebook-sheet">
-              <!-- 문제 한 줄 + 고정 위치 답 필기 · 인식 슬롯 -->
+              <!-- 문제 한 줄 + 등호 옆 노란 답 필기 칸 -->
               <div class="notebook-problem-row">
                 <div id="math-problem-text" class="nb-problem-expr tabular-nums">12 + 7 =</div>
                 <div id="nb-answer-box" class="nb-answer-box">
                   <canvas id="answer-canvas" class="answer-canvas"></canvas>
                 </div>
-                <input
-                  id="math-answer-input"
-                  type="text"
-                  inputmode="numeric"
-                  class="clean-input nb-recognized-input tabular-nums"
-                  placeholder="?"
-                  autocomplete="off"
-                />
               </div>
 
               <!-- 공책 전체 자유 필기 캔버스 (문제 위에도 줄 긋기 가능) -->
@@ -329,7 +321,31 @@
           </div>
 
           <div class="notebook-footer">
-            <button type="button" id="btn-submit-math" class="btn-green btn-full">제출</button>
+            <div class="nb-submit-row">
+              <input
+                id="math-answer-input"
+                type="text"
+                inputmode="decimal"
+                class="clean-input nb-recognized-input tabular-nums"
+                placeholder="?"
+                autocomplete="off"
+              />
+              <button type="button" id="btn-submit-math" class="btn-green nb-submit-btn">제출</button>
+            </div>
+            <div class="nb-keypad-grid">
+              <button type="button" class="nb-key-btn" data-nb-key="1">1</button>
+              <button type="button" class="nb-key-btn" data-nb-key="2">2</button>
+              <button type="button" class="nb-key-btn" data-nb-key="3">3</button>
+              <button type="button" class="nb-key-btn" data-nb-key="4">4</button>
+              <button type="button" class="nb-key-btn" data-nb-key="5">5</button>
+              <button type="button" class="nb-key-btn" data-nb-key="6">6</button>
+              <button type="button" class="nb-key-btn" data-nb-key="7">7</button>
+              <button type="button" class="nb-key-btn" data-nb-key="8">8</button>
+              <button type="button" class="nb-key-btn" data-nb-key="9">9</button>
+              <button type="button" class="nb-key-btn" data-nb-key="0">0</button>
+              <button type="button" class="nb-key-btn" data-nb-key=".">.</button>
+              <button type="button" class="nb-key-btn nb-key-back" data-nb-key="back" aria-label="지우기">⌫</button>
+            </div>
           </div>
         </div>
 

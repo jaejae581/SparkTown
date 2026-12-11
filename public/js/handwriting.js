@@ -479,13 +479,17 @@ export class AnswerPad {
     this.canvas.height = h;
   }
 
-  clear() {
+  clearCanvasOnly() {
     if (this.recTimer) clearTimeout(this.recTimer);
     this.requestSeq++;
     this.strokes = [];
     this.currentStroke = null;
     this.strokeStartTime = 0;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
+  clear() {
+    this.clearCanvasOnly();
     if (this.onRecognized) this.onRecognized('');
   }
 
