@@ -198,6 +198,11 @@ export class MergeBattleEngine {
     return true;
   }
 
+  compactBag() {
+    const items = this.bag.filter((t) => t !== null);
+    this.bag = items.concat(Array(Math.max(0, MAX_BAG_SIZE - items.length)).fill(null));
+  }
+
   getTileAt(loc) {
     if (!loc) return null;
     return loc.zone === 'bag' ? this.bag[loc.index] : this.board[loc.index];
@@ -228,11 +233,13 @@ export class MergeBattleEngine {
     const srcTile = this.getTileAt(src);
     if (action === 'place') {
       this.bag[src.index] = null;
+      this.compactBag();
       this.board[dstBoardIdx] = { lv: srcTile.lv };
       this.lastMergedIdx = dstBoardIdx;
     } else if (action === 'merge') {
       if (src.zone === 'bag') {
         this.bag[src.index] = null;
+        this.compactBag();
       } else {
         this.board[src.index] = null;
       }
@@ -281,6 +288,9 @@ export class MergeBattleEngine {
 
     const hitIdx = this.targetIdx;
     const enemy = this.enemies[hitIdx];
+    if (enemy.displayHp === undefined) {
+      enemy.displayHp = enemy.hp;
+    }
     enemy.hp = Math.max(0, enemy.hp - dmg);
     this.pendingAttackFx = {
       sourceBoardIdx,
@@ -506,7 +516,17 @@ export class MergeBattleEngine {
     if (this.dyingEnemyIdx === idx) {
       card.classList.add('is-dying');
     }
-    setTimeout(() => card.classList.remove('is-hit'), 100);
+    setTimeout(() => {
+      card.classList.remove('is-hit');
+      const enemy = this.enemies[idx];
+      if (enemy) {
+        enemy.displayHp = enemy.hp;
+        const hpEl = card.querySelector('.enemy-hp');
+        if (hpEl) {
+          hpEl.textContent = String(enemy.displayHp);
+        }
+      }
+    }, 110);
 
     const dmgEl = document.createElement('span');
     dmgEl.className = 'enemy-dmg-float tabular-nums';
@@ -515,7 +535,7 @@ export class MergeBattleEngine {
     dmgEl.style.left = `${Math.round(isLeftSide ? 8 + Math.random() * 18 : 74 + Math.random() * 18)}%`;
     dmgEl.style.top = `${Math.round(4 + Math.random() * 18)}px`;
     card.appendChild(dmgEl);
-    setTimeout(() => dmgEl.remove(), 850);
+    setTimeout(() => dmgEl.remove(), 1100);
   }
 
   advanceTurn() {
@@ -601,7 +621,7 @@ export class MergeBattleEngine {
 
       if (flipWave) {
         card.classList.add('is-flipping');
-        card.style.setProperty('--flip-delay', `${idx * 120}ms`);
+        card.style.setProperty('--flip-delay', `${idx * 260}ms`);
         const backEl = document.createElement('div');
         backEl.className = 'enemy-card-back';
         card.appendChild(backEl);
@@ -624,7 +644,7 @@ export class MergeBattleEngine {
 
       const hpEl = document.createElement('div');
       hpEl.className = 'enemy-hp tabular-nums';
-      hpEl.textContent = String(enemy.hp);
+      hpEl.textContent = String(enemy.displayHp ?? enemy.hp);
 
       const spriteWrap = document.createElement('div');
       spriteWrap.className = 'enemy-sprite-wrap';
@@ -660,10 +680,14 @@ export class MergeBattleEngine {
     const el = document.createElement('div');
     el.className = `num-tile tile-lv-${tile.lv}`;
     el.appendChild(createPixelDigitSvg(tile.lv));
-    if (this.selected && this.selected.zone === loc.zone && this.selected.index === loc.index) {
-      el.classList.add('is-selected');
+    if (loc.zone === 'board') {
+      if (this.selected && this.selected.zone === loc.zone && this.selected.index === loc.index) {
+        el.classList.add('is-selected');
+      }
+      el.addEventListener('pointerdown', (e) => this.handleTilePointerDown(e, loc, el));
+    } else {
+      el.style.cursor = 'default';
     }
-    el.addEventListener('pointerdown', (e) => this.handleTilePointerDown(e, loc, el));
     return el;
   }
 
@@ -702,6 +726,8 @@ export class MergeBattleEngine {
           const firstBagIdx = this.bag.findIndex((t) => t !== null);
           if (firstBagIdx !== -1) {
             this.executeAction({ zone: 'bag', index: firstBagIdx }, idx);
+          } else {
+            this.triggerEmptyBagFeedback();
           }
         });
       }
@@ -723,9 +749,29 @@ export class MergeBattleEngine {
     }
   }
 
+  triggerEmptyBagFeedback() {
+    if (this.boardEl) {
+      this.boardEl.classList.remove('is-empty-shake');
+      void this.boardEl.offsetWidth;
+      this.boardEl.classList.add('is-empty-shake');
+      setTimeout(() => this.boardEl.classList.remove('is-empty-shake'), 380);
+    }
+
+    const toastEl = document.getElementById('battle-board-toast');
+    if (toastEl) {
+      toastEl.classList.add('is-visible');
+      if (this.emptyBagTimer) clearTimeout(this.emptyBagTimer);
+      this.emptyBagTimer = setTimeout(() => {
+        toastEl.classList.remove('is-visible');
+      }, 1250);
+    }
+  }
+
   renderBag() {
-    const filledCount = this.bag.filter((t) => t !== null).length;
-    this.bagCountEl.textContent = `${filledCount}/${MAX_BAG_SIZE}`;
+    if (this.bagCountEl) {
+      const filledCount = this.bag.filter((t) => t !== null).length;
+      this.bagCountEl.textContent = `${filledCount}/${MAX_BAG_SIZE}`;
+    }
     this.bagRowEl.innerHTML = '';
 
     this.bag.forEach((tile, idx) => {

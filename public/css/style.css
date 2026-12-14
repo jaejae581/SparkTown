@@ -1789,7 +1789,7 @@ button:disabled {
 }
 
 .enemy-card.is-flipping {
-  animation: enemyCardFlip 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: enemyCardFlip 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: var(--flip-delay, 0ms);
 }
 
@@ -1803,7 +1803,7 @@ button:disabled {
   background: #141b34;
   border-radius: 2px;
   pointer-events: none;
-  animation: enemyCardBackHide 0.28s steps(1, end) both;
+  animation: enemyCardBackHide 0.34s steps(1, end) both;
   animation-delay: var(--flip-delay, 0ms);
 }
 
@@ -1902,27 +1902,53 @@ button:disabled {
 
 .enemy-dmg-float {
   position: absolute;
-  font-size: 1.05rem;
+  font-size: 1.28rem;
   font-weight: 900;
   color: var(--danger-color);
   pointer-events: none;
   z-index: 6;
-  animation: dmgPop 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: dmgPop 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes dmgPop {
   0% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
-  100% { opacity: 0; transform: translate(-50%, -18px) scale(0.95); }
+  100% { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
 }
 
 /* 중앙: 머지 보드 */
 .merge-board-area {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 8px 14px;
+}
+
+.battle-board-toast {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translate(-50%, 8px);
+  padding: 7px 14px;
+  background: #231727;
+  color: var(--danger-color);
+  border: 2px solid var(--danger-color);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+  font-size: 0.84rem;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.battle-board-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 .merge-board {
@@ -2022,7 +2048,7 @@ button:disabled {
 
 .merge-board,
 .bag-row {
-  transition: filter 0.28s ease-in-out, opacity 0.28s ease-in-out;
+  transition: filter 0.28s ease-in-out, opacity 0.28s ease-in-out, border-color 0.25s ease, background-color 0.25s ease;
 }
 
 .merge-board.is-locked,
@@ -2030,6 +2056,19 @@ button:disabled {
   filter: grayscale(65%) brightness(0.65);
   opacity: 0.78;
   pointer-events: none;
+}
+
+.merge-board.is-empty-shake {
+  border-color: var(--danger-color);
+  background: #251727;
+  animation: boardShake 0.28s steps(4, end);
+}
+
+@keyframes boardShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  50% { transform: translateX(5px); }
+  75% { transform: translateX(-3px); }
 }
 
 .num-tile.is-merged {
@@ -2079,6 +2118,9 @@ button:disabled {
   flex-wrap: nowrap;
   gap: 8px;
   overflow-x: auto;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto;
   padding-bottom: 2px;
 }
 
