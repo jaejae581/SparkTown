@@ -1903,8 +1903,8 @@ button:disabled {
 }
 
 .bag-slot .pixel-digit-svg {
-  width: 64%;
-  height: 64%;
+  width: 56%;
+  height: 56%;
 }
 
 .num-tile:active {
@@ -1918,7 +1918,7 @@ button:disabled {
 }
 
 .num-tile.is-dragging-src {
-  opacity: 0.35;
+  visibility: hidden;
 }
 
 .tile-lv-1 { background: #334155; color: #f8fafc; }
@@ -1931,13 +1931,32 @@ button:disabled {
 .tile-lv-8 { background: #7e22ce; color: #ffffff; }
 .tile-lv-9 { background: #ffd166; color: #111528; }
 
+.merge-board,
+.bag-row {
+  transition: filter 0.28s ease-in-out, opacity 0.28s ease-in-out;
+}
+
+.merge-board.is-locked,
+.bag-row.is-locked {
+  filter: grayscale(65%) brightness(0.65);
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+.num-tile.is-merged {
+  animation: tileMergePop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes tileMergePop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
 .drag-ghost-tile {
   position: fixed;
-  width: 56px;
-  height: 56px;
   pointer-events: none;
   z-index: 999;
-  transform: translate(-50%, -50%) scale(1.06);
 }
 
 /* 하단: 배낭 10칸 */
@@ -1967,16 +1986,20 @@ button:disabled {
 }
 
 .bag-row {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 4px;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
 }
 
 .bag-slot {
-  aspect-ratio: 1 / 1;
-  padding: 3px;
+  width: var(--battle-cell-size, 64px);
+  height: var(--battle-cell-size, 64px);
+  flex: 0 0 auto;
+  padding: 4px;
   background: var(--surface-dark);
-  border: 1.5px solid var(--border-frame);
+  border: 2px solid var(--border-frame);
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -1985,8 +2008,7 @@ button:disabled {
 }
 
 .bag-slot .num-tile {
-  font-size: 0.92rem;
-  box-shadow: 1px 1px 0px #000000;
+  box-shadow: var(--pixel-shadow-sm);
 }
 
 .battle-hp-row {

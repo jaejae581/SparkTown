@@ -157,9 +157,21 @@ export class MergeBattleEngine {
     this.targetIdx = this.findFirstLivingEnemy();
     this.pendingAttackFx = null;
     this.pendingEnemyAttacks = [];
+    this.lastMergedIdx = null;
+    this.setTurnLocked(false);
 
     this.resultOverlayEl.classList.add('hidden');
     this.renderAll();
+  }
+
+  setTurnLocked(locked, visualDim = locked) {
+    this.isTurnLocked = locked;
+    this.setEnemyTurnVisual(visualDim);
+  }
+
+  setEnemyTurnVisual(dim) {
+    if (this.boardEl) this.boardEl.classList.toggle('is-locked', dim);
+    if (this.bagRowEl) this.bagRowEl.classList.toggle('is-locked', dim);
   }
 
   findFirstLivingEnemy() {
@@ -219,6 +231,7 @@ export class MergeBattleEngine {
         this.board[src.index] = null;
       }
       this.board[dstBoardIdx] = { lv: srcTile.lv + 1 };
+      this.lastMergedIdx = dstBoardIdx;
     }
 
     this.selected = null;
@@ -263,7 +276,12 @@ export class MergeBattleEngine {
     const hitIdx = this.targetIdx;
     const enemy = this.enemies[hitIdx];
     enemy.hp = Math.max(0, enemy.hp - dmg);
-    this.pendingAttackFx = { sourceBoardIdx, enemyIdx: hitIdx, dmg };
+    this.pendingAttackFx = {
+      sourceBoardIdx,
+      enemyIdx: hitIdx,
+      dmg,
+      afterMerge: this.lastMergedIdx === sourceBoardIdx
+    };
 
     if (enemy.hp === 0) {
       this.dyingEnemyIdx = hitIdx;
@@ -316,9 +334,9 @@ export class MergeBattleEngine {
   }
 
   flushPendingAttackFx() {
-    const playerDurationMs = Math.round(480 / this.speedMultiplier);
+    const playerDurationMs = Math.round(520 / this.speedMultiplier);
     const playerImpactMs = Math.round(playerDurationMs * 0.45);
-    const enemyDurationMs = Math.round(440 / this.speedMultiplier);
+    const enemyDurationMs = Math.round(480 / this.speedMultiplier);
     const enemyImpactMs = Math.round(enemyDurationMs * 0.45);
     const stageRect = this.stageEl.getBoundingClientRect();
 
@@ -362,18 +380,19 @@ export class MergeBattleEngine {
           this.scheduleFx(() => {
             this.dyingEnemyIdx = null;
             this.renderEnemies();
-          }, playerImpactMs + 320);
+          }, playerImpactMs + 280);
         }
-        enemyPhaseStartMs = playerImpactMs + 220;
+        // 내 공격이 끝난 뒤 여유 텀을 두고 적 반격 시작
+        enemyPhaseStartMs = playerDurationMs + Math.round(240 / this.speedMultiplier);
       } else {
         if (card) this.showEnemyHitEffect(enemyIdx, dmg);
         if (this.dyingEnemyIdx === enemyIdx) {
           this.scheduleFx(() => {
             this.dyingEnemyIdx = null;
             this.renderEnemies();
-          }, 160);
+          }, 180);
         }
-        enemyPhaseStartMs = 200;
+        enemyPhaseStartMs = Math.round(240 / this.speedMultiplier);
       }
     }
 
@@ -381,9 +400,15 @@ export class MergeBattleEngine {
     this.pendingEnemyAttacks = [];
 
     if (attacks.length > 0) {
-      this.isTurnLocked = true;
+      // 내 공격 중에는 밝게 유지하고, 적 반격 턴이 시작될 때만 은은하게 어둡게 전환
+      this.setTurnLocked(true, false);
       const hpRect = this.hpWrapEl ? this.hpWrapEl.getBoundingClientRect() : null;
-      const staggerMs = Math.round(500 / this.speedMultiplier);
+      // 앞 적의 공격이 완전히 끝난 뒤에야 다음 적이 공격
+      const staggerMs = enemyDurationMs + Math.round(180 / this.speedMultiplier);
+
+      this.scheduleFx(() => {
+        this.setEnemyTurnVisual(true);
+      }, Math.max(0, enemyPhaseStartMs - 140));
 
       attacks.forEach((atkInfo, order) => {
         const startDelay = enemyPhaseStartMs + order * staggerMs;
@@ -392,7 +417,7 @@ export class MergeBattleEngine {
           if (!card || !hpRect) {
             this.triggerPlayerHitFx();
             if (order === attacks.length - 1) {
-              this.isTurnLocked = false;
+              this.setTurnLocked(false);
               if (this.hp <= 0) this.showResult(false);
             }
             return;
@@ -418,19 +443,22 @@ export class MergeBattleEngine {
             impactMs: enemyImpactMs,
             onImpact: () => {
               this.triggerPlayerHitFx();
-              if (order === attacks.length - 1) {
-                this.isTurnLocked = false;
-                if (this.hp <= 0) this.showResult(false);
-              }
             }
           });
+
+          if (order === attacks.length - 1) {
+            this.scheduleFx(() => {
+              this.setTurnLocked(false);
+              if (this.hp <= 0) this.showResult(false);
+            }, enemyDurationMs + 80);
+          }
         }, startDelay);
       });
     } else if (enemyPhaseStartMs > 0) {
-      this.isTurnLocked = true;
+      this.setTurnLocked(true, false);
       this.scheduleFx(() => {
-        this.isTurnLocked = false;
-      }, Math.min(enemyPhaseStartMs, 420));
+        this.setTurnLocked(false, false);
+      }, enemyPhaseStartMs);
     }
   }
 
@@ -614,17 +642,41 @@ export class MergeBattleEngine {
       }
 
       if (tile) {
-        cell.appendChild(this.createTileElement(tile, { zone: 'board', index: idx }));
+        const tileEl = this.createTileElement(tile, { zone: 'board', index: idx });
+        if (this.lastMergedIdx === idx) {
+          tileEl.classList.add('is-merged');
+        }
+        cell.appendChild(tileEl);
       } else {
         cell.addEventListener('click', () => {
+          if (this.isOver || this.isTurnLocked) return;
           if (this.selected) {
             this.executeAction(this.selected, idx);
+            return;
+          }
+          // 선택된 타일이 없으면 배낭의 제일 왼쪽 타일부터 바로 배치
+          const firstBagIdx = this.bag.findIndex((t) => t !== null);
+          if (firstBagIdx !== -1) {
+            this.executeAction({ zone: 'bag', index: firstBagIdx }, idx);
           }
         });
       }
 
       this.boardEl.appendChild(cell);
     });
+
+    this.lastMergedIdx = null;
+    requestAnimationFrame(() => this.syncBagCellSize());
+  }
+
+  syncBagCellSize() {
+    if (!this.stageEl || !this.boardEl) return;
+    const firstCell = this.boardEl.querySelector('.board-cell');
+    if (!firstCell) return;
+    const w = Math.round(firstCell.getBoundingClientRect().width);
+    if (w > 20) {
+      this.stageEl.style.setProperty('--battle-cell-size', `${w}px`);
+    }
   }
 
   renderBag() {
@@ -650,6 +702,8 @@ export class MergeBattleEngine {
     const startY = e.clientY;
     let dragging = false;
     let ghostEl = null;
+    let grabOffsetX = 0;
+    let grabOffsetY = 0;
 
     const onMove = (ev) => {
       const dx = ev.clientX - startX;
@@ -659,16 +713,21 @@ export class MergeBattleEngine {
         this.selected = loc;
         tileEl.classList.add('is-dragging-src');
 
-        const srcTile = this.getTileAt(loc);
-        ghostEl = document.createElement('div');
-        ghostEl.className = `num-tile tile-lv-${srcTile.lv} drag-ghost-tile`;
-        ghostEl.appendChild(createPixelDigitSvg(srcTile.lv));
-        document.body.appendChild(ghostEl);
+      const srcTile = this.getTileAt(loc);
+      const tileRect = tileEl.getBoundingClientRect();
+      grabOffsetX = startX - tileRect.left;
+      grabOffsetY = startY - tileRect.top;
+      ghostEl = document.createElement('div');
+      ghostEl.className = `num-tile tile-lv-${srcTile.lv} drag-ghost-tile`;
+      ghostEl.style.width = `${tileRect.width}px`;
+      ghostEl.style.height = `${tileRect.height}px`;
+      ghostEl.appendChild(createPixelDigitSvg(srcTile.lv));
+      document.body.appendChild(ghostEl);
         this.highlightValidCells(loc);
       }
       if (dragging && ghostEl) {
-        ghostEl.style.left = `${ev.clientX}px`;
-        ghostEl.style.top = `${ev.clientY}px`;
+        ghostEl.style.left = `${ev.clientX - grabOffsetX}px`;
+        ghostEl.style.top = `${ev.clientY - grabOffsetY}px`;
       }
     };
 
