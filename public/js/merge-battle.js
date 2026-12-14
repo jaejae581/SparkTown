@@ -158,6 +158,9 @@ export class MergeBattleEngine {
     this.pendingAttackFx = null;
     this.pendingEnemyAttacks = [];
     this.lastMergedIdx = null;
+    this.lastSpawnedBagIdx = null;
+    this.pendingWaveClear = false;
+    this.shouldFlipWave = true;
     this.setTurnLocked(false);
 
     this.resultOverlayEl.classList.add('hidden');
@@ -188,8 +191,10 @@ export class MergeBattleEngine {
       return false;
     }
     this.bag[emptyIdx] = { lv: 1 };
+    this.lastSpawnedBagIdx = emptyIdx;
     this.renderTopBar();
     this.renderBag();
+    this.renderBoard();
     return true;
   }
 
@@ -288,7 +293,7 @@ export class MergeBattleEngine {
       this.dyingEnemyIdx = hitIdx;
       const nextIdx = this.findFirstLivingEnemy();
       if (nextIdx === -1) {
-        this.handleWaveClear();
+        this.pendingWaveClear = true;
       } else {
         this.targetIdx = nextIdx;
       }
@@ -378,10 +383,16 @@ export class MergeBattleEngine {
         });
 
         if (this.dyingEnemyIdx === enemyIdx) {
+          // 1) 기울어지며 떨리다가 2) 서서히 투명해지고 3) 빈 칸으로 전환
+          this.scheduleFx(() => {
+            const dyingCard = this.enemyRowEl.children[enemyIdx];
+            if (dyingCard) dyingCard.classList.add('is-vanishing');
+          }, playerImpactMs + 340);
+
           this.scheduleFx(() => {
             this.dyingEnemyIdx = null;
             this.renderEnemies();
-          }, playerImpactMs + 280);
+          }, playerImpactMs + 700);
         }
         // 내 공격이 끝난 뒤 여유 텀을 두고 적 반격 시작
         enemyPhaseStartMs = playerDurationMs + Math.round(240 / this.speedMultiplier);
@@ -389,12 +400,29 @@ export class MergeBattleEngine {
         if (card) this.showEnemyHitEffect(enemyIdx, dmg);
         if (this.dyingEnemyIdx === enemyIdx) {
           this.scheduleFx(() => {
+            const dyingCard = this.enemyRowEl.children[enemyIdx];
+            if (dyingCard) dyingCard.classList.add('is-vanishing');
+          }, 260);
+          this.scheduleFx(() => {
             this.dyingEnemyIdx = null;
             this.renderEnemies();
-          }, 180);
+          }, 620);
         }
         enemyPhaseStartMs = Math.round(240 / this.speedMultiplier);
       }
+    }
+
+    if (this.pendingWaveClear) {
+      this.pendingWaveClear = false;
+      this.setTurnLocked(true, false);
+      const waveDelayMs = Math.max(enemyPhaseStartMs, playerImpactMs + 950);
+      this.scheduleFx(() => {
+        this.handleWaveClear();
+        this.renderTopBar();
+        this.renderEnemies();
+        this.setTurnLocked(false, false);
+      }, waveDelayMs);
+      return;
     }
 
     const attacks = this.pendingEnemyAttacks;
@@ -512,6 +540,7 @@ export class MergeBattleEngine {
       this.wave += 1;
       this.enemies = createWaveEnemies(this.wave);
       this.targetIdx = this.findFirstLivingEnemy();
+      this.shouldFlipWave = true;
       showToast(`WAVE ${this.wave} 시작`, 'success');
     } else {
       this.isOver = true;
@@ -556,6 +585,8 @@ export class MergeBattleEngine {
   }
 
   renderEnemies() {
+    const flipWave = this.shouldFlipWave;
+    this.shouldFlipWave = false;
     this.enemyRowEl.innerHTML = '';
     this.enemies.forEach((enemy, idx) => {
       const card = document.createElement('div');
@@ -568,8 +599,24 @@ export class MergeBattleEngine {
         return;
       }
 
+      if (flipWave) {
+        card.classList.add('is-flipping');
+        card.style.setProperty('--flip-delay', `${idx * 120}ms`);
+        const backEl = document.createElement('div');
+        backEl.className = 'enemy-card-back';
+        card.appendChild(backEl);
+      }
+
       if (idx === this.targetIdx && !isDying) {
         card.classList.add('is-targeted');
+        const reticle = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        reticle.setAttribute('class', 'target-reticle');
+        reticle.setAttribute('viewBox', '0 0 100 100');
+        reticle.setAttribute('preserveAspectRatio', 'none');
+        reticle.setAttribute('aria-hidden', 'true');
+        reticle.innerHTML =
+          '<path d="M2 16 V2 H18 M82 2 H98 V16 M2 84 V98 H18 M82 98 H98 V84" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" vector-effect="non-scaling-stroke"/>';
+        card.appendChild(reticle);
       }
       if (enemy.cooldown === 1 && !isDying) {
         card.classList.add('is-urgent');
@@ -685,10 +732,15 @@ export class MergeBattleEngine {
       const slot = document.createElement('div');
       slot.className = 'bag-slot';
       if (tile) {
-        slot.appendChild(this.createTileElement(tile, { zone: 'bag', index: idx }));
+        const tileEl = this.createTileElement(tile, { zone: 'bag', index: idx });
+        if (this.lastSpawnedBagIdx === idx) {
+          tileEl.classList.add('is-merged');
+        }
+        slot.appendChild(tileEl);
       }
       this.bagRowEl.appendChild(slot);
     });
+    this.lastSpawnedBagIdx = null;
   }
 
   handleTilePointerDown(e, loc, tileEl) {

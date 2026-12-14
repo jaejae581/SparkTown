@@ -1720,13 +1720,35 @@ button:disabled {
 }
 
 .enemy-card.is-targeted {
-  border-color: var(--primary-color);
   background: #222b4d;
+}
+
+.target-reticle {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  color: var(--primary-color);
+  pointer-events: none;
+  z-index: 4;
+  animation: reticlePulse 1.15s ease-in-out infinite;
+}
+
+@keyframes reticlePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 0.65;
+  }
 }
 
 .enemy-card.is-dead {
   background: rgba(18, 23, 42, 0.55);
-  border: 2px dashed var(--border-frame);
+  border: 2px solid var(--border-frame);
   box-shadow: none;
   cursor: default;
   pointer-events: none;
@@ -1755,6 +1777,65 @@ button:disabled {
 .enemy-card.is-dying .enemy-sprite {
   transform: rotate(-15deg);
   animation: enemyDeathShake 0.16s steps(2, end) infinite;
+}
+
+.enemy-card.is-dying {
+  transition: opacity 0.36s ease-out, transform 0.36s ease-out;
+}
+
+.enemy-card.is-vanishing {
+  opacity: 0;
+  transform: scale(0.92) translateY(4px);
+}
+
+.enemy-card.is-flipping {
+  animation: enemyCardFlip 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--flip-delay, 0ms);
+}
+
+.enemy-card-back {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #141b34;
+  border-radius: 2px;
+  pointer-events: none;
+  animation: enemyCardBackHide 0.28s steps(1, end) both;
+  animation-delay: var(--flip-delay, 0ms);
+}
+
+.enemy-card-back::after {
+  content: '';
+  width: 18px;
+  height: 18px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-frame);
+  transform: rotate(45deg);
+}
+
+@keyframes enemyCardFlip {
+  0% {
+    transform: perspective(420px) rotateY(180deg);
+  }
+  50% {
+    transform: perspective(420px) rotateY(90deg);
+  }
+  100% {
+    transform: perspective(420px) rotateY(0deg);
+  }
+}
+
+@keyframes enemyCardBackHide {
+  0% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
 }
 
 @keyframes enemyDeathShake {
