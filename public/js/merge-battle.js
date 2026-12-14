@@ -292,32 +292,34 @@ export class MergeBattleEngine {
     this.fxSvgEl.appendChild(path);
 
     const len = path.getTotalLength() || 160;
-    const tailLen = Math.min(len * 0.5, 110);
+    const tailLen = Math.min(len * 0.45, 100);
     const gapLen = len + tailLen + 20;
     const hitOffset = -(len - tailLen);
+    // 선두가 적 카드에 닿는 시점(0.45)과 꼬리가 완전히 따라 들어가는 시점(1.0)을 선형 타임라인으로 정확히 일치시킴
+    const impactRatio = 0.45;
     path.style.strokeDasharray = `${tailLen} ${gapLen}`;
     path.style.strokeDashoffset = `${tailLen}`;
 
     const anim = path.animate(
       [
         { strokeDashoffset: tailLen, opacity: 1, offset: 0 },
-        { strokeDashoffset: hitOffset, opacity: 1, offset: 0.62 },
+        { strokeDashoffset: hitOffset, opacity: 1, offset: impactRatio },
         { strokeDashoffset: -len, opacity: 0.7, offset: 1 }
       ],
-      { duration: durationMs, easing: 'cubic-bezier(0.22, 0.78, 0.36, 1)', fill: 'forwards' }
+      { duration: durationMs, easing: 'linear', fill: 'forwards' }
     );
 
     if (onImpact) {
-      this.scheduleFx(onImpact, Math.round(durationMs * 0.62));
+      this.scheduleFx(onImpact, Math.round(durationMs * impactRatio));
     }
     anim.onfinish = () => path.remove();
   }
 
   flushPendingAttackFx() {
-    const playerDurationMs = Math.round(520 / this.speedMultiplier);
-    const playerImpactMs = Math.round(playerDurationMs * 0.62);
-    const enemyDurationMs = Math.round(460 / this.speedMultiplier);
-    const enemyImpactMs = Math.round(enemyDurationMs * 0.62);
+    const playerDurationMs = Math.round(480 / this.speedMultiplier);
+    const playerImpactMs = Math.round(playerDurationMs * 0.45);
+    const enemyDurationMs = Math.round(440 / this.speedMultiplier);
+    const enemyImpactMs = Math.round(enemyDurationMs * 0.45);
     const stageRect = this.stageEl.getBoundingClientRect();
 
     let enemyPhaseStartMs = 0;

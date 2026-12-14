@@ -159,7 +159,7 @@ function submitMathAnswer() {
     if (wrongBlinkTimer) clearTimeout(wrongBlinkTimer);
     wrongBlinkTimer = setTimeout(() => {
       box.classList.remove('is-wrong');
-    }, 580);
+    }, 920);
   }
 }
 
