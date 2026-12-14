@@ -1776,7 +1776,7 @@ button:disabled {
 
 .enemy-card.is-dying .enemy-sprite {
   transform: rotate(-15deg);
-  animation: enemyDeathShake 0.16s steps(2, end) infinite;
+  animation: enemyDeathShake 0.16s ease-in-out infinite;
 }
 
 .enemy-card.is-dying {
@@ -2061,7 +2061,7 @@ button:disabled {
 .merge-board.is-empty-shake {
   border-color: var(--danger-color);
   background: #251727;
-  animation: boardShake 0.28s steps(4, end);
+  animation: boardShake 0.28s ease-in-out;
 }
 
 @keyframes boardShake {
