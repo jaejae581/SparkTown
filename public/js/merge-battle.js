@@ -224,6 +224,7 @@ export class MergeBattleEngine {
     if (action === 'place') {
       this.bag[src.index] = null;
       this.board[dstBoardIdx] = { lv: srcTile.lv };
+      this.lastMergedIdx = dstBoardIdx;
     } else if (action === 'merge') {
       if (src.zone === 'bag') {
         this.bag[src.index] = null;
@@ -400,14 +401,12 @@ export class MergeBattleEngine {
     this.pendingEnemyAttacks = [];
 
     if (attacks.length > 0) {
-      // 내 공격 중에는 밝게 유지하고, 적 반격 턴이 시작될 때만 은은하게 어둡게 전환
-      this.setTurnLocked(true, false);
+      // 내 공격이 날아가는 동안에는 조작을 막지 않고, 적 반격이 시작되는 시점에만 잠금 + 어둡게 전환
       const hpRect = this.hpWrapEl ? this.hpWrapEl.getBoundingClientRect() : null;
-      // 앞 적의 공격이 완전히 끝난 뒤에야 다음 적이 공격
       const staggerMs = enemyDurationMs + Math.round(180 / this.speedMultiplier);
 
       this.scheduleFx(() => {
-        this.setEnemyTurnVisual(true);
+        this.setTurnLocked(true, true);
       }, Math.max(0, enemyPhaseStartMs - 140));
 
       attacks.forEach((atkInfo, order) => {
@@ -417,7 +416,7 @@ export class MergeBattleEngine {
           if (!card || !hpRect) {
             this.triggerPlayerHitFx();
             if (order === attacks.length - 1) {
-              this.setTurnLocked(false);
+              this.setTurnLocked(false, false);
               if (this.hp <= 0) this.showResult(false);
             }
             return;
@@ -448,17 +447,12 @@ export class MergeBattleEngine {
 
           if (order === attacks.length - 1) {
             this.scheduleFx(() => {
-              this.setTurnLocked(false);
+              this.setTurnLocked(false, false);
               if (this.hp <= 0) this.showResult(false);
             }, enemyDurationMs + 80);
           }
         }, startDelay);
       });
-    } else if (enemyPhaseStartMs > 0) {
-      this.setTurnLocked(true, false);
-      this.scheduleFx(() => {
-        this.setTurnLocked(false, false);
-      }, enemyPhaseStartMs);
     }
   }
 
@@ -648,6 +642,9 @@ export class MergeBattleEngine {
         }
         cell.appendChild(tileEl);
       } else {
+        if (!this.isOver && this.bag.some((t) => t !== null)) {
+          cell.classList.add('is-clickable');
+        }
         cell.addEventListener('click', () => {
           if (this.isOver || this.isTurnLocked) return;
           if (this.selected) {

@@ -1869,6 +1869,14 @@ button:disabled {
   touch-action: manipulation;
 }
 
+.board-cell.is-clickable {
+  cursor: pointer;
+}
+
+.board-cell.is-clickable:hover {
+  border-color: var(--accent-mint);
+}
+
 .board-cell.is-drop-valid {
   border-color: var(--accent-mint);
   background: #142834;
@@ -1949,7 +1957,7 @@ button:disabled {
 
 @keyframes tileMergePop {
   0% { transform: scale(1); }
-  45% { transform: scale(1.18); }
+  45% { transform: scale(1.08); }
   100% { transform: scale(1); }
 }
 
