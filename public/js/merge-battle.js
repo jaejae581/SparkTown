@@ -1,8 +1,9 @@
 import { showToast } from './ui.js';
-import { getPixelIconUrl, getShopItemById } from './shop-items.js';
+import { getPixelIconUrl, getShopItemById, getApngLoopInfo, getConverterUpgradeCost } from './shop-items.js';
 
 const MAX_BAG_SIZE = 10;
 const CLEAR_BONUS_PIXELS = 20;
+const boardThumbCache = new Map();
 
 const E24 = '........................';
 
@@ -244,17 +245,29 @@ function createWaveEnemies(wave) {
 }
 
 export class MergeBattleEngine {
-  constructor({ onDungeonClear, onActionSound, onDropToPiggyBank }) {
+  constructor({ onDungeonClear, onActionSound, onDropToPiggyBank, onBoardChange, onUpgradeConverter, onConverterToggle, onSelectBoardUnit, onCloseBoardUnit, onHoverBoardUnit, onLeaveBoardUnit }) {
     this.onDungeonClear = onDungeonClear;
     this.onActionSound = onActionSound;
     this.onDropToPiggyBank = onDropToPiggyBank || null;
+    this.onBoardChange = onBoardChange || null;
+    this.onUpgradeConverter = onUpgradeConverter || null;
+    this.onConverterToggle = onConverterToggle || null;
+    this.onSelectBoardUnit = onSelectBoardUnit || null;
+    this.onCloseBoardUnit = onCloseBoardUnit || null;
+    this.onHoverBoardUnit = onHoverBoardUnit || null;
+    this.onLeaveBoardUnit = onLeaveBoardUnit || null;
 
-    this.cols = 3;
-    this.rows = 2;
+    this.cols = 5;
+    this.rows = 5;
+    this.maxCols = 5;
+    this.maxRows = 5;
+    // 5x5 중 중앙 3x2(6칸)만 초기 활성화, 나머지 19칸은 비활성화 상태로 표시
+    this.unlockedCells = new Set([6, 7, 8, 11, 12, 13]);
     this.maxWaves = 3;
     this.speedMultiplier = 1;
     this.dyingEnemyIdx = null;
     this.isTurnLocked = false;
+    this.inspectedIndex = null;
     this.fxTimers = [];
 
     this.stageEl = document.getElementById('battle-stage');
@@ -416,8 +429,51 @@ export class MergeBattleEngine {
     this.renderTopBar();
   }
 
+  isCellUnlocked(idx) {
+    return this.unlockedCells.has(idx);
+  }
+
+  emitBoardState() {
+    if (!this.onBoardChange) return;
+    const serialized = this.board.map((tile) => {
+      if (!tile) return null;
+      if (tile.kind === 'icon') {
+        const obj = { kind: 'icon', id: tile.id, color: tile.color, lv: tile.lv || 1 };
+        if (tile.id === 'cyclone') {
+          obj.enabled = tile.enabled !== false;
+        }
+        return obj;
+      }
+      return { kind: 'tile', lv: tile.lv || 1 };
+    });
+    this.onBoardChange(serialized);
+  }
+
+  loadBoardState(savedBoard) {
+    if (!Array.isArray(savedBoard)) return;
+    const now = Date.now();
+    this.board = Array(this.cols * this.rows).fill(null);
+    for (let i = 0; i < this.board.length && i < savedBoard.length; i++) {
+      const item = savedBoard[i];
+      if (!item || !this.isCellUnlocked(i)) continue;
+      if (item.kind === 'icon' && item.id) {
+        const safeLv = (item.id !== 'cyclone' && (item.lv || 1) > 5) ? 1 : (item.lv || 1);
+        this.board[i] = {
+          kind: 'icon',
+          id: item.id,
+          color: item.color || '#ffd166',
+          lv: safeLv,
+          enabled: item.enabled !== false,
+          lastProducedAt: now
+        };
+      }
+    }
+    this.renderBoard();
+  }
+
   canPlaceShopItem(item, dstBoardIdx) {
     if (!item || this.isOver || this.isTurnLocked) return false;
+    if (!this.isCellUnlocked(dstBoardIdx)) return false;
     const dstTile = this.board[dstBoardIdx];
     if (item.kind === 'tile') {
       if (!dstTile) return true;
@@ -443,17 +499,24 @@ export class MergeBattleEngine {
         ? { kind: 'tile', lv: item.lv + 1 }
         : { kind: 'tile', lv: item.lv };
     } else {
+      const now = Date.now();
       if (dstTile && dstTile.kind === 'icon') {
         const meta = getShopItemById(item.id);
         const nextMeta = meta?.nextId ? getShopItemById(meta.nextId) : null;
         if (nextMeta) {
-          this.board[dstBoardIdx] = { kind: 'icon', id: nextMeta.id, color: nextMeta.color, lv: nextMeta.tier || 1 };
+          this.board[dstBoardIdx] = { kind: 'icon', id: nextMeta.id, color: nextMeta.color, lv: 1, lastProducedAt: now };
         } else {
-          this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: 1 };
+          this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: 1, lastProducedAt: now };
         }
       } else {
-        const meta = getShopItemById(item.id);
-        this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: meta?.tier || 1 };
+        this.board[dstBoardIdx] = {
+          kind: 'icon',
+          id: item.id,
+          color: item.color,
+          lv: item.lv || 1,
+          enabled: item.enabled !== false,
+          lastProducedAt: now
+        };
       }
     }
 
@@ -466,6 +529,7 @@ export class MergeBattleEngine {
       }
     }
     if (this.onActionSound) this.onActionSound(dstTile ? 'merge' : 'place');
+    this.emitBoardState();
     this.renderAll();
     if (this.mode === 'dungeon') {
       this.flushPendingAttackFx();
@@ -510,6 +574,7 @@ export class MergeBattleEngine {
 
   canDropOrMerge(src, dstBoardIdx) {
     if (!src || this.isOver) return null;
+    if (!this.isCellUnlocked(dstBoardIdx)) return null;
     if (src.zone === 'board' && src.index === dstBoardIdx) return null;
 
     const srcTile = this.getTileAt(src);
@@ -548,7 +613,9 @@ export class MergeBattleEngine {
       } else {
         this.board[src.index] = null;
       }
-      this.board[dstBoardIdx] = srcTile.kind === 'icon' ? { ...srcTile } : { lv: srcTile.lv };
+      this.board[dstBoardIdx] = srcTile.kind === 'icon'
+        ? { ...srcTile, lastProducedAt: srcTile.lastProducedAt || Date.now() }
+        : { kind: 'tile', lv: srcTile.lv };
       this.lastMergedIdx = dstBoardIdx;
     } else if (action === 'merge') {
       if (src.zone === 'bag') {
@@ -561,8 +628,8 @@ export class MergeBattleEngine {
         const meta = getShopItemById(srcTile.id);
         const nextMeta = meta?.nextId ? getShopItemById(meta.nextId) : null;
         this.board[dstBoardIdx] = nextMeta
-          ? { kind: 'icon', id: nextMeta.id, color: nextMeta.color, lv: nextMeta.tier || 1 }
-          : { ...srcTile };
+          ? { kind: 'icon', id: nextMeta.id, color: nextMeta.color, lv: 1, lastProducedAt: Date.now() }
+          : { ...srcTile, lastProducedAt: Date.now() };
       } else {
         this.board[dstBoardIdx] = { kind: 'tile', lv: srcTile.lv + 1 };
       }
@@ -577,6 +644,8 @@ export class MergeBattleEngine {
       }
     }
     if (this.onActionSound) this.onActionSound(action);
+    this.emitBoardState();
+    this.onCloseBoardUnit?.();
     this.renderAll();
     if (this.mode === 'dungeon') {
       this.flushPendingAttackFx();
@@ -1005,21 +1074,128 @@ export class MergeBattleEngine {
     const el = document.createElement('div');
     if (tile.kind === 'icon') {
       el.className = 'num-tile board-icon-tile';
-      const img = document.createElement('img');
-      img.className = 'board-icon-img';
-      img.src = getPixelIconUrl(tile.id, tile.color);
-      img.alt = tile.id;
-      el.appendChild(img);
+      const url = getPixelIconUrl(tile.id, tile.color);
+
+      if (loc.zone === 'board' && tile.id === 'cyclone') {
+        const isOn = tile.enabled !== false;
+        if (!isOn) {
+          el.classList.add('is-converter-off');
+        }
+        if (isOn) {
+          const animImg = document.createElement('img');
+          animImg.className = 'board-icon-img';
+          animImg.src = url;
+          animImg.alt = tile.id;
+          el.appendChild(animImg);
+        } else {
+          const staticCanvas = document.createElement('canvas');
+          staticCanvas.width = 96;
+          staticCanvas.height = 96;
+          staticCanvas.className = 'board-icon-img';
+          const sctx = staticCanvas.getContext('2d');
+          let cachedImg = boardThumbCache.get(url);
+          if (!cachedImg) {
+            cachedImg = new Image();
+            cachedImg.src = url;
+            boardThumbCache.set(url, cachedImg);
+          }
+          const drawStatic = () => {
+            if (!cachedImg.complete || cachedImg.naturalWidth <= 0) return;
+            sctx.clearRect(0, 0, 96, 96);
+            sctx.drawImage(cachedImg, 0, 0, 96, 96);
+          };
+          if (cachedImg.complete && cachedImg.naturalWidth > 0) drawStatic();
+          else cachedImg.addEventListener('load', drawStatic, { once: true });
+          el.appendChild(staticCanvas);
+        }
+
+        const stateBadge = document.createElement('span');
+        stateBadge.className = `cyclone-state-badge${isOn ? '' : ' is-off'}`;
+        stateBadge.textContent = isOn ? 'ON' : 'OFF';
+        el.appendChild(stateBadge);
+
+        const lv = tile.lv || 1;
+        const lvBadge = document.createElement('span');
+        lvBadge.className = 'cyclone-lv-badge';
+        lvBadge.textContent = `Lv.${lv}`;
+        el.appendChild(lvBadge);
+      } else if (loc.zone === 'board') {
+        // 평소(10초 충전 중)에는 정지 캔버스, 생산 완료 시에만 APNG 애니메이션 표시
+        const staticCanvas = document.createElement('canvas');
+        staticCanvas.width = 96;
+        staticCanvas.height = 96;
+        staticCanvas.className = 'board-icon-img board-icon-static';
+        const sctx = staticCanvas.getContext('2d');
+        let cachedImg = boardThumbCache.get(url);
+        if (!cachedImg) {
+          cachedImg = new Image();
+          cachedImg.src = url;
+          boardThumbCache.set(url, cachedImg);
+        }
+        const drawStatic = () => {
+          if (!cachedImg.complete || cachedImg.naturalWidth <= 0) return;
+          sctx.clearRect(0, 0, 96, 96);
+          sctx.drawImage(cachedImg, 0, 0, 96, 96);
+        };
+        if (cachedImg.complete && cachedImg.naturalWidth > 0) {
+          drawStatic();
+        } else {
+          cachedImg.addEventListener('load', drawStatic, { once: true });
+        }
+        el.appendChild(staticCanvas);
+
+        const animImg = document.createElement('img');
+        animImg.className = 'board-icon-img board-icon-anim hidden';
+        animImg.src = url;
+        animImg.alt = tile.id;
+        el.appendChild(animImg);
+        getApngLoopInfo(url);
+
+        const bar = document.createElement('div');
+        bar.className = 'tile-produce-bar';
+        const fill = document.createElement('div');
+        fill.className = 'tile-produce-fill';
+        const elapsed = tile.lastProducedAt ? Math.max(0, Date.now() - tile.lastProducedAt) : 0;
+        const ratio = Math.min(1, elapsed / 10000);
+        fill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+        bar.appendChild(fill);
+        el.appendChild(bar);
+
+        if ((tile.lv || 1) > 1) {
+          const lvBadge = document.createElement('span');
+          lvBadge.className = 'cyclone-state-badge';
+          lvBadge.textContent = `Lv.${tile.lv}`;
+          el.appendChild(lvBadge);
+        }
+      } else {
+        const img = document.createElement('img');
+        img.className = 'board-icon-img';
+        img.src = url;
+        img.alt = tile.id;
+        el.appendChild(img);
+      }
     } else {
       el.className = `num-tile tile-lv-${tile.lv}`;
       el.appendChild(createPixelDigitSvg(tile.lv));
     }
     if (loc.zone === 'board') {
-      if (this.selected && this.selected.zone === loc.zone && this.selected.index === loc.index) {
+      if (
+        (this.selected && this.selected.zone === loc.zone && this.selected.index === loc.index) ||
+        this.inspectedIndex === loc.index
+      ) {
         el.classList.add('is-selected');
       }
       if (!this.shopPlacement) {
         el.addEventListener('pointerdown', (e) => this.handleTilePointerDown(e, loc, el));
+        if (tile.kind === 'icon') {
+          el.addEventListener('mouseenter', () => {
+            if (this.dragState) return;
+            this.onHoverBoardUnit?.(loc.index, tile);
+          });
+          el.addEventListener('mouseleave', () => {
+            this.onLeaveBoardUnit?.(loc.index);
+          });
+        }
       }
     } else {
       el.style.cursor = 'default';
@@ -1033,8 +1209,14 @@ export class MergeBattleEngine {
 
     this.board.forEach((tile, idx) => {
       const cell = document.createElement('div');
-      cell.className = 'board-cell';
+      const unlocked = this.isCellUnlocked(idx);
+      cell.className = unlocked ? 'board-cell' : 'board-cell is-locked-cell';
       cell.dataset.boardIdx = String(idx);
+
+      if (!unlocked) {
+        this.boardEl.appendChild(cell);
+        return;
+      }
 
       if (this.shopPlacement) {
         const canPlace = this.canPlaceShopItem(this.shopPlacement.item, idx);
@@ -1152,7 +1334,9 @@ export class MergeBattleEngine {
       const dy = ev.clientY - startY;
       if (!dragging && Math.hypot(dx, dy) > 8) {
         dragging = true;
+        this.inspectedIndex = null;
         this.selected = loc;
+        this.onCloseBoardUnit?.();
         tileEl.classList.add('is-dragging-src');
 
         const srcTile = this.getTileAt(loc);
@@ -1212,6 +1396,7 @@ export class MergeBattleEngine {
           if (srcTile) {
             this.board[loc.index] = null;
             this.selected = null;
+            this.emitBoardState();
             this.renderBoard();
             this.onActionSound?.('move');
             this.onDropToPiggyBank(srcTile, { clientX: ev.clientX, clientY: ev.clientY });
@@ -1249,6 +1434,24 @@ export class MergeBattleEngine {
   }
 
   handleTileTap(loc) {
+    const tappedTile = this.getTileAt(loc);
+    if (loc.zone === 'board' && tappedTile?.kind === 'icon') {
+      if (this.selected && (this.selected.zone !== loc.zone || this.selected.index !== loc.index)) {
+        if (this.executeAction(this.selected, loc.index)) return;
+      }
+      if (this.inspectedIndex === loc.index) {
+        this.inspectedIndex = null;
+        this.onCloseBoardUnit?.();
+        this.renderBoard();
+        return;
+      }
+      this.selected = null;
+      this.inspectedIndex = loc.index;
+      this.renderBoard();
+      this.onSelectBoardUnit?.(loc.index, tappedTile);
+      return;
+    }
+
     const now = Date.now();
     const isDoubleTap =
       this.lastTap &&

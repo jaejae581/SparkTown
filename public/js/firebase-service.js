@@ -34,9 +34,11 @@ export const DEFAULT_MATH_SETTINGS = {
 export function createInitialGameState() {
   return {
     pixels: 0,
+    pixelCounts: [0, 0, 0, 0, 0, 0, 0, 0],
     totalSolved: 0,
     streak: 0,
-    ownedIcons: []
+    ownedIcons: [],
+    townBoard: []
   };
 }
 

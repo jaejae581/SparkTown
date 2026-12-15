@@ -1,6 +1,17 @@
 import { saveStudentGameState, createInitialGameState } from './firebase-service.js';
 import { generateMathProblem } from './math-engine.js';
-import { SHOP_ITEMS, getPixelIconUrl, getShopItemById } from './shop-items.js';
+import {
+  SHOP_ITEMS,
+  getPixelIconUrl,
+  getShopItemById,
+  getApngLoopInfo,
+  PIXEL_TIERS,
+  MAX_PIXELS_PER_COLOR,
+  getTotalPixelsFromCounts,
+  getConverterUpgradeCost,
+  getUnitProduce,
+  getUnitUpgradeCost
+} from './shop-items.js';
 import { MergeBattleEngine, createPixelDigitSvg } from './merge-battle.js';
 import { PixelBoxEngine } from './pixel-box.js';
 import { NotebookCanvas } from './notebook.js';
@@ -16,8 +27,9 @@ import { showToast, showConfirmModal } from './ui.js';
 
 let session = null;
 let currentProblem = null;
+const PRODUCE_INTERVAL_MS = 10000;
 let saveTimerId = null;
-let produceTimerId = null;
+let produceRafId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
 let mergeBattle = null;
@@ -26,6 +38,9 @@ let notebook = null;
 let answerPad = null;
 let wrongBlinkTimer = null;
 let selectedShopItemId = SHOP_ITEMS[0].id;
+let activePopoverIdx = null;
+let popoverPinned = false;
+let popoverHoverTimer = null;
 
 function markDirty() {
   dirty = true;
@@ -41,21 +56,428 @@ async function flushSave() {
   }
 }
 
+function decomposeTotalToCounts(total) {
+  let rem = Math.max(0, Math.floor(Number(total) || 0));
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0];
+  for (let t = PIXEL_TIERS.length - 1; t >= 0; t--) {
+    const val = PIXEL_TIERS[t].value;
+    const take = Math.min(MAX_PIXELS_PER_COLOR, Math.floor(rem / val));
+    counts[t] = take;
+    rem -= take * val;
+  }
+  return counts;
+}
+
 function normalizeGameState(raw) {
   const base = createInitialGameState();
   if (!raw || typeof raw !== 'object') return base;
+  const rawPx = Number.isFinite(Number(raw.pixels)) ? Number(raw.pixels) : 0;
+  let pixelCounts = null;
+  if (Array.isArray(raw.pixelCounts) && raw.pixelCounts.length === PIXEL_TIERS.length) {
+    pixelCounts = raw.pixelCounts.map((c) => Math.min(MAX_PIXELS_PER_COLOR, Math.max(0, Math.floor(Number(c) || 0))));
+  } else {
+    pixelCounts = decomposeTotalToCounts(rawPx);
+  }
   return {
-    pixels: Number.isFinite(Number(raw.pixels)) ? Number(raw.pixels) : 0,
+    pixels: getTotalPixelsFromCounts(pixelCounts),
+    pixelCounts,
     totalSolved: Number.isFinite(Number(raw.totalSolved)) ? Number(raw.totalSolved) : 0,
     streak: Number.isFinite(Number(raw.streak)) ? Number(raw.streak) : 0,
     ownedIcons: Array.isArray(raw.ownedIcons) ? raw.ownedIcons : [],
+    townBoard: Array.isArray(raw.townBoard) ? raw.townBoard : [],
     _seeded5000: Boolean(raw._seeded5000)
   };
+}
+
+let lastCapToastAt = 0;
+
+function getActiveCycloneInfo() {
+  if (!mergeBattle) return null;
+  let cycloneIdx = -1;
+  let cycloneTile = null;
+  mergeBattle.board.forEach((tile, idx) => {
+    if (tile && tile.id === 'cyclone' && tile.enabled !== false) {
+      if (!cycloneTile || (tile.lv || 1) > (cycloneTile.lv || 1)) {
+        cycloneTile = tile;
+        cycloneIdx = idx;
+      }
+    }
+  });
+  if (!cycloneTile) return null;
+  let cyclonePos = null;
+  const cellEl = document.querySelector(`.board-cell[data-board-idx="${cycloneIdx}"]`);
+  if (cellEl) {
+    const r = cellEl.getBoundingClientRect();
+    cyclonePos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  }
+  return { tile: cycloneTile, idx: cycloneIdx, pos: cyclonePos };
+}
+
+function addTierPixels(amount, burstOriginPos = null) {
+  if (!session || amount <= 0) return;
+  const gs = session.student.gameState;
+  const cyclone = getActiveCycloneInfo();
+
+  if (cyclone) {
+    const maxTier = Math.min(PIXEL_TIERS.length - 1, cyclone.tile.lv || 1);
+    const prevCounts = [...gs.pixelCounts];
+    gs.pixelCounts[0] = (gs.pixelCounts[0] || 0) + amount;
+
+    for (let t = 0; t < maxTier; t++) {
+      const carry = Math.floor(gs.pixelCounts[t] / 10);
+      if (carry > 0) {
+        const roomNext = Math.max(0, MAX_PIXELS_PER_COLOR - (gs.pixelCounts[t + 1] || 0));
+        const actualCarry = Math.min(carry, roomNext);
+        if (actualCarry > 0) {
+          gs.pixelCounts[t] -= actualCarry * 10;
+          gs.pixelCounts[t + 1] = (gs.pixelCounts[t + 1] || 0) + actualCarry;
+        }
+      }
+    }
+    for (let t = 0; t < PIXEL_TIERS.length; t++) {
+      gs.pixelCounts[t] = Math.min(MAX_PIXELS_PER_COLOR, gs.pixelCounts[t] || 0);
+    }
+
+    const changed = gs.pixelCounts.some((c, i) => c !== prevCounts[i]);
+    if (!changed) {
+      const now = Date.now();
+      if (now - lastCapToastAt > 4000) {
+        lastCapToastAt = now;
+        showToast('픽셀 보관함 상한 도달 (변환기 업그레이드 필요)', 'error');
+      }
+      return;
+    }
+
+    gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
+    if (bgPixelBox) {
+      if (burstOriginPos) {
+        bgPixelBox.spawnBurstPixelsFrom(burstOriginPos, Math.min(8, amount), 0);
+      }
+      bgPixelBox.syncToCounts(gs.pixelCounts, cyclone.pos, cyclone.pos);
+    }
+    renderTopStats();
+    renderShopDetail();
+    return;
+  }
+
+  const cur0 = gs.pixelCounts[0] || 0;
+  const room = Math.max(0, MAX_PIXELS_PER_COLOR - cur0);
+  const add0 = Math.min(room, amount);
+
+  if (add0 <= 0) {
+    const now = Date.now();
+    if (now - lastCapToastAt > 4000) {
+      lastCapToastAt = now;
+      showToast('흰색 픽셀 100개 상한 (변환기 필요)', 'error');
+    }
+    return;
+  }
+
+  gs.pixelCounts[0] = cur0 + add0;
+  gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
+  if (bgPixelBox) {
+    if (burstOriginPos) {
+      bgPixelBox.spawnBurstPixelsFrom(burstOriginPos, Math.min(8, add0), 0);
+    } else {
+      for (let i = 0; i < add0; i++) {
+        bgPixelBox.spawnPixel(true, 0);
+      }
+    }
+  }
+  renderTopStats();
+  renderShopDetail();
+}
+
+function spendTotalPixels(price, suckTargetPos = null) {
+  if (!session || price <= 0) return false;
+  const gs = session.student.gameState;
+  if ((gs.pixels || 0) < price) return false;
+
+  const nextTotal = gs.pixels - price;
+  // 기존 자릿값을 최대한 보존하면서 차감(부족한 잔액은 가장 낮은 상위 색 1개를 분해)
+  const counts = [...gs.pixelCounts];
+  let rem = price;
+  for (let t = 0; t < PIXEL_TIERS.length && rem > 0; t++) {
+    const val = PIXEL_TIERS[t].value;
+    if (counts[t] > 0) {
+      const canUse = Math.min(counts[t], Math.floor(rem / val));
+      if (canUse > 0) {
+        counts[t] -= canUse;
+        rem -= canUse * val;
+      }
+    }
+  }
+  if (rem > 0) {
+    // 남은 금액보다 큰 가장 낮은 단계 1개를 깨서 총액 기준으로 재분배
+    for (let t = 0; t < PIXEL_TIERS.length; t++) {
+      if (counts[t] > 0 && PIXEL_TIERS[t].value >= rem) {
+        counts[t] -= 1;
+        let change = PIXEL_TIERS[t].value - rem;
+        for (let k = t - 1; k >= 0 && change > 0; k--) {
+          const kv = PIXEL_TIERS[k].value;
+          const add = Math.min(MAX_PIXELS_PER_COLOR - counts[k], Math.floor(change / kv));
+          counts[k] += add;
+          change -= add * kv;
+        }
+        rem = 0;
+        break;
+      }
+    }
+  }
+  if (rem > 0) {
+    // 최후 폴백: 전체 합계 재분해
+    gs.pixelCounts = decomposeTotalToCounts(nextTotal);
+  } else {
+    gs.pixelCounts = counts;
+  }
+  gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
+
+  if (bgPixelBox) {
+    bgPixelBox.syncToCounts(gs.pixelCounts, suckTargetPos);
+  }
+  return true;
+}
+
+function runConverterCycle() {
+  if (!session || !mergeBattle) return;
+  let cycloneIdx = -1;
+  let cycloneTile = null;
+  mergeBattle.board.forEach((tile, idx) => {
+    if (tile && tile.id === 'cyclone' && tile.enabled !== false) {
+      if (!cycloneTile || (tile.lv || 1) > (cycloneTile.lv || 1)) {
+        cycloneTile = tile;
+        cycloneIdx = idx;
+      }
+    }
+  });
+  if (!cycloneTile) return;
+
+  const gs = session.student.gameState;
+  const maxTier = Math.min(PIXEL_TIERS.length - 1, cycloneTile.lv || 1);
+  let converted = false;
+
+  for (let t = 0; t < maxTier; t++) {
+    while ((gs.pixelCounts[t] || 0) >= 10 && (gs.pixelCounts[t + 1] || 0) < MAX_PIXELS_PER_COLOR) {
+      gs.pixelCounts[t] -= 10;
+      gs.pixelCounts[t + 1] = (gs.pixelCounts[t + 1] || 0) + 1;
+      converted = true;
+    }
+  }
+
+  if (converted) {
+    gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
+    let cyclonePos = null;
+    const cellEl = document.querySelector(`.board-cell[data-board-idx="${cycloneIdx}"]`);
+    if (cellEl) {
+      const r = cellEl.getBoundingClientRect();
+      cyclonePos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    }
+    if (bgPixelBox) {
+      bgPixelBox.syncToCounts(gs.pixelCounts, cyclonePos, cyclonePos);
+    }
+    markDirty();
+    renderTopStats();
+    renderShopDetail();
+  }
 }
 
 function renderTopStats() {
   const px = session.student.gameState.pixels || 0;
   document.getElementById('stat-pixels').textContent = px.toLocaleString('ko-KR');
+  if (activePopoverIdx !== null && mergeBattle) {
+    const tile = mergeBattle.board[activePopoverIdx];
+    const pop = document.getElementById('board-unit-popover');
+    if (tile && pop && !pop.classList.contains('hidden')) {
+      const upgBtn = pop.querySelector('[data-unit-upgrade]');
+      if (upgBtn) {
+        const meta = getShopItemById(tile.id);
+        const cost = getUnitUpgradeCost(meta, tile.lv || 1);
+        upgBtn.disabled = cost === null || px < cost;
+      }
+    }
+  }
+}
+
+function closeUnitPopover() {
+  if (popoverHoverTimer) {
+    clearTimeout(popoverHoverTimer);
+    popoverHoverTimer = null;
+  }
+  activePopoverIdx = null;
+  popoverPinned = false;
+  if (mergeBattle) {
+    mergeBattle.inspectedIndex = null;
+  }
+  const pop = document.getElementById('board-unit-popover');
+  if (pop) {
+    pop.classList.add('hidden');
+    pop.innerHTML = '';
+  }
+}
+
+function scheduleHoverClose() {
+  if (popoverPinned) return;
+  if (popoverHoverTimer) clearTimeout(popoverHoverTimer);
+  popoverHoverTimer = setTimeout(() => {
+    popoverHoverTimer = null;
+    if (!popoverPinned) {
+      closeUnitPopover();
+    }
+  }, 180);
+}
+
+function upgradeBoardUnit(boardIdx) {
+  if (!session || !mergeBattle) return;
+  const tile = mergeBattle.board[boardIdx];
+  if (!tile || tile.kind !== 'icon') return;
+  const meta = getShopItemById(tile.id);
+  const curLv = tile.lv || 1;
+  const cost = getUnitUpgradeCost(meta, curLv);
+  if (cost === null) return;
+  if ((session.student.gameState.pixels || 0) < cost) {
+    showToast(`${cost.toLocaleString('ko-KR')} PX 필요`, 'error');
+    return;
+  }
+
+  let cellPos = null;
+  const cellEl = document.querySelector(`.board-cell[data-board-idx="${boardIdx}"]`);
+  if (cellEl) {
+    const r = cellEl.getBoundingClientRect();
+    cellPos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  }
+  if (!spendTotalPixels(cost, cellPos)) return;
+
+  tile.lv = curLv + 1;
+  mergeBattle.emitBoardState();
+  mergeBattle.renderBoard();
+  playBuySound();
+  if (tile.id === 'cyclone') {
+    runConverterCycle();
+  }
+  markDirty();
+  renderTopStats();
+  renderShop();
+  flushSave();
+  openUnitPopover(boardIdx, tile);
+}
+
+function openUnitPopover(boardIdx, tile, pinned = true) {
+  if (!session || !mergeBattle || !tile || tile.kind !== 'icon') {
+    closeUnitPopover();
+    return;
+  }
+  if (popoverHoverTimer) {
+    clearTimeout(popoverHoverTimer);
+    popoverHoverTimer = null;
+  }
+  if (popoverPinned && !pinned && activePopoverIdx !== boardIdx) {
+    return;
+  }
+  if (pinned) {
+    popoverPinned = true;
+  }
+  const pop = document.getElementById('board-unit-popover');
+  const stage = document.getElementById('battle-stage');
+  const cellEl = document.querySelector(`.board-cell[data-board-idx="${boardIdx}"]`);
+  if (!pop || !stage || !cellEl) return;
+
+  const meta = getShopItemById(tile.id);
+  if (!meta) return;
+  activePopoverIdx = boardIdx;
+
+  const lv = tile.lv || 1;
+  const isCyclone = tile.id === 'cyclone';
+  const isOn = tile.enabled !== false;
+  const upgCost = getUnitUpgradeCost(meta, lv);
+  const px = session.student.gameState.pixels || 0;
+
+  let roleText = '';
+  let curText = '';
+  let nextText = '';
+
+  if (isCyclone) {
+    const maxConvIdx = Math.min(PIXEL_TIERS.length - 1, lv);
+    roleText = '하위 픽셀 10개를 상위 색 1개로 자동 압축';
+    curText = `변환 범위: ${PIXEL_TIERS[0].name} → ${PIXEL_TIERS[maxConvIdx].name} (${isOn ? '작동 중' : '정지'})`;
+    nextText = upgCost !== null
+      ? `다음 Lv.${lv + 1}: ${PIXEL_TIERS[Math.min(PIXEL_TIERS.length - 1, lv + 1)].name} 단계 해금`
+      : '최고 단계 도달';
+  } else {
+    const curProduce = getUnitProduce(meta, lv);
+    const nextProduce = getUnitProduce(meta, lv + 1);
+    roleText = '10초마다 마을에 픽셀을 생산';
+    curText = `현재 생산: +${curProduce.toLocaleString('ko-KR')} PX / 10초`;
+    nextText = upgCost !== null
+      ? `다음 Lv.${lv + 1}: +${nextProduce.toLocaleString('ko-KR')} PX / 10초`
+      : '최고 레벨 도달';
+  }
+
+  pop.innerHTML = `
+    <div class="unit-pop-header">
+      <img class="unit-pop-icon" src="${getPixelIconUrl(tile.id, tile.color)}" alt="${meta.name}" />
+      <div class="unit-pop-title-wrap">
+        <span class="unit-pop-name">${meta.name}</span>
+        <span class="unit-pop-lv">Lv.${lv}</span>
+      </div>
+      <button type="button" class="unit-pop-close" aria-label="닫기">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="unit-pop-body">
+      <div class="unit-pop-role">${roleText}</div>
+      <div class="unit-pop-stat">${curText}</div>
+      <div class="unit-pop-next">${nextText}</div>
+    </div>
+    <div class="unit-pop-actions">
+      ${isCyclone ? `<button type="button" class="${isOn ? 'btn-mint' : 'btn-secondary'}" data-unit-toggle>${isOn ? '상태 ON' : '상태 OFF'}</button>` : ''}
+      <button type="button" class="btn-primary" data-unit-upgrade ${upgCost === null || px < upgCost ? 'disabled' : ''}>
+        ${upgCost !== null ? `업그레이드 ${upgCost.toLocaleString('ko-KR')} PX` : '최고 레벨'}
+      </button>
+    </div>
+  `;
+
+  pop.querySelector('.unit-pop-close')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeUnitPopover();
+    mergeBattle.selected = null;
+    mergeBattle.renderBoard();
+  });
+
+  pop.querySelector('[data-unit-toggle]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    tile.enabled = !(tile.enabled !== false);
+    mergeBattle.emitBoardState();
+    mergeBattle.renderBoard();
+    if (tile.enabled !== false) {
+      runConverterCycle();
+    }
+    markDirty();
+    flushSave();
+    openUnitPopover(boardIdx, tile);
+  });
+
+  pop.querySelector('[data-unit-upgrade]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    upgradeBoardUnit(boardIdx);
+  });
+
+  pop.classList.remove('hidden');
+
+  const stageRect = stage.getBoundingClientRect();
+  const cellRect = cellEl.getBoundingClientRect();
+  const popW = pop.offsetWidth || 248;
+  const popH = pop.offsetHeight || 160;
+
+  let left = cellRect.left - stageRect.left - popW - 8;
+  if (left < 8) {
+    left = Math.min(stageRect.width - popW - 8, cellRect.right - stageRect.left + 8);
+  }
+
+  let top = cellRect.top - stageRect.top + 4;
+  top = Math.max(8, Math.min(stageRect.height - popH - 8, top));
+
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
 }
 
 function renderSettingsInfo() {
@@ -140,20 +562,20 @@ function completeShopPurchase(item, boardIdx, targetClientPos = null) {
   const ok = mergeBattle.placeShopItem(item, boardIdx);
   if (!ok) return false;
 
-  gs.pixels -= item.price;
-  if (bgPixelBox) {
-    let targetPos = targetClientPos;
-    if (!targetPos) {
-      const cellEl = document.querySelector(`.board-cell[data-board-idx="${boardIdx}"]`);
-      if (cellEl) {
-        const r = cellEl.getBoundingClientRect();
-        targetPos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-      }
+  let targetPos = targetClientPos;
+  if (!targetPos) {
+    const cellEl = document.querySelector(`.board-cell[data-board-idx="${boardIdx}"]`);
+    if (cellEl) {
+      const r = cellEl.getBoundingClientRect();
+      targetPos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
     }
-    bgPixelBox.consumePixels(item.price, targetPos);
   }
+  spendTotalPixels(item.price, targetPos);
 
   playBuySound();
+  if (item.id === 'cyclone') {
+    runConverterCycle();
+  }
   markDirty();
   renderTopStats();
   renderShop();
@@ -166,13 +588,8 @@ function buyToPiggyBank(item, dropClientPos = null) {
   const gs = session.student.gameState;
   if ((gs.pixels || 0) < item.price) return false;
 
-  gs.pixels -= item.price;
   const spawnedBody = bgPixelBox.spawnPiggyItem(item, true, dropClientPos);
-  if (dropClientPos) {
-    bgPixelBox.consumePixels(item.price, dropClientPos, spawnedBody);
-  } else {
-    bgPixelBox.scheduleConsumeForBody(item.price, spawnedBody);
-  }
+  spendTotalPixels(item.price, dropClientPos || null);
   bgPixelBox.emitItemsState();
 
   playBuySound();
@@ -308,13 +725,10 @@ function submitMathAnswer() {
   if (!Number.isFinite(userNum)) return;
 
   if (userNum === currentProblem.answer) {
-    gs.pixels = (gs.pixels || 0) + 1;
     gs.totalSolved = (gs.totalSolved || 0) + 1;
     gs.streak = (gs.streak || 0) + 1;
 
-    if (bgPixelBox) {
-      bgPixelBox.spawnPixel(true);
-    }
+    addTierPixels(1);
     if (mergeBattle) {
       mergeBattle.recordSolvedProblem();
     }
@@ -387,6 +801,7 @@ export function startGameSession(sessionData, onLogout) {
       markDirty();
     }
     if (session.student.name === '일번' && !session.student.gameState._seeded5000) {
+      session.student.gameState.pixelCounts = [0, 0, 0, 5, 0, 0, 0, 0];
       session.student.gameState.pixels = 5000;
       session.student.gameState._seeded5000 = true;
       markDirty();
@@ -395,7 +810,7 @@ export function startGameSession(sessionData, onLogout) {
       flushSave();
     }
     bgPixelBox.start(
-      session.student.gameState.pixels || 0,
+      session.student.gameState.pixelCounts,
       initialEmojis,
       `sparktown_px_layout_${session.student.id}`
     );
@@ -405,12 +820,7 @@ export function startGameSession(sessionData, onLogout) {
   mergeBattle = new MergeBattleEngine({
     onDungeonClear: (reward) => {
       if (!session) return;
-      session.student.gameState.pixels = (session.student.gameState.pixels || 0) + reward;
-      if (bgPixelBox) {
-        for (let i = 0; i < reward; i++) {
-          bgPixelBox.spawnPixel(true);
-        }
-      }
+      addTierPixels(reward);
       playBuySound();
       markDirty();
       renderTopStats();
@@ -425,9 +835,39 @@ export function startGameSession(sessionData, onLogout) {
         bgPixelBox.spawnPiggyItem(tileData, true, dropPos);
         bgPixelBox.emitItemsState();
         markDirty();
+        flushSave();
       }
+    },
+    onBoardChange: (boardState) => {
+      if (!session) return;
+      session.student.gameState.townBoard = boardState;
+      runConverterCycle();
+      markDirty();
+      flushSave();
+    },
+    onUpgradeConverter: (boardIdx, tile) => {
+      upgradeBoardUnit(boardIdx);
+    },
+    onConverterToggle: (tile) => {
+      if (tile && tile.enabled !== false) {
+        runConverterCycle();
+      }
+    },
+    onSelectBoardUnit: (boardIdx, tile) => {
+      openUnitPopover(boardIdx, tile, true);
+    },
+    onCloseBoardUnit: () => {
+      closeUnitPopover();
+    },
+    onHoverBoardUnit: (boardIdx, tile) => {
+      if (bgPixelBox?.draggingItemBody) return;
+      openUnitPopover(boardIdx, tile, false);
+    },
+    onLeaveBoardUnit: () => {
+      scheduleHoverClose();
     }
   });
+  mergeBattle.loadBoardState(session.student.gameState.townBoard || []);
 
   if (notebook) notebook.destroy();
   notebook = new NotebookCanvas(
@@ -460,38 +900,112 @@ export function startGameSession(sessionData, onLogout) {
     flushSave();
   }, 8000);
 
-  if (produceTimerId) clearInterval(produceTimerId);
-  produceTimerId = setInterval(() => {
-    if (!session || !mergeBattle || mergeBattle.mode !== 'town') return;
-    let totalProduced = 0;
-    for (const tile of mergeBattle.board) {
-      if (tile && tile.kind === 'icon') {
+  if (produceRafId) cancelAnimationFrame(produceRafId);
+  const stepProduction = () => {
+    if (!session) return;
+    if (mergeBattle && mergeBattle.mode === 'town') {
+      const now = Date.now();
+      let totalProduced = 0;
+
+      mergeBattle.board.forEach((tile, idx) => {
+        if (!tile || tile.kind !== 'icon') return;
         const meta = getShopItemById(tile.id);
-        if (meta && meta.produce) {
-          totalProduced += meta.produce;
+        if (!meta || !meta.produce) return;
+
+        if (!tile.lastProducedAt) tile.lastProducedAt = now;
+        const elapsed = now - tile.lastProducedAt;
+        const ratio = Math.min(1, elapsed / PRODUCE_INTERVAL_MS);
+
+        const cellEl = document.querySelector(`.board-cell[data-board-idx="${idx}"]`);
+        const fillEl = cellEl ? cellEl.querySelector('.tile-produce-fill') : null;
+        if (fillEl) {
+          fillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
         }
+
+        if (elapsed >= PRODUCE_INTERVAL_MS) {
+          tile.lastProducedAt = now;
+          if (fillEl) fillEl.style.transform = 'scaleX(0)';
+          const produced = getUnitProduce(meta, tile.lv || 1);
+          totalProduced += produced;
+
+          if (cellEl) {
+            const tileEl = cellEl.querySelector('.num-tile');
+            if (tileEl) {
+              tileEl.classList.remove('is-producing-pop');
+              void tileEl.offsetWidth;
+              tileEl.classList.add('is-producing-pop');
+
+              const staticEl = tileEl.querySelector('.board-icon-static');
+              const animEl = tileEl.querySelector('.board-icon-anim');
+              if (staticEl && animEl) {
+                const iconUrl = getPixelIconUrl(tile.id, tile.color);
+                getApngLoopInfo(iconUrl).then((info) => {
+                  if (!animEl.isConnected) return;
+                  if (tileEl._animResetTimer) clearTimeout(tileEl._animResetTimer);
+                  if (tileEl._activeBlobUrl) {
+                    URL.revokeObjectURL(tileEl._activeBlobUrl);
+                    tileEl._activeBlobUrl = null;
+                  }
+
+                  const duration = info?.durationMs || 1200;
+                  if (info?.blob) {
+                    const blobUrl = URL.createObjectURL(info.blob);
+                    tileEl._activeBlobUrl = blobUrl;
+                    animEl.src = blobUrl;
+                  }
+
+                  staticEl.classList.add('hidden');
+                  animEl.classList.remove('hidden');
+
+                  tileEl._animResetTimer = setTimeout(() => {
+                    animEl.classList.add('hidden');
+                    staticEl.classList.remove('hidden');
+                    tileEl.classList.remove('is-producing-pop');
+                    if (tileEl._activeBlobUrl) {
+                      URL.revokeObjectURL(tileEl._activeBlobUrl);
+                      tileEl._activeBlobUrl = null;
+                    }
+                  }, duration);
+                });
+              }
+            }
+
+            const r = cellEl.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+
+            const floatEl = document.createElement('div');
+            floatEl.className = 'produce-float-text';
+            floatEl.textContent = `+${produced}`;
+            floatEl.style.left = `${cx}px`;
+            floatEl.style.top = `${r.top + 8}px`;
+            document.body.appendChild(floatEl);
+            setTimeout(() => floatEl.remove(), 980);
+
+            addTierPixels(produced, { clientX: cx, clientY: cy });
+          } else {
+            addTierPixels(produced);
+          }
+        }
+      });
+
+      if (totalProduced > 0) {
+        markDirty();
+        renderTopStats();
+        renderShopDetail();
       }
     }
-    if (totalProduced > 0) {
-      session.student.gameState.pixels = (session.student.gameState.pixels || 0) + totalProduced;
-      if (bgPixelBox) {
-        const visualDrops = Math.min(12, totalProduced);
-        for (let i = 0; i < visualDrops; i++) {
-          bgPixelBox.spawnPixel(true);
-        }
-      }
-      markDirty();
-      renderTopStats();
-      renderShopDetail();
-    }
-  }, 5000);
+    produceRafId = requestAnimationFrame(stepProduction);
+  };
+  produceRafId = requestAnimationFrame(stepProduction);
 }
 
 export function stopGameSession() {
+  closeUnitPopover();
   if (saveTimerId) clearInterval(saveTimerId);
   saveTimerId = null;
-  if (produceTimerId) clearInterval(produceTimerId);
-  produceTimerId = null;
+  if (produceRafId) cancelAnimationFrame(produceRafId);
+  produceRafId = null;
   if (bgPixelBox) {
     bgPixelBox.stop();
     bgPixelBox = null;
@@ -512,6 +1026,29 @@ export function stopGameSession() {
 }
 
 export function initGameEvents() {
+  const unitPop = document.getElementById('board-unit-popover');
+  if (unitPop) {
+    unitPop.addEventListener('mouseenter', () => {
+      if (popoverHoverTimer) {
+        clearTimeout(popoverHoverTimer);
+        popoverHoverTimer = null;
+      }
+    });
+    unitPop.addEventListener('mouseleave', () => {
+      scheduleHoverClose();
+    });
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    if (activePopoverIdx === null) return;
+    if (e.target.closest('#board-unit-popover') || e.target.closest('.board-cell .num-tile')) return;
+    closeUnitPopover();
+    if (mergeBattle) {
+      mergeBattle.selected = null;
+      mergeBattle.renderBoard();
+    }
+  });
+
   document.querySelectorAll('[data-right-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       switchRightTab(btn.dataset.rightTab);
