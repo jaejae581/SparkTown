@@ -1,7 +1,8 @@
 import { saveStudentGameState, createInitialGameState } from './firebase-service.js';
 import { generateMathProblem } from './math-engine.js';
 import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
-import { MergeBattleEngine } from './merge-battle.js';
+import { MergeBattleEngine, createPixelDigitSvg } from './merge-battle.js';
+import { PixelBoxEngine } from './pixel-box.js';
 import { NotebookCanvas } from './notebook.js';
 import { AnswerPad } from './handwriting.js';
 import {
@@ -11,7 +12,7 @@ import {
   playWrongSound,
   playBuySound
 } from './sound.js';
-import { showConfirmModal } from './ui.js';
+import { showToast, showConfirmModal } from './ui.js';
 
 let session = null;
 let currentProblem = null;
@@ -19,9 +20,11 @@ let saveTimerId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
 let mergeBattle = null;
+let bgPixelBox = null;
 let notebook = null;
 let answerPad = null;
 let wrongBlinkTimer = null;
+let selectedShopItemId = SHOP_ITEMS[0].id;
 
 function markDirty() {
   dirty = true;
@@ -44,7 +47,8 @@ function normalizeGameState(raw) {
     pixels: Number.isFinite(Number(raw.pixels)) ? Number(raw.pixels) : 0,
     totalSolved: Number.isFinite(Number(raw.totalSolved)) ? Number(raw.totalSolved) : 0,
     streak: Number.isFinite(Number(raw.streak)) ? Number(raw.streak) : 0,
-    ownedIcons: Array.isArray(raw.ownedIcons) ? raw.ownedIcons : []
+    ownedIcons: Array.isArray(raw.ownedIcons) ? raw.ownedIcons : [],
+    _seeded5000: Boolean(raw._seeded5000)
   };
 }
 
@@ -63,7 +67,193 @@ function renderSettingsInfo() {
   document.getElementById('setting-sound-toggle').checked = isSoundEnabled();
 }
 
+const shopThumbCache = new Map();
+
+function createShopVisualElement(item, large = false) {
+  const url = getPixelIconUrl(item.id, item.color);
+  if (large) {
+    const img = document.createElement('img');
+    img.className = 'shop-icon-img';
+    img.style.width = '52px';
+    img.style.height = '52px';
+    img.src = url;
+    img.alt = item.name;
+    return img;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 68;
+  canvas.height = 68;
+  canvas.className = 'shop-icon-img';
+  canvas.setAttribute('aria-label', item.name);
+  const ctx = canvas.getContext('2d');
+
+  let cachedImg = shopThumbCache.get(url);
+  if (!cachedImg) {
+    cachedImg = new Image();
+    cachedImg.src = url;
+    shopThumbCache.set(url, cachedImg);
+  }
+
+  const drawStatic = () => {
+    if (!cachedImg.complete || cachedImg.naturalWidth <= 0) return;
+    ctx.clearRect(0, 0, 68, 68);
+    ctx.drawImage(cachedImg, 0, 0, 68, 68);
+  };
+
+  if (cachedImg.complete && cachedImg.naturalWidth > 0) {
+    drawStatic();
+  } else {
+    cachedImg.addEventListener('load', drawStatic, { once: true });
+  }
+  return canvas;
+}
+
+function getSelectedShopItem() {
+  return SHOP_ITEMS.find((it) => it.id === selectedShopItemId) || SHOP_ITEMS[0];
+}
+
+function renderShopDetail() {
+  if (!session) return;
+  const item = getSelectedShopItem();
+  const px = session.student.gameState.pixels || 0;
+
+  const previewStage = document.getElementById('shop-preview-stage');
+  previewStage.className = 'shop-preview-stage';
+  previewStage.innerHTML = '';
+  previewStage.appendChild(createShopVisualElement(item, true));
+
+  document.getElementById('shop-detail-name').textContent = item.name;
+  document.getElementById('shop-detail-price').textContent = `${item.price} PX`;
+  document.getElementById('shop-detail-desc').textContent = item.desc || '';
+
+  const buyBtn = document.getElementById('btn-shop-buy');
+  buyBtn.disabled = px < item.price;
+}
+
+function completeShopPurchase(item, boardIdx, targetClientPos = null) {
+  if (!session || !mergeBattle) return false;
+  const gs = session.student.gameState;
+  if ((gs.pixels || 0) < item.price) return false;
+
+  const ok = mergeBattle.placeShopItem(item, boardIdx);
+  if (!ok) return false;
+
+  gs.pixels -= item.price;
+  if (bgPixelBox) {
+    let targetPos = targetClientPos;
+    if (!targetPos) {
+      const cellEl = document.querySelector(`.board-cell[data-board-idx="${boardIdx}"]`);
+      if (cellEl) {
+        const r = cellEl.getBoundingClientRect();
+        targetPos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      }
+    }
+    bgPixelBox.consumePixels(item.price, targetPos);
+  }
+
+  playBuySound();
+  markDirty();
+  renderTopStats();
+  renderShop();
+  flushSave();
+  return true;
+}
+
+function buyToPiggyBank(item, dropClientPos = null) {
+  if (!session || !bgPixelBox) return false;
+  const gs = session.student.gameState;
+  if ((gs.pixels || 0) < item.price) return false;
+
+  gs.pixels -= item.price;
+  const spawnedBody = bgPixelBox.spawnPiggyItem(item, true, dropClientPos);
+  if (dropClientPos) {
+    bgPixelBox.consumePixels(item.price, dropClientPos, spawnedBody);
+  } else {
+    bgPixelBox.scheduleConsumeForBody(item.price, spawnedBody);
+  }
+  bgPixelBox.emitItemsState();
+
+  playBuySound();
+  markDirty();
+  renderTopStats();
+  renderShop();
+  flushSave();
+  return true;
+}
+
+function attachShopDrag(cardEl, item) {
+  cardEl.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let dragging = false;
+    let ghostEl = null;
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      const canAfford = session && (session.student.gameState.pixels || 0) >= item.price;
+
+      if (!dragging && Math.hypot(dx, dy) > 8 && canAfford && mergeBattle && !mergeBattle.isOver && !mergeBattle.isTurnLocked) {
+        dragging = true;
+        selectedShopItemId = item.id;
+        renderShop();
+
+        ghostEl = document.createElement('div');
+        ghostEl.className = 'drag-ghost-tile';
+        ghostEl.style.width = '54px';
+        ghostEl.style.height = '54px';
+        ghostEl.style.display = 'flex';
+        ghostEl.style.alignItems = 'center';
+        ghostEl.style.justifyContent = 'center';
+        ghostEl.appendChild(createShopVisualElement(item, true));
+        document.body.appendChild(ghostEl);
+      }
+
+      if (dragging && ghostEl) {
+        ghostEl.style.left = `${ev.clientX - 27}px`;
+        ghostEl.style.top = `${ev.clientY - 27}px`;
+      }
+    };
+
+    const onUp = (ev) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+
+      if (ghostEl) {
+        ghostEl.remove();
+        ghostEl = null;
+      }
+
+      if (dragging) {
+        const elBelow = document.elementFromPoint(ev.clientX, ev.clientY);
+        const cell = elBelow ? elBelow.closest('.board-cell') : null;
+        if (cell) {
+          const dstIdx = Number(cell.dataset.boardIdx);
+          if (completeShopPurchase(item, dstIdx, { clientX: ev.clientX, clientY: ev.clientY })) {
+            return;
+          }
+        } else if (elBelow && elBelow.closest('#battle-stage') && !elBelow.closest('.merge-board')) {
+          if (buyToPiggyBank(item, { clientX: ev.clientX, clientY: ev.clientY })) {
+            return;
+          }
+        }
+      } else {
+        selectedShopItemId = item.id;
+        renderShop();
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  });
+}
+
 function renderShop() {
+  if (!session) return;
   const gs = session.student.gameState;
   const px = gs.pixels || 0;
   const grid = document.getElementById('shop-grid');
@@ -72,40 +262,24 @@ function renderShop() {
   SHOP_ITEMS.forEach((item) => {
     const card = document.createElement('div');
     card.className = 'shop-card';
+    if (item.id === selectedShopItemId) card.classList.add('is-selected');
+    if (px < item.price) card.classList.add('is-unaffordable');
 
-    const img = document.createElement('img');
-    img.className = 'shop-icon-img';
-    img.src = getPixelIconUrl(item.id, item.color);
-    img.alt = item.name;
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'shop-thumb-wrap';
+    thumbWrap.appendChild(createShopVisualElement(item, false));
 
-    const nameEl = document.createElement('div');
-    nameEl.className = 'shop-item-name';
-    nameEl.textContent = item.name;
+    const priceEl = document.createElement('div');
+    priceEl.className = 'shop-item-price tabular-nums';
+    priceEl.textContent = `${item.price} PX`;
 
-    const buyBtn = document.createElement('button');
-    buyBtn.type = 'button';
-    buyBtn.className = 'btn-primary shop-buy-btn tabular-nums';
-    buyBtn.textContent = `${item.price} PX`;
-    buyBtn.disabled = px < item.price;
-
-    buyBtn.addEventListener('click', () => {
-      if (!session || gs.pixels < item.price) return;
-      const newIcon = { id: item.id, color: item.color, angle: 0 };
-      gs.pixels -= item.price;
-      gs.ownedIcons.push(newIcon);
-
-      playBuySound();
-      markDirty();
-      renderTopStats();
-      renderShop();
-      flushSave();
-    });
-
-    card.appendChild(img);
-    card.appendChild(nameEl);
-    card.appendChild(buyBtn);
+    card.appendChild(thumbWrap);
+    card.appendChild(priceEl);
+    attachShopDrag(card, item);
     grid.appendChild(card);
   });
+
+  renderShopDetail();
 }
 
 function updateInlineCheckState() {
@@ -133,16 +307,21 @@ function submitMathAnswer() {
   if (!Number.isFinite(userNum)) return;
 
   if (userNum === currentProblem.answer) {
+    gs.pixels = (gs.pixels || 0) + 1;
     gs.totalSolved = (gs.totalSolved || 0) + 1;
     gs.streak = (gs.streak || 0) + 1;
 
+    if (bgPixelBox) {
+      bgPixelBox.spawnPixel(true);
+    }
     if (mergeBattle) {
-      mergeBattle.addSolvedTile();
+      mergeBattle.recordSolvedProblem();
     }
 
     playCorrectSound();
     markDirty();
     renderTopStats();
+    renderShop();
     nextMathProblem();
   } else {
     gs.streak = 0;
@@ -182,12 +361,55 @@ export function startGameSession(sessionData, onLogout) {
   session = sessionData;
   session.student.gameState = normalizeGameState(session.student.gameState);
   onStudentLogoutCallback = onLogout;
+  selectedShopItemId = SHOP_ITEMS[0].id;
+
+  const bgCanvas = document.getElementById('bg-pixel-canvas');
+  if (bgPixelBox) bgPixelBox.stop();
+  if (bgCanvas) {
+    bgPixelBox = new PixelBoxEngine(
+      bgCanvas,
+      (updatedItems) => {
+        if (!session) return;
+        session.student.gameState.ownedIcons = updatedItems;
+        markDirty();
+      },
+      (itemData, dstIdx) => {
+        if (!mergeBattle) return false;
+        return mergeBattle.placeShopItem(itemData, dstIdx);
+      }
+    );
+    const validIconIds = new Set(SHOP_ITEMS.map((s) => s.id));
+    const prevOwned = session.student.gameState.ownedIcons || [];
+    const initialEmojis = prevOwned.filter((it) => it && validIconIds.has(it.id));
+    if (initialEmojis.length !== prevOwned.length) {
+      session.student.gameState.ownedIcons = initialEmojis;
+      markDirty();
+    }
+    if (session.student.name === '일번' && !session.student.gameState._seeded5000) {
+      session.student.gameState.pixels = 5000;
+      session.student.gameState._seeded5000 = true;
+      markDirty();
+    }
+    if (dirty) {
+      flushSave();
+    }
+    bgPixelBox.start(
+      session.student.gameState.pixels || 0,
+      initialEmojis,
+      `sparktown_px_layout_${session.student.id}`
+    );
+  }
 
   if (mergeBattle) mergeBattle.destroy();
   mergeBattle = new MergeBattleEngine({
     onDungeonClear: (reward) => {
       if (!session) return;
       session.student.gameState.pixels = (session.student.gameState.pixels || 0) + reward;
+      if (bgPixelBox) {
+        for (let i = 0; i < reward; i++) {
+          bgPixelBox.spawnPixel(true);
+        }
+      }
       playBuySound();
       markDirty();
       renderTopStats();
@@ -196,6 +418,13 @@ export function startGameSession(sessionData, onLogout) {
     },
     onActionSound: () => {
       playBuySound();
+    },
+    onDropToPiggyBank: (tileData, dropPos) => {
+      if (bgPixelBox) {
+        bgPixelBox.spawnPiggyItem(tileData, true, dropPos);
+        bgPixelBox.emitItemsState();
+        markDirty();
+      }
     }
   });
 
@@ -216,7 +445,6 @@ export function startGameSession(sessionData, onLogout) {
   );
   answerPad.setTool('pen');
 
-  // 기본 도구 '쓰기' 활성화
   document.querySelectorAll('[data-nb-tool]').forEach((b) => {
     b.classList.toggle('active', b.dataset.nbTool === 'pen');
   });
@@ -235,6 +463,10 @@ export function startGameSession(sessionData, onLogout) {
 export function stopGameSession() {
   if (saveTimerId) clearInterval(saveTimerId);
   saveTimerId = null;
+  if (bgPixelBox) {
+    bgPixelBox.stop();
+    bgPixelBox = null;
+  }
   if (mergeBattle) {
     mergeBattle.destroy();
     mergeBattle = null;
@@ -257,7 +489,10 @@ export function initGameEvents() {
     });
   });
 
-  // 공책 도구 전환 (쓰기 / 지우개 / 이동)
+  document.getElementById('btn-shop-buy').addEventListener('click', () => {
+    buyToPiggyBank(getSelectedShopItem());
+  });
+
   document.querySelectorAll('[data-nb-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const tool = btn.dataset.nbTool;
@@ -294,59 +529,49 @@ export function initGameEvents() {
     updateInlineCheckState();
   });
 
-  // 게임 화면에서 포커스 없이도 바로 숫자 타이핑/백스페이스/엔터 제출 가능
+  const applyAnswerKey = (key) => {
+    if (key === 'back') {
+      answerInputEl.value = answerInputEl.value.slice(0, -1);
+    } else if (key === '.') {
+      if (!answerInputEl.value.includes('.')) {
+        answerInputEl.value = (answerInputEl.value || '0') + '.';
+      }
+    } else {
+      answerInputEl.value += key;
+    }
+    if (answerPad) answerPad.renderText(answerInputEl.value);
+    updateInlineCheckState();
+  };
+
+  document.querySelectorAll('[data-nb-key]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyAnswerKey(btn.dataset.nbKey);
+    });
+  });
+
   window.addEventListener('keydown', (e) => {
-    const viewGame = document.getElementById('view-game');
-    if (!viewGame || !viewGame.classList.contains('active') || !session) return;
-    if (document.activeElement === answerInputEl) return;
-    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) return;
+    if (!session) return;
+    if (!document.getElementById('view-game').classList.contains('active')) return;
+    if (document.getElementById('panel-tab-math').classList.contains('hidden')) return;
     if (!document.getElementById('student-settings-modal').classList.contains('hidden')) return;
     if (!document.getElementById('modal-overlay').classList.contains('hidden')) return;
-    if (document.getElementById('panel-tab-math').classList.contains('hidden')) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.activeElement === answerInputEl) return;
 
     if (e.key >= '0' && e.key <= '9') {
       e.preventDefault();
-      answerInputEl.value += e.key;
-      if (answerPad) answerPad.renderText(answerInputEl.value);
-      updateInlineCheckState();
+      applyAnswerKey(e.key);
     } else if (e.key === '.') {
       e.preventDefault();
-      if (!answerInputEl.value.includes('.')) {
-        answerInputEl.value = (answerInputEl.value || '0') + '.';
-        if (answerPad) answerPad.renderText(answerInputEl.value);
-        updateInlineCheckState();
-      }
+      applyAnswerKey('.');
     } else if (e.key === 'Backspace') {
       e.preventDefault();
-      answerInputEl.value = answerInputEl.value.slice(0, -1);
-      if (answerPad) answerPad.renderText(answerInputEl.value);
-      updateInlineCheckState();
+      applyAnswerKey('back');
     } else if (e.key === 'Enter') {
       e.preventDefault();
       submitMathAnswer();
     }
   });
 
-  // 하단 2행 숫자 키패드 (입력/지우기 시 노란 필기 칸에도 반영)
-  document.querySelectorAll('[data-nb-key]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const key = btn.dataset.nbKey;
-      if (key === 'back') {
-        answerInputEl.value = answerInputEl.value.slice(0, -1);
-      } else if (key === '.') {
-        if (!answerInputEl.value.includes('.')) {
-          answerInputEl.value = (answerInputEl.value || '0') + '.';
-        }
-      } else {
-        answerInputEl.value += key;
-      }
-      if (answerPad) answerPad.renderText(answerInputEl.value);
-      updateInlineCheckState();
-    });
-  });
-
-  // 설정 모달 열기/닫기
   const settingsModal = document.getElementById('student-settings-modal');
   document.getElementById('btn-open-settings').addEventListener('click', () => {
     renderSettingsInfo();

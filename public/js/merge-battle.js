@@ -1,25 +1,190 @@
 import { showToast } from './ui.js';
+import { getPixelIconUrl } from './shop-items.js';
 
 const MAX_BAG_SIZE = 10;
 const CLEAR_BONUS_PIXELS = 20;
 
-const PIXEL_DIGITS = {
-  1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
-  2: ['.###.', '#...#', '....#', '..##.', '.#...', '#....', '#####'],
-  3: ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
-  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
-  5: ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
-  6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
-  7: ['#####', '....#', '...#.', '..#..', '.#...', '.#...', '.#...'],
-  8: ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
-  9: ['.###.', '#...#', '#...#', '.####', '....#', '...#.', '.##..']
+const E24 = '........................';
+
+export const PIXEL_DIGITS = {
+  1: [
+    E24, E24, E24, E24,
+    '..........####..........',
+    '.........##..#..........',
+    '........##...#..........',
+    '........#.#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '........###..###........',
+    '........#......#........',
+    '........########........',
+    E24, E24, E24, E24
+  ],
+  2: [
+    E24, E24, E24, E24,
+    '........########........',
+    '.......#........#.......',
+    '.......#..####..#.......',
+    '.......###...#..#.......',
+    '.............#..#.......',
+    '............#..#........',
+    '...........#..#.........',
+    '..........#..#..........',
+    '.........#..#...........',
+    '........#..#............',
+    '.......#..#.............',
+    '.......#..#.............',
+    '.......#..#####.........',
+    '.......#......#.........',
+    '.......#......#.........',
+    '.......########.........',
+    E24, E24, E24, E24
+  ],
+  3: [
+    E24, E24, E24, E24,
+    '........########........',
+    '.......#........#.......',
+    '.......#..####..#.......',
+    '.......###...#..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.........#####..#.......',
+    '.........#.....#........',
+    '.........#####..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.......###...#..#.......',
+    '.......#..####..#.......',
+    '.......#........#.......',
+    '........########........',
+    E24, E24, E24, E24, E24
+  ],
+  4: [
+    E24, E24, E24, E24,
+    '.......###....###.......',
+    '.......#.#....#.#.......',
+    '.......#.#....#.#.......',
+    '.......#.#....#.#.......',
+    '.......#.#....#.#.......',
+    '.......#.#....#.#.......',
+    '.......#.#....#.#.......',
+    '.......#.######.#.......',
+    '.......#........#.......',
+    '.......#######..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.............####.......',
+    E24, E24, E24, E24
+  ],
+  5: [
+    E24, E24, E24, E24,
+    '.......##########.......',
+    '.......#........#.......',
+    '.......#..#######.......',
+    '.......#..#.............',
+    '.......#..#.............',
+    '.......#..######........',
+    '.......#........#.......',
+    '.......#######..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.......###...#..#.......',
+    '.......#..####..#.......',
+    '.......#........#.......',
+    '........########........',
+    E24, E24, E24, E24, E24
+  ],
+  6: [
+    E24, E24, E24, E24,
+    '........########........',
+    '.......#........#.......',
+    '.......#..#######.......',
+    '.......#..#.............',
+    '.......#..#.............',
+    '.......#..######........',
+    '.......#........#.......',
+    '.......#..####..#.......',
+    '.......#..#..#..#.......',
+    '.......#..#..#..#.......',
+    '.......#..#..#..#.......',
+    '.......#..####..#.......',
+    '.......#........#.......',
+    '........########........',
+    E24, E24, E24, E24, E24, E24
+  ],
+  7: [
+    E24, E24, E24, E24,
+    '.......##########.......',
+    '.......#........#.......',
+    '.......#..#####.#.......',
+    '.......###...#..#.......',
+    '............#..#........',
+    '............#..#........',
+    '...........#..#.........',
+    '...........#..#.........',
+    '..........#..#..........',
+    '..........#..#..........',
+    '.........#..#...........',
+    '.........#..#...........',
+    '.........#..#...........',
+    '.........#..#...........',
+    '.........####...........',
+    E24, E24, E24, E24, E24
+  ],
+  8: [
+    E24, E24, E24, E24,
+    '........########........',
+    '.......#........#.......',
+    '.......#..####..#.......',
+    '.......#..#..#..#.......',
+    '.......#..#..#..#.......',
+    '.......#..####..#.......',
+    '........#......#........',
+    '.......#..####..#.......',
+    '.......#..#..#..#.......',
+    '.......#..#..#..#.......',
+    '.......#..#..#..#.......',
+    '.......#..####..#.......',
+    '.......#........#.......',
+    '........########........',
+    E24, E24, E24, E24, E24, E24
+  ],
+  9: [
+    E24, E24, E24, E24,
+    '........########........',
+    '.......#........#.......',
+    '.......#..####..#.......',
+    '.......#..#..#..#.......',
+    '.......#..#..#..#.......',
+    '.......#..####..#.......',
+    '.......#........#.......',
+    '........######..#.......',
+    '.............#..#.......',
+    '.............#..#.......',
+    '.......###...#..#.......',
+    '.......#..####..#.......',
+    '.......#........#.......',
+    '........########........',
+    E24, E24, E24, E24, E24, E24
+  ]
 };
 
-function createPixelDigitSvg(lv) {
+export function createPixelDigitSvg(lv) {
   const rows = PIXEL_DIGITS[lv] || PIXEL_DIGITS[1];
   const svgNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 5 7');
+  svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('class', 'pixel-digit-svg');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -79,9 +244,10 @@ function createWaveEnemies(wave) {
 }
 
 export class MergeBattleEngine {
-  constructor({ onDungeonClear, onActionSound }) {
+  constructor({ onDungeonClear, onActionSound, onDropToPiggyBank }) {
     this.onDungeonClear = onDungeonClear;
     this.onActionSound = onActionSound;
+    this.onDropToPiggyBank = onDropToPiggyBank || null;
 
     this.cols = 3;
     this.rows = 2;
@@ -98,27 +264,42 @@ export class MergeBattleEngine {
     this.bagRowEl = document.getElementById('bag-row');
     this.waveLabelEl = document.getElementById('battle-wave-label');
     this.solvedEl = document.getElementById('battle-solved-count');
+    this.hpRowEl = document.getElementById('battle-hp-row');
     this.hpWrapEl = document.getElementById('battle-hp-wrap');
     this.hpFillEl = document.getElementById('battle-hp-fill');
     this.hpTextEl = document.getElementById('battle-hp-text');
     this.bagCountEl = document.getElementById('bag-count-text');
+
+    this.enterDungeonBtn = document.getElementById('btn-enter-dungeon');
+    this.exitDungeonBtn = document.getElementById('btn-exit-dungeon');
 
     this.resultOverlayEl = document.getElementById('battle-result-overlay');
     this.resultTagEl = document.getElementById('battle-result-tag');
     this.resultTitleEl = document.getElementById('battle-result-title');
     this.resultStatsEl = document.getElementById('battle-result-stats');
     this.retryBtnEl = document.getElementById('btn-battle-retry');
+    this.toTownBtnEl = document.getElementById('btn-battle-to-town');
 
-    this.boundRetry = () => this.resetRun();
-    this.retryBtnEl.addEventListener('click', this.boundRetry);
+    this.boundRetry = () => this.enterDungeon();
+    this.boundEnterDungeon = () => this.enterDungeon();
+    this.boundReturnToTown = () => this.returnToTown();
+
+    this.retryBtnEl?.addEventListener('click', this.boundRetry);
+    this.enterDungeonBtn?.addEventListener('click', this.boundEnterDungeon);
+    this.exitDungeonBtn?.addEventListener('click', this.boundReturnToTown);
+    this.toTownBtnEl?.addEventListener('click', this.boundReturnToTown);
 
     this.dragState = null;
     this.lastTap = null;
+    this.mode = 'town';
     this.resetRun();
   }
 
   destroy() {
-    this.retryBtnEl.removeEventListener('click', this.boundRetry);
+    this.retryBtnEl?.removeEventListener('click', this.boundRetry);
+    this.enterDungeonBtn?.removeEventListener('click', this.boundEnterDungeon);
+    this.exitDungeonBtn?.removeEventListener('click', this.boundReturnToTown);
+    this.toTownBtnEl?.removeEventListener('click', this.boundReturnToTown);
     this.clearFxTimers();
     this.cleanupDrag();
   }
@@ -149,21 +330,69 @@ export class MergeBattleEngine {
 
     this.board = Array(this.cols * this.rows).fill(null);
     this.bag = Array(MAX_BAG_SIZE).fill(null);
-    // 시작 시 기본 1 타일 2개 제공해 바로 머지 체험 가능
-    this.bag[0] = { lv: 1 };
-    this.bag[1] = { lv: 1 };
-
-    this.enemies = createWaveEnemies(1);
-    this.targetIdx = this.findFirstLivingEnemy();
+    this.enemies = [];
+    this.targetIdx = -1;
     this.pendingAttackFx = null;
     this.pendingEnemyAttacks = [];
     this.lastMergedIdx = null;
     this.lastSpawnedBagIdx = null;
     this.pendingWaveClear = false;
-    this.shouldFlipWave = true;
+    this.shouldFlipWave = false;
+    this.shopPlacement = null;
+    this.applyModeVisibility('town');
     this.setTurnLocked(false);
 
     this.resultOverlayEl.classList.add('hidden');
+    this.renderAll();
+  }
+
+  applyModeVisibility(mode) {
+    this.mode = mode;
+    const isDungeon = mode === 'dungeon';
+    this.waveLabelEl?.classList.toggle('hidden', !isDungeon);
+    this.enemyRowEl?.classList.toggle('hidden', !isDungeon);
+    this.hpRowEl?.classList.toggle('hidden', !isDungeon);
+    this.enterDungeonBtn?.classList.toggle('hidden', isDungeon);
+    this.exitDungeonBtn?.classList.toggle('hidden', !isDungeon);
+  }
+
+  enterDungeon() {
+    this.clearFxTimers();
+    this.hp = 100;
+    this.maxHp = 100;
+    this.wave = 1;
+    this.isOver = false;
+    this.selected = null;
+    this.lastTap = null;
+    this.dyingEnemyIdx = null;
+    this.pendingAttackFx = null;
+    this.pendingEnemyAttacks = [];
+    this.pendingWaveClear = false;
+    this.shouldFlipWave = true;
+    this.enemies = createWaveEnemies(1);
+    this.targetIdx = this.findFirstLivingEnemy();
+    if (this.fxSvgEl) this.fxSvgEl.innerHTML = '';
+    this.resultOverlayEl.classList.add('hidden');
+    this.applyModeVisibility('dungeon');
+    this.setTurnLocked(false);
+    this.renderAll();
+  }
+
+  returnToTown() {
+    this.clearFxTimers();
+    this.isOver = false;
+    this.selected = null;
+    this.lastTap = null;
+    this.dyingEnemyIdx = null;
+    this.pendingAttackFx = null;
+    this.pendingEnemyAttacks = [];
+    this.pendingWaveClear = false;
+    this.enemies = [];
+    this.targetIdx = -1;
+    if (this.fxSvgEl) this.fxSvgEl.innerHTML = '';
+    this.resultOverlayEl.classList.add('hidden');
+    this.applyModeVisibility('town');
+    this.setTurnLocked(false);
     this.renderAll();
   }
 
@@ -179,6 +408,61 @@ export class MergeBattleEngine {
 
   findFirstLivingEnemy() {
     return this.enemies.findIndex((e) => e && e.hp > 0);
+  }
+
+  recordSolvedProblem() {
+    if (this.isOver) return;
+    this.solvedInRun += 1;
+    this.renderTopBar();
+  }
+
+  canPlaceShopItem(item, dstBoardIdx) {
+    if (!item || this.isOver || this.isTurnLocked) return false;
+    const dstTile = this.board[dstBoardIdx];
+    if (item.kind === 'tile') {
+      if (!dstTile) return true;
+      return dstTile.kind !== 'icon' && dstTile.lv === item.lv && dstTile.lv < 9;
+    }
+    if (item.kind === 'icon') {
+      return !dstTile;
+    }
+    return false;
+  }
+
+  placeShopItem(item, dstBoardIdx) {
+    if (!this.canPlaceShopItem(item, dstBoardIdx)) return false;
+    const dstTile = this.board[dstBoardIdx];
+
+    if (item.kind === 'tile') {
+      this.board[dstBoardIdx] = dstTile
+        ? { kind: 'tile', lv: item.lv + 1 }
+        : { kind: 'tile', lv: item.lv };
+    } else {
+      this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: 1 };
+    }
+
+    this.lastMergedIdx = dstBoardIdx;
+    this.selected = null;
+    if (this.mode === 'dungeon') {
+      this.dealDamageToTarget(item.kind === 'tile' ? 1 : 2, dstBoardIdx);
+      if (!this.isOver) {
+        this.advanceTurn();
+      }
+    }
+    if (this.onActionSound) this.onActionSound(dstTile ? 'merge' : 'place');
+    this.renderAll();
+    if (this.mode === 'dungeon') {
+      this.flushPendingAttackFx();
+    }
+    return true;
+  }
+
+  setShopPlacementItem(item, onPlaceConfirm = null) {
+    this.shopPlacement = item ? { item, onPlaceConfirm } : null;
+    if (this.boardEl) {
+      this.boardEl.classList.toggle('is-placing-target', Boolean(item));
+    }
+    this.renderBoard();
   }
 
   addSolvedTile() {
@@ -217,7 +501,10 @@ export class MergeBattleEngine {
 
     const dstTile = this.board[dstBoardIdx];
     if (!dstTile) {
-      return src.zone === 'bag' ? 'place' : null;
+      return src.zone === 'bag' || this.mode === 'town' ? 'place' : null;
+    }
+    if (srcTile.kind === 'icon' || dstTile.kind === 'icon') {
+      return null;
     }
     if (dstTile.lv === srcTile.lv && dstTile.lv < 9) {
       return 'merge';
@@ -232,9 +519,13 @@ export class MergeBattleEngine {
 
     const srcTile = this.getTileAt(src);
     if (action === 'place') {
-      this.bag[src.index] = null;
-      this.compactBag();
-      this.board[dstBoardIdx] = { lv: srcTile.lv };
+      if (src.zone === 'bag') {
+        this.bag[src.index] = null;
+        this.compactBag();
+      } else {
+        this.board[src.index] = null;
+      }
+      this.board[dstBoardIdx] = srcTile.kind === 'icon' ? { ...srcTile } : { lv: srcTile.lv };
       this.lastMergedIdx = dstBoardIdx;
     } else if (action === 'merge') {
       if (src.zone === 'bag') {
@@ -248,19 +539,22 @@ export class MergeBattleEngine {
     }
 
     this.selected = null;
-    // 배치 / 머지 모두 Appear 판정 → 1 데미지
-    this.dealDamageToTarget(1, dstBoardIdx);
-    if (!this.isOver) {
-      this.advanceTurn();
+    if (this.mode === 'dungeon') {
+      this.dealDamageToTarget(1, dstBoardIdx);
+      if (!this.isOver) {
+        this.advanceTurn();
+      }
     }
     if (this.onActionSound) this.onActionSound(action);
     this.renderAll();
-    this.flushPendingAttackFx();
+    if (this.mode === 'dungeon') {
+      this.flushPendingAttackFx();
+    }
     return true;
   }
 
   useBoardTile(boardIdx) {
-    if (this.isOver || this.isTurnLocked) return;
+    if (this.mode !== 'dungeon' || this.isOver || this.isTurnLocked) return;
     const tile = this.board[boardIdx];
     if (!tile) return;
 
@@ -678,13 +972,24 @@ export class MergeBattleEngine {
 
   createTileElement(tile, loc) {
     const el = document.createElement('div');
-    el.className = `num-tile tile-lv-${tile.lv}`;
-    el.appendChild(createPixelDigitSvg(tile.lv));
+    if (tile.kind === 'icon') {
+      el.className = 'num-tile board-icon-tile';
+      const img = document.createElement('img');
+      img.className = 'board-icon-img';
+      img.src = getPixelIconUrl(tile.id, tile.color);
+      img.alt = tile.id;
+      el.appendChild(img);
+    } else {
+      el.className = `num-tile tile-lv-${tile.lv}`;
+      el.appendChild(createPixelDigitSvg(tile.lv));
+    }
     if (loc.zone === 'board') {
       if (this.selected && this.selected.zone === loc.zone && this.selected.index === loc.index) {
         el.classList.add('is-selected');
       }
-      el.addEventListener('pointerdown', (e) => this.handleTilePointerDown(e, loc, el));
+      if (!this.shopPlacement) {
+        el.addEventListener('pointerdown', (e) => this.handleTilePointerDown(e, loc, el));
+      }
     } else {
       el.style.cursor = 'default';
     }
@@ -700,7 +1005,18 @@ export class MergeBattleEngine {
       cell.className = 'board-cell';
       cell.dataset.boardIdx = String(idx);
 
-      if (this.selected) {
+      if (this.shopPlacement) {
+        const canPlace = this.canPlaceShopItem(this.shopPlacement.item, idx);
+        if (canPlace) {
+          cell.classList.add('is-place-highlight');
+          cell.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (this.shopPlacement?.onPlaceConfirm) {
+              this.shopPlacement.onPlaceConfirm(idx);
+            }
+          });
+        }
+      } else if (this.selected) {
         const action = this.canDropOrMerge(this.selected, idx);
         if (action === 'place') cell.classList.add('is-drop-valid');
         if (action === 'merge') cell.classList.add('is-merge-valid');
@@ -712,7 +1028,7 @@ export class MergeBattleEngine {
           tileEl.classList.add('is-merged');
         }
         cell.appendChild(tileEl);
-      } else {
+      } else if (!this.shopPlacement) {
         if (!this.isOver && this.bag.some((t) => t !== null)) {
           cell.classList.add('is-clickable');
         }
@@ -808,16 +1124,25 @@ export class MergeBattleEngine {
         this.selected = loc;
         tileEl.classList.add('is-dragging-src');
 
-      const srcTile = this.getTileAt(loc);
-      const tileRect = tileEl.getBoundingClientRect();
-      grabOffsetX = startX - tileRect.left;
-      grabOffsetY = startY - tileRect.top;
-      ghostEl = document.createElement('div');
-      ghostEl.className = `num-tile tile-lv-${srcTile.lv} drag-ghost-tile`;
-      ghostEl.style.width = `${tileRect.width}px`;
-      ghostEl.style.height = `${tileRect.height}px`;
-      ghostEl.appendChild(createPixelDigitSvg(srcTile.lv));
-      document.body.appendChild(ghostEl);
+        const srcTile = this.getTileAt(loc);
+        const tileRect = tileEl.getBoundingClientRect();
+        grabOffsetX = startX - tileRect.left;
+        grabOffsetY = startY - tileRect.top;
+        ghostEl = document.createElement('div');
+        if (srcTile.kind === 'icon') {
+          ghostEl.className = 'num-tile board-icon-tile drag-ghost-tile';
+          const img = document.createElement('img');
+          img.className = 'board-icon-img';
+          img.src = getPixelIconUrl(srcTile.id, srcTile.color);
+          img.alt = srcTile.id || 'icon';
+          ghostEl.appendChild(img);
+        } else {
+          ghostEl.className = `num-tile tile-lv-${srcTile.lv} drag-ghost-tile`;
+          ghostEl.appendChild(createPixelDigitSvg(srcTile.lv));
+        }
+        ghostEl.style.width = `${tileRect.width}px`;
+        ghostEl.style.height = `${tileRect.height}px`;
+        document.body.appendChild(ghostEl);
         this.highlightValidCells(loc);
       }
       if (dragging && ghostEl) {
@@ -843,6 +1168,22 @@ export class MergeBattleEngine {
         if (cell) {
           const dstIdx = Number(cell.dataset.boardIdx);
           if (this.executeAction(loc, dstIdx)) {
+            return;
+          }
+        } else if (
+          loc.zone === 'board' &&
+          this.onDropToPiggyBank &&
+          elBelow &&
+          elBelow.closest('#battle-stage') &&
+          !elBelow.closest('.merge-board')
+        ) {
+          const srcTile = this.getTileAt(loc);
+          if (srcTile) {
+            this.board[loc.index] = null;
+            this.selected = null;
+            this.renderBoard();
+            this.onActionSound?.('move');
+            this.onDropToPiggyBank(srcTile, { clientX: ev.clientX, clientY: ev.clientY });
             return;
           }
         }

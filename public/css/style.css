@@ -845,30 +845,30 @@ button:disabled {
 
 .shop-box {
   flex: 1;
-  padding: 14px;
+  min-height: 0;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+}
+
+.shop-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+}
+
+.shop-list-pane {
+  min-height: 0;
   overflow-y: auto;
-}
-
-.shop-header-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.shop-guide {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: var(--text-muted);
+  padding-right: 4px;
 }
 
 .shop-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 8px;
 }
 
 .shop-card {
@@ -876,30 +876,193 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
+  gap: 6px;
+  padding: 10px 6px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+  touch-action: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+}
+
+.shop-card:hover {
+  background: #1f2848;
+  border-color: var(--accent-cyan);
+}
+
+.shop-card.is-selected {
+  border-color: var(--primary-color);
+  background: #232b4d;
+  box-shadow: 0 0 0 1px var(--primary-color), var(--pixel-shadow-sm);
+}
+
+.shop-card.is-unaffordable {
+  opacity: 0.56;
+}
+
+.shop-thumb-wrap {
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-icon-img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  image-rendering: auto;
+  pointer-events: none;
+}
+
+.shop-tile-thumb {
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+}
+
+.shop-item-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-main);
+  text-align: center;
+}
+
+.shop-item-price {
+  padding: 2px 7px;
+  background: var(--surface-panel);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: var(--primary-color);
+}
+
+.shop-detail-pane {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
-  padding: 12px 8px;
+}
+
+.shop-preview-box {
+  flex: 1;
+  min-height: 110px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  overflow: hidden;
+}
+
+.shop-preview-stage {
+  width: 68px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shop-info-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
   background: var(--surface-dark);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
 }
 
-.shop-icon-img {
-  width: 36px;
-  height: 36px;
-  image-rendering: pixelated;
+.shop-info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.shop-item-name {
-  font-size: 0.84rem;
-  font-weight: 800;
+.shop-detail-name {
+  font-size: 0.9rem;
+  font-weight: 900;
   color: var(--text-main);
 }
 
-.shop-buy-btn {
+.shop-detail-price {
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: var(--primary-color);
+}
+
+.shop-detail-desc {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-muted);
+  white-space: pre-line;
+  min-height: 44px;
+}
+
+.battle-mode-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.battle-result-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   width: 100%;
-  padding: 6px 8px;
-  font-size: 0.8rem;
+}
+
+.bg-pixel-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+  z-index: 1;
+  touch-action: none;
+}
+
+.enemy-row,
+.merge-board-area,
+.battle-hp-row {
+  position: relative;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.enemy-card,
+.merge-board,
+.battle-hp-wrap,
+.battle-result-overlay {
+  pointer-events: auto;
+}
+
+.num-tile.board-icon-tile {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.num-tile.board-icon-tile:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.board-icon-img {
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+  image-rendering: auto;
+  pointer-events: none;
 }
 
 .town-toolbar {
@@ -1994,57 +2157,63 @@ button:disabled {
   background: #2b2718;
 }
 
-/* 숫자 타일 (1~9) */
+.board-cell.is-drop-preview {
+  border-color: var(--primary-color);
+  background: #262319;
+  box-shadow: inset 0 0 0 2px rgba(255, 209, 102, 0.25);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+/* 숫자 타일 (1~9) - 배경/테두리 없는 순수 도트 숫자 */
 .num-tile {
   width: 100%;
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--border-hard);
-  border-radius: 4px;
-  box-shadow: var(--pixel-shadow-sm);
+  background: transparent;
+  border: none;
+  box-shadow: none;
   cursor: pointer;
   touch-action: none;
   position: relative;
 }
 
 .pixel-digit-svg {
-  width: 56%;
-  height: 56%;
+  width: 72%;
+  height: 72%;
   shape-rendering: crispEdges;
   pointer-events: none;
   display: block;
 }
 
 .bag-slot .pixel-digit-svg {
-  width: 56%;
-  height: 56%;
+  width: 72%;
+  height: 72%;
 }
 
 .num-tile:active {
-  transform: translate(1px, 1px);
-  box-shadow: 1px 1px 0px #000000;
+  transform: scale(0.96);
+  box-shadow: none;
 }
 
 .num-tile.is-selected {
-  border-color: var(--primary-color);
-  box-shadow: 0 0 0 2px var(--primary-color);
+  filter: drop-shadow(0 0 4px var(--primary-color));
 }
 
 .num-tile.is-dragging-src {
   visibility: hidden;
 }
 
-.tile-lv-1 { background: #334155; color: #f8fafc; }
-.tile-lv-2 { background: #1d4ed8; color: #ffffff; }
-.tile-lv-3 { background: #0f766e; color: #ffffff; }
-.tile-lv-4 { background: #15803d; color: #ffffff; }
-.tile-lv-5 { background: #ca8a04; color: #111528; }
-.tile-lv-6 { background: #c2410c; color: #ffffff; }
-.tile-lv-7 { background: #be123c; color: #ffffff; }
-.tile-lv-8 { background: #7e22ce; color: #ffffff; }
-.tile-lv-9 { background: #ffd166; color: #111528; }
+.tile-lv-1 { color: #cbd5e1; }
+.tile-lv-2 { color: #60a5fa; }
+.tile-lv-3 { color: #2dd4bf; }
+.tile-lv-4 { color: #4ade80; }
+.tile-lv-5 { color: #facc15; }
+.tile-lv-6 { color: #fb923c; }
+.tile-lv-7 { color: #fb7185; }
+.tile-lv-8 { color: #c084fc; }
+.tile-lv-9 { color: #ffd166; }
 
 .merge-board,
 .bag-row {
@@ -2084,7 +2253,18 @@ button:disabled {
 .drag-ghost-tile {
   position: fixed;
   pointer-events: none;
-  z-index: 999;
+  z-index: 9999;
+  transition: transform 0.14s ease;
+}
+
+.drag-ghost-tile:not(.is-snapped) .board-icon-img,
+.drag-ghost-tile.is-piggy-digit-ghost:not(.is-snapped) .pixel-digit-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.drag-ghost-tile.is-snapped {
+  transition: left 0.1s ease, top 0.1s ease, width 0.1s ease, height 0.1s ease, transform 0.14s ease;
 }
 
 /* 하단: 배낭 10칸 */

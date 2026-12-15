@@ -267,7 +267,7 @@
       <section class="retro-window panel-box town-panel">
         <div class="battle-top-bar">
           <div class="battle-stat-group">
-            <span class="sys-tag" id="battle-wave-label">WAVE 1/3</span>
+            <span class="sys-tag hidden" id="battle-wave-label">WAVE 1/3</span>
             <div class="battle-pill">
               <span class="battle-pill-label">픽셀</span>
               <span id="stat-pixels" class="battle-pill-val tabular-nums">0</span>
@@ -277,12 +277,17 @@
               <span id="battle-solved-count" class="battle-pill-val tabular-nums">0</span>
             </div>
           </div>
+          <div class="battle-mode-actions">
+            <button type="button" id="btn-enter-dungeon" class="btn-danger btn-sm">던전 입장</button>
+            <button type="button" id="btn-exit-dungeon" class="btn-secondary btn-sm hidden">마을 복귀</button>
+          </div>
         </div>
 
         <div id="battle-stage" class="battle-stage">
+          <canvas id="bg-pixel-canvas" class="bg-pixel-canvas" aria-hidden="true"></canvas>
           <svg id="battle-fx-svg" class="battle-fx-svg" aria-hidden="true"></svg>
-          <!-- 상단: 적 4칸 -->
-          <div id="enemy-row" class="enemy-row" aria-label="적 목록"></div>
+          <!-- 상단: 적 4칸 (던전 모드 전용) -->
+          <div id="enemy-row" class="enemy-row hidden" aria-label="적 목록"></div>
 
           <!-- 중앙: 머지 보드 (기본 3x2) -->
           <div class="merge-board-area">
@@ -290,8 +295,8 @@
             <div id="battle-board-toast" class="battle-board-toast">문제 풀이로 타일 획득</div>
           </div>
 
-          <!-- 배낭 바로 위 좌측: 플레이어 체력바 -->
-          <div class="battle-hp-row">
+          <!-- 플레이어 체력바 (던전 모드 전용) -->
+          <div id="battle-hp-row" class="battle-hp-row hidden">
             <div id="battle-hp-wrap" class="battle-hp-wrap">
               <span class="battle-hp-label">HP</span>
               <div class="battle-hp-bar">
@@ -301,8 +306,8 @@
             </div>
           </div>
 
-          <!-- 하단: 배낭 10칸 -->
-          <div class="bag-section">
+          <!-- 하단: 배낭 (현재 숨김, 추후 확장용 유지) -->
+          <div class="bag-section hidden">
             <div id="bag-row" class="bag-row" aria-label="배낭"></div>
           </div>
 
@@ -315,7 +320,10 @@
               <div class="battle-result-body">
                 <div id="battle-result-title" class="battle-result-title">던전 클리어</div>
                 <div id="battle-result-stats" class="battle-result-stats tabular-nums"></div>
-                <button type="button" id="btn-battle-retry" class="btn-primary btn-full">다시 도전</button>
+                <div class="battle-result-actions">
+                  <button type="button" id="btn-battle-retry" class="btn-primary">다시 도전</button>
+                  <button type="button" id="btn-battle-to-town" class="btn-secondary">마을 복귀</button>
+                </div>
               </div>
             </div>
           </div>
@@ -408,9 +416,26 @@
           </div>
         </div>
 
-        <!-- 탭 2: 상점 -->
+        <!-- 탭 2: 상점 (좌 2/3 목록 · 우 1/3 미리보기/설명/구매) -->
         <div id="panel-tab-shop" class="shop-box hidden">
-          <div id="shop-grid" class="shop-grid"></div>
+          <div class="shop-split">
+            <div class="shop-list-pane">
+              <div id="shop-grid" class="shop-grid"></div>
+            </div>
+            <div class="shop-detail-pane">
+              <div class="shop-preview-box">
+                <div id="shop-preview-stage" class="shop-preview-stage"></div>
+              </div>
+              <div class="shop-info-box">
+                <div class="shop-info-head">
+                  <strong id="shop-detail-name" class="shop-detail-name">-</strong>
+                  <span id="shop-detail-price" class="shop-detail-price tabular-nums">0 PX</span>
+                </div>
+                <p id="shop-detail-desc" class="shop-detail-desc"></p>
+                <button type="button" id="btn-shop-buy" class="btn-primary btn-full">구매</button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -473,6 +498,7 @@
   <!-- 토스트 컨테이너 -->
   <div id="toast-container" class="toast-container"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>
