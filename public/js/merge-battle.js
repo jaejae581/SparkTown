@@ -1,5 +1,5 @@
 import { showToast } from './ui.js';
-import { getPixelIconUrl } from './shop-items.js';
+import { getPixelIconUrl, getShopItemById } from './shop-items.js';
 
 const MAX_BAG_SIZE = 10;
 const CLEAR_BONUS_PIXELS = 20;
@@ -424,7 +424,12 @@ export class MergeBattleEngine {
       return dstTile.kind !== 'icon' && dstTile.lv === item.lv && dstTile.lv < 9;
     }
     if (item.kind === 'icon') {
-      return !dstTile;
+      if (!dstTile) return true;
+      if (dstTile.kind === 'icon' && dstTile.id === item.id) {
+        const meta = getShopItemById(item.id);
+        return Boolean(meta && meta.nextId);
+      }
+      return false;
     }
     return false;
   }
@@ -438,7 +443,18 @@ export class MergeBattleEngine {
         ? { kind: 'tile', lv: item.lv + 1 }
         : { kind: 'tile', lv: item.lv };
     } else {
-      this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: 1 };
+      if (dstTile && dstTile.kind === 'icon') {
+        const meta = getShopItemById(item.id);
+        const nextMeta = meta?.nextId ? getShopItemById(meta.nextId) : null;
+        if (nextMeta) {
+          this.board[dstBoardIdx] = { kind: 'icon', id: nextMeta.id, color: nextMeta.color, lv: nextMeta.tier || 1 };
+        } else {
+          this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: 1 };
+        }
+      } else {
+        const meta = getShopItemById(item.id);
+        this.board[dstBoardIdx] = { kind: 'icon', id: item.id, color: item.color, lv: meta?.tier || 1 };
+      }
     }
 
     this.lastMergedIdx = dstBoardIdx;
@@ -503,6 +519,13 @@ export class MergeBattleEngine {
     if (!dstTile) {
       return src.zone === 'bag' || this.mode === 'town' ? 'place' : null;
     }
+    if (srcTile.kind === 'icon' && dstTile.kind === 'icon') {
+      if (srcTile.id === dstTile.id) {
+        const meta = getShopItemById(srcTile.id);
+        if (meta && meta.nextId) return 'merge';
+      }
+      return null;
+    }
     if (srcTile.kind === 'icon' || dstTile.kind === 'icon') {
       return null;
     }
@@ -534,7 +557,15 @@ export class MergeBattleEngine {
       } else {
         this.board[src.index] = null;
       }
-      this.board[dstBoardIdx] = { lv: srcTile.lv + 1 };
+      if (srcTile.kind === 'icon') {
+        const meta = getShopItemById(srcTile.id);
+        const nextMeta = meta?.nextId ? getShopItemById(meta.nextId) : null;
+        this.board[dstBoardIdx] = nextMeta
+          ? { kind: 'icon', id: nextMeta.id, color: nextMeta.color, lv: nextMeta.tier || 1 }
+          : { ...srcTile };
+      } else {
+        this.board[dstBoardIdx] = { kind: 'tile', lv: srcTile.lv + 1 };
+      }
       this.lastMergedIdx = dstBoardIdx;
     }
 

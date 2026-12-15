@@ -1,6 +1,6 @@
 import { saveStudentGameState, createInitialGameState } from './firebase-service.js';
 import { generateMathProblem } from './math-engine.js';
-import { SHOP_ITEMS, getPixelIconUrl } from './shop-items.js';
+import { SHOP_ITEMS, getPixelIconUrl, getShopItemById } from './shop-items.js';
 import { MergeBattleEngine, createPixelDigitSvg } from './merge-battle.js';
 import { PixelBoxEngine } from './pixel-box.js';
 import { NotebookCanvas } from './notebook.js';
@@ -17,6 +17,7 @@ import { showToast, showConfirmModal } from './ui.js';
 let session = null;
 let currentProblem = null;
 let saveTimerId = null;
+let produceTimerId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
 let mergeBattle = null;
@@ -458,11 +459,39 @@ export function startGameSession(sessionData, onLogout) {
   saveTimerId = setInterval(() => {
     flushSave();
   }, 8000);
+
+  if (produceTimerId) clearInterval(produceTimerId);
+  produceTimerId = setInterval(() => {
+    if (!session || !mergeBattle || mergeBattle.mode !== 'town') return;
+    let totalProduced = 0;
+    for (const tile of mergeBattle.board) {
+      if (tile && tile.kind === 'icon') {
+        const meta = getShopItemById(tile.id);
+        if (meta && meta.produce) {
+          totalProduced += meta.produce;
+        }
+      }
+    }
+    if (totalProduced > 0) {
+      session.student.gameState.pixels = (session.student.gameState.pixels || 0) + totalProduced;
+      if (bgPixelBox) {
+        const visualDrops = Math.min(12, totalProduced);
+        for (let i = 0; i < visualDrops; i++) {
+          bgPixelBox.spawnPixel(true);
+        }
+      }
+      markDirty();
+      renderTopStats();
+      renderShopDetail();
+    }
+  }, 5000);
 }
 
 export function stopGameSession() {
   if (saveTimerId) clearInterval(saveTimerId);
   saveTimerId = null;
+  if (produceTimerId) clearInterval(produceTimerId);
+  produceTimerId = null;
   if (bgPixelBox) {
     bgPixelBox.stop();
     bgPixelBox = null;
