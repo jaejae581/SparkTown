@@ -458,7 +458,7 @@ export class PixelBoxEngine {
     const sizeChanged = nextW !== this.width || nextH !== this.height;
     this.width = nextW;
     this.height = nextH;
-    const refScale = Math.max(0.48, Math.min(1.15, this.width / 780));
+    const refScale = Math.max(0.62, Math.min(1.15, this.width / 780));
     this.pixelRadius = Number((PIXEL_RADIUS * refScale).toFixed(2));
     this.pixelDiam = this.pixelRadius * 2;
     this.iconSize = Math.max(24, Math.round(ICON_SIZE * refScale));
@@ -934,7 +934,7 @@ export class PixelBoxEngine {
 
     octx.fillStyle = PIXEL_TIERS[0].color;
     octx.beginPath();
-    octx.arc(16, 16, 13.4, 0, Math.PI * 2);
+    octx.arc(16, 16, 12.2, 0, Math.PI * 2);
     octx.fill();
 
     octx.fillStyle = 'rgba(148, 163, 184, 0.28)';

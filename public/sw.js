@@ -1,5 +1,5 @@
 // SPARKTOWN PWA Service Worker (네트워크 우선 전략: 항상 최신 코드 자동 반영)
-const CACHE_NAME = 'sparktown-pwa-v2';
+const CACHE_NAME = 'sparktown-pwa-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -26,8 +26,14 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
+  const isCode =
+    url.pathname === '/' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.css');
+
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isCode ? { cache: 'no-cache' } : undefined)
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const responseToCache = networkResponse.clone();
