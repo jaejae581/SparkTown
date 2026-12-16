@@ -207,7 +207,7 @@ export const ARMY_UNITS = [
     sizeScale: 5.8,
     isBig: true,
     atkType: 'melee',
-    aoeRadiusTiles: 3.0,
+    aoeRadiusTiles: 1.8,
     pierce: false,
     bonusVs: {},
     armor: { melee: 0.80, arrow: 0.30, shell: 0.50, bolt: 1.20, cavalry: 0.30 },
