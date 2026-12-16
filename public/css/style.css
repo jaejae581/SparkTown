@@ -248,7 +248,7 @@ button:disabled {
    ==================================================== */
 .view-section {
   display: none;
-  min-height: 100vh;
+  min-height: var(--app-h, 100vh);
   padding: 16px;
 }
 
@@ -259,8 +259,8 @@ button:disabled {
 }
 
 #view-game.active {
-  height: 100dvh;
-  max-height: 100dvh;
+  height: var(--app-h, 100dvh);
+  max-height: var(--app-h, 100dvh);
   overflow: hidden;
   padding: 12px;
 }
@@ -2159,7 +2159,7 @@ button:disabled {
 .merge-board {
   --board-cols: 5;
   display: grid;
-  grid-template-columns: repeat(var(--board-cols), clamp(42px, 5.2vw, 60px));
+  grid-template-columns: repeat(var(--board-cols), 60px);
   gap: 0;
   padding: 0;
   background: var(--surface-dark);

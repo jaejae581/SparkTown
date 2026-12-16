@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="shortcut icon" href="/icons/icon.ico" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <link rel="stylesheet" href="/css/style.css?v=3" />
+  <link rel="stylesheet" href="/css/style.css?v=4" />
   <script>
     (function initUniformScale() {
       var BASE_W = 1920;
@@ -23,6 +23,8 @@
         var vh = window.innerHeight;
         if (vw >= 1500 && vh >= 820) {
           document.documentElement.style.zoom = '';
+          document.documentElement.style.removeProperty('--app-w');
+          document.documentElement.style.removeProperty('--app-h');
           if (document.body) {
             document.body.style.width = '';
             document.body.style.height = '';
@@ -30,10 +32,14 @@
           return;
         }
         var scale = Math.min(vw / BASE_W, vh / BASE_H);
+        var appW = Math.round(vw / scale) + 'px';
+        var appH = Math.round(vh / scale) + 'px';
         document.documentElement.style.zoom = String(scale);
+        document.documentElement.style.setProperty('--app-w', appW);
+        document.documentElement.style.setProperty('--app-h', appH);
         if (document.body) {
-          document.body.style.width = Math.round(vw / scale) + 'px';
-          document.body.style.height = Math.round(vh / scale) + 'px';
+          document.body.style.width = appW;
+          document.body.style.height = appH;
         }
       }
       window.addEventListener('resize', applyScale);
