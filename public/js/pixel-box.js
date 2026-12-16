@@ -486,9 +486,9 @@ export class PixelBoxEngine {
   }
 
   resize() {
-    const rect = this.canvas.parentElement.getBoundingClientRect();
-    const nextW = Math.max(240, Math.floor(rect.width));
-    const nextH = Math.max(320, Math.floor(rect.height));
+    const parent = this.canvas.parentElement;
+    const nextW = Math.max(240, Math.floor(parent.clientWidth || parent.getBoundingClientRect().width));
+    const nextH = Math.max(320, Math.floor(parent.clientHeight || parent.getBoundingClientRect().height));
     const sizeChanged = nextW !== this.width || nextH !== this.height;
     this.width = nextW;
     this.height = nextH;

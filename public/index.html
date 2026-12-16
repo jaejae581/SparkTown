@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=1920" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SPARKTOWN</title>
   <link rel="manifest" href="/manifest.json" />
   <meta name="theme-color" content="#0d121f" />
@@ -13,7 +13,34 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
   <link rel="shortcut icon" href="/icons/icon.ico" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-  <link rel="stylesheet" href="/css/style.css?v=2" />
+  <link rel="stylesheet" href="/css/style.css?v=3" />
+  <script>
+    (function initUniformScale() {
+      var BASE_W = 1920;
+      var BASE_H = 1080;
+      function applyScale() {
+        var vw = window.innerWidth;
+        var vh = window.innerHeight;
+        if (vw >= 1500 && vh >= 820) {
+          document.documentElement.style.zoom = '';
+          if (document.body) {
+            document.body.style.width = '';
+            document.body.style.height = '';
+          }
+          return;
+        }
+        var scale = Math.min(vw / BASE_W, vh / BASE_H);
+        document.documentElement.style.zoom = String(scale);
+        if (document.body) {
+          document.body.style.width = Math.round(vw / scale) + 'px';
+          document.body.style.height = Math.round(vh / scale) + 'px';
+        }
+      }
+      window.addEventListener('resize', applyScale);
+      window.addEventListener('DOMContentLoaded', applyScale);
+      applyScale();
+    })();
+  </script>
 </head>
 <body>
   <!-- ====================================================

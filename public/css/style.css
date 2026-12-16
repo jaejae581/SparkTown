@@ -2696,47 +2696,4 @@ button:disabled {
   }
 }
 
-/* ====================================================
-   RESPONSIVE
-   ==================================================== */
-@media (max-width: 1024px) {
-  .notebook-problem-row {
-    gap: 10px;
-    padding: 52px 12px 12px;
-  }
-  .nb-problem-expr {
-    font-size: clamp(1.5rem, 2.8vw, 2.2rem);
-  }
-  .nb-answer-box {
-    width: 136px;
-    height: 64px;
-  }
-  .nb-inline-check-btn {
-    width: 48px;
-    height: 64px;
-  }
-  .nb-recognized-input {
-    width: 64px;
-    height: 64px;
-    font-size: 1.35rem;
-  }
-  .shop-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 960px) {
-  .teacher-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 620px) {
-  #view-game.active {
-    padding: 8px;
-  }
-  .game-split-layout {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1.2fr;
-  }
-}
+/* 단일 1920 기준 레이아웃 (태블릿은 배율 축소로 동일 비율 유지) */
