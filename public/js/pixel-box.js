@@ -137,8 +137,8 @@ export class PixelBoxEngine {
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: 0.92 },
       enableSleeping: true,
-      positionIterations: 4,
-      velocityIterations: 3
+      positionIterations: 8,
+      velocityIterations: 5
     });
 
     this.buildWalls();
@@ -147,7 +147,7 @@ export class PixelBoxEngine {
     this.mouseConstraint = Matter.MouseConstraint.create(this.engine, {
       mouse,
       constraint: {
-        stiffness: 0.08,
+        stiffness: 0.22,
         damping: 0.3,
         render: { visible: false }
       }
@@ -221,7 +221,7 @@ export class PixelBoxEngine {
         }
         if (b.plugin.fallingFront && (b.position.y >= passY || b.bounds.max.y >= this.height - 2)) {
           b.plugin.fallingFront = false;
-          b.collisionFilter.mask = CAT_WALL | CAT_BOARD | CAT_BODY;
+          b.collisionFilter.mask = CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED;
         }
 
         let dx = 0;
@@ -690,7 +690,7 @@ export class PixelBoxEngine {
     const Matter = window.Matter;
     if (!body || !Matter) return;
     body.collisionFilter.category = CAT_BODY;
-    body.collisionFilter.mask = CAT_WALL | CAT_BOARD | CAT_BODY;
+    body.collisionFilter.mask = CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED;
 
     if (this.boardWallBody) {
       const bw = this.boardWallBody.bounds;
@@ -829,7 +829,7 @@ export class PixelBoxEngine {
           density: 0.003,
           slop: 0.01,
           sleepThreshold: 15,
-          collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY },
+          collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED },
           plugin: {
             kind: 'icon',
             iconId,
@@ -860,7 +860,7 @@ export class PixelBoxEngine {
       slop: 0.01,
       sleepThreshold: 15,
       angle: angleRad,
-      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY },
+      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED },
       plugin: {
         kind: 'icon',
         iconId,
@@ -999,7 +999,7 @@ export class PixelBoxEngine {
       density: 0.002,
       slop: 0.02,
       sleepThreshold: 22,
-      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY },
+      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED },
       plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: true, fallingFront: false }
     });
     if (startSleeping) {
@@ -1037,7 +1037,7 @@ export class PixelBoxEngine {
       density: 0.002,
       slop: 0.02,
       sleepThreshold: 22,
-      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY },
+      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY | CAT_DRAGGED },
       plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: !animateDrop, fallingFront: true }
     });
 
@@ -1084,7 +1084,7 @@ export class PixelBoxEngine {
           density: 0.002,
           slop: 0.02,
           sleepThreshold: 22,
-          collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY },
+          collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY | CAT_DRAGGED },
           plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: true, fallingFront: true }
         }
       );
