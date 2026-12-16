@@ -23,10 +23,11 @@ function hashCoord(gx, gy) {
   return (h >>> 0) / 4294967295;
 }
 
+// 거리에 따른 기하급수적 타일 해금 비용
 export function getUnlockCost(gx, gy) {
   const dist = Math.abs(gx) + Math.abs(gy);
   if (dist <= 1) return 0;
-  return 3 + (dist - 1) * 2;
+  return Math.round(4 * Math.pow(1.42, dist - 1));
 }
 
 export class InfiniteGridEngine {
@@ -43,20 +44,13 @@ export class InfiniteGridEngine {
 
     this.unlocked = new Set();
     this.buildings = new Map();
-    this.clearedNests = new Set();
-    this.nestHp = new Map();
+    this.clearedCrystals = new Set();
+    this.crystalHp = new Map();
 
-    this.enemies = [];
-    this.projectiles = [];
     this.beams = [];
     this.packets = [];
     this.ripples = [];
     this.floatingTexts = [];
-
-    this.wave = 0;
-    this.waveActive = false;
-    this.coreHp = 100;
-    this.coreMaxHp = 100;
 
     this.overclockUntil = 0;
     this.placementItemId = null;
@@ -100,8 +94,8 @@ export class InfiniteGridEngine {
   initDefaultGrid() {
     this.unlocked.clear();
     this.buildings.clear();
-    this.clearedNests.clear();
-    this.nestHp.clear();
+    this.clearedCrystals.clear();
+    this.crystalHp.clear();
 
     for (let y = -INITIAL_UNLOCK_RADIUS; y <= INITIAL_UNLOCK_RADIUS; y++) {
       for (let x = -INITIAL_UNLOCK_RADIUS; x <= INITIAL_UNLOCK_RADIUS; x++) {
@@ -111,8 +105,7 @@ export class InfiniteGridEngine {
     this.buildings.set('0,0', {
       id: 'core',
       lv: 1,
-      angle: 0,
-      cooldown: 0
+      angle: 0
     });
   }
 
@@ -124,19 +117,18 @@ export class InfiniteGridEngine {
       this.unlocked = new Set(saved.unlocked);
       this.unlocked.add('0,0');
     }
-    if (Array.isArray(saved.clearedNests)) {
-      this.clearedNests = new Set(saved.clearedNests);
+    const cleared = saved.clearedCrystals || saved.clearedNests;
+    if (Array.isArray(cleared)) {
+      this.clearedCrystals = new Set(cleared);
     }
     if (saved.buildings && typeof saved.buildings === 'object') {
       Object.entries(saved.buildings).forEach(([k, val]) => {
-        if (!val || !val.id) return;
-        if (k === '0,0') return;
+        if (!val || !val.id || k === '0,0') return;
         if (!getShopItemById(val.id)) return;
         this.buildings.set(k, {
           id: val.id,
           lv: Math.max(1, Number(val.lv) || 1),
           angle: 0,
-          cooldown: 0,
           produceTimer: 0
         });
       });
@@ -152,7 +144,7 @@ export class InfiniteGridEngine {
     return {
       unlocked: Array.from(this.unlocked),
       buildings: buildingsObj,
-      clearedNests: Array.from(this.clearedNests)
+      clearedCrystals: Array.from(this.clearedCrystals)
     };
   }
 
@@ -218,13 +210,6 @@ export class InfiniteGridEngine {
     };
   }
 
-  worldToScreen(wx, wy) {
-    return {
-      sx: this.width / 2 + (wx - this.camX) * this.zoom,
-      sy: this.height / 2 + (wy - this.camY) * this.zoom
-    };
-  }
-
   screenToGrid(sx, sy) {
     const { wx, wy } = this.screenToWorld(sx, sy);
     return {
@@ -236,12 +221,12 @@ export class InfiniteGridEngine {
   getTileTerrain(gx, gy) {
     if (Math.abs(gx) <= 1 && Math.abs(gy) <= 1) return 'normal';
     const k = keyOf(gx, gy);
-    if (this.clearedNests.has(k)) return 'normal';
+    if (this.clearedCrystals.has(k)) return 'vein';
     const h = hashCoord(gx, gy);
     const dist = Math.abs(gx) + Math.abs(gy);
-    if (dist >= 3 && h < 0.065) return 'enemy_nest';
-    if (h >= 0.065 && h < 0.19) return 'vein';
-    if (h >= 0.19 && h < 0.27) return 'boost';
+    if (dist >= 3 && h < 0.065) return 'crystal';
+    if (h >= 0.065 && h < 0.20) return 'vein';
+    if (h >= 0.20 && h < 0.28) return 'boost';
     return 'normal';
   }
 
@@ -338,90 +323,54 @@ export class InfiniteGridEngine {
       alpha: 0.95
     });
 
-    // Zap nearest living enemy or enemy nest in range of any building
-    if (this.enemies.length > 0) {
-      let nearest = this.enemies[0];
-      let bestD = Infinity;
-      this.enemies.forEach((e) => {
-        const d = Math.hypot(e.wx, e.wy);
+    // Zap nearest frontier crystal if any is adjacent to unlocked territory
+    let targetCrystal = null;
+    let bestD = Infinity;
+    this.unlocked.forEach((uk) => {
+      const { gx, gy } = parseKey(uk);
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      dirs.forEach(([dx, dy]) => {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        const nk = keyOf(nx, ny);
+        if (this.unlocked.has(nk)) return;
+        if (this.getTileTerrain(nx, ny) !== 'crystal') return;
+        const d = Math.hypot(nx, ny);
         if (d < bestD) {
           bestD = d;
-          nearest = e;
+          targetCrystal = { key: nk, gx: nx, gy: ny };
         }
       });
-      if (nearest) {
-        nearest.hp -= 8;
-        this.beams.push({
-          x1: 0,
-          y1: 0,
-          x2: nearest.wx,
-          y2: nearest.wy,
-          color: '#ffd166',
-          life: 0.25,
-          maxLife: 0.25,
-          width: 3.5
-        });
-        this.floatingTexts.push({
-          wx: nearest.wx,
-          wy: nearest.wy - 12,
-          text: '-8',
-          color: '#ffd166',
-          life: 0.7
-        });
-      }
-    }
-  }
-
-  startWave() {
-    if (this.waveActive) {
-      this.callbacks.onToast?.('웨이브 진행 중', 'info');
-      return;
-    }
-    this.wave += 1;
-    this.waveActive = true;
-    this.coreHp = this.coreMaxHp;
-
-    // Pick spawn points along outer boundary of unlocked tiles
-    const boundary = [];
-    this.unlocked.forEach((k) => {
-      const { gx, gy } = parseKey(k);
-      if (!this.isFullySurrounded(gx, gy)) {
-        boundary.push({ gx, gy });
-      }
     });
 
-    const count = 4 + this.wave * 2;
-    for (let i = 0; i < count; i++) {
-      const sp = boundary[Math.floor(Math.random() * boundary.length)] || { gx: 2, gy: 0 };
-      const angle = Math.atan2(sp.gy, sp.gx) + (Math.random() - 0.5) * 0.4;
-      const dist = Math.hypot(sp.gx, sp.gy) + 2.2 + i * 0.55;
-      const wx = Math.cos(angle) * dist * TILE_SIZE;
-      const wy = Math.sin(angle) * dist * TILE_SIZE;
-      const isTank = i % 3 === 2;
-      const maxHp = (isTank ? 18 : 9) + this.wave * 4;
-      this.enemies.push({
-        type: isTank ? 'square' : 'triangle',
-        wx,
-        wy,
-        hp: maxHp,
-        maxHp,
-        speed: isTank ? 28 : 44,
-        reward: isTank ? 4 : 2,
-        angle: Math.atan2(-wy, -wx)
-      });
+    if (targetCrystal) {
+      const tx = targetCrystal.gx * TILE_SIZE;
+      const ty = targetCrystal.gy * TILE_SIZE;
+      this.beams.push({ x1: 0, y1: 0, x2: tx, y2: ty, color: '#ffd166', life: 0.25, maxLife: 0.25, width: 3 });
+      this.damageCrystal(targetCrystal.key, targetCrystal.gx, targetCrystal.gy, 10, '#ffd166');
     }
-
-    this.callbacks.onWaveUpdate?.({ wave: this.wave, active: true });
-    this.callbacks.onToast?.(`웨이브 ${this.wave} 시작`, 'info');
   }
 
-  isFullySurrounded(gx, gy) {
-    return (
-      this.unlocked.has(keyOf(gx + 1, gy)) &&
-      this.unlocked.has(keyOf(gx - 1, gy)) &&
-      this.unlocked.has(keyOf(gx, gy + 1)) &&
-      this.unlocked.has(keyOf(gx, gy - 1))
-    );
+  damageCrystal(key, gx, gy, dmg, color) {
+    if (this.clearedCrystals.has(key)) return;
+    const maxHp = 25 + (Math.abs(gx) + Math.abs(gy)) * 6;
+    const cur = this.crystalHp.has(key) ? this.crystalHp.get(key) : maxHp;
+    const next = cur - dmg;
+    const wx = gx * TILE_SIZE;
+    const wy = gy * TILE_SIZE;
+    this.floatingTexts.push({ wx, wy: wy - 10, text: `-${dmg}`, color, life: 0.5 });
+
+    if (next <= 0) {
+      this.crystalHp.delete(key);
+      this.clearedCrystals.add(key);
+      this.unlocked.add(key);
+      this.ripples.push({ wx, wy, r: 10, maxR: 72, color: '#f472b6', alpha: 1 });
+      this.callbacks.onGainPixels?.(30);
+      this.callbacks.onToast?.('크리스탈 채굴 완료 (+30 PX · 광맥 변환)', 'success');
+      this.emitChange();
+    } else {
+      this.crystalHp.set(key, next);
+    }
   }
 
   onPointerDown(e) {
@@ -429,14 +378,7 @@ export class InfiniteGridEngine {
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    this.pointer = {
-      down: true,
-      startX: sx,
-      startY: sy,
-      lastX: sx,
-      lastY: sy,
-      moved: false
-    };
+    this.pointer = { down: true, startX: sx, startY: sy, lastX: sx, lastY: sy, moved: false };
   }
 
   onPointerMove(e) {
@@ -469,8 +411,8 @@ export class InfiniteGridEngine {
     if (!this.pointer.down) return;
     const wasMoved = this.pointer.moved;
     this.pointer.down = false;
-
     if (wasMoved) return;
+
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -496,7 +438,6 @@ export class InfiniteGridEngine {
   handleTileClick(gx, gy) {
     const k = keyOf(gx, gy);
 
-    // 1. Unlocked tile
     if (this.unlocked.has(k)) {
       const existing = this.buildings.get(k);
       if (this.placementItemId) {
@@ -514,17 +455,9 @@ export class InfiniteGridEngine {
           id: meta.id,
           lv: 1,
           angle: 0,
-          cooldown: 0,
           produceTimer: 0
         });
-        this.ripples.push({
-          wx: gx * TILE_SIZE,
-          wy: gy * TILE_SIZE,
-          r: 8,
-          maxR: 48,
-          color: meta.color,
-          alpha: 1
-        });
+        this.ripples.push({ wx: gx * TILE_SIZE, wy: gy * TILE_SIZE, r: 8, maxR: 48, color: meta.color, alpha: 1 });
         this.callbacks.onSound?.('buy');
         this.emitChange();
         this.selectTile(k);
@@ -539,11 +472,10 @@ export class InfiniteGridEngine {
       return;
     }
 
-    // 2. Locked tile adjacent to unlocked
     if (this.isAdjacentToUnlocked(gx, gy)) {
       const terrain = this.getTileTerrain(gx, gy);
-      if (terrain === 'enemy_nest') {
-        this.callbacks.onToast?.('포탑을 근처에 지어 적 거점 파괴 필요', 'info');
+      if (terrain === 'crystal') {
+        this.callbacks.onToast?.('인접 채굴기 또는 문제 풀이로 채굴 필요', 'info');
         return;
       }
       const cost = getUnlockCost(gx, gy);
@@ -552,14 +484,7 @@ export class InfiniteGridEngine {
         return;
       }
       this.unlocked.add(k);
-      this.ripples.push({
-        wx: gx * TILE_SIZE,
-        wy: gy * TILE_SIZE,
-        r: 10,
-        maxR: 56,
-        color: '#2dd4bf',
-        alpha: 1
-      });
+      this.ripples.push({ wx: gx * TILE_SIZE, wy: gy * TILE_SIZE, r: 10, maxR: 56, color: '#2dd4bf', alpha: 1 });
       this.callbacks.onSound?.('buy');
       this.emitChange();
       return;
@@ -610,7 +535,6 @@ export class InfiniteGridEngine {
     const isOverclock = now < this.overclockUntil;
     const globalMult = isOverclock ? 2.0 : 1.0;
 
-    // Update buildings
     this.buildings.forEach((b, k) => {
       const { gx, gy } = parseKey(k);
       if (b.id === 'core') {
@@ -628,12 +552,8 @@ export class InfiniteGridEngine {
         if (b.produceTimer >= meta.intervalSec) {
           b.produceTimer -= meta.intervalSec;
           let amount = Math.round(meta.produce * lvScale);
-          if (b.id === 'miner' && syn.terrain === 'vein') {
-            amount *= 2;
-          }
-          if (b.id === 'processor') {
-            amount += syn.connectedMiners * 2;
-          }
+          if (b.id === 'miner' && syn.terrain === 'vein') amount *= 2;
+          if (b.id === 'processor') amount += syn.connectedMiners * 2;
           this.callbacks.onGainPixels?.(amount);
 
           const target = this.findPacketTarget(gx, gy, b.id);
@@ -652,147 +572,40 @@ export class InfiniteGridEngine {
             color: meta.color,
             life: 0.75
           });
-        }
-      } else if (b.id === 'amplifier') {
-        b.angle += dt * 0.9 * globalMult;
-      } else if (meta.role === 'combat') {
-        b.cooldown = Math.max(0, (b.cooldown || 0) - dt * syn.speedMult * globalMult);
-        const rangePx = meta.range * TILE_SIZE;
-        const bx = gx * TILE_SIZE;
-        const by = gy * TILE_SIZE;
 
-        // Acquire target: living enemies first, then nearby enemy nests
-        let target = null;
-        let bestDist = rangePx;
-
-        this.enemies.forEach((en) => {
-          const d = Math.hypot(en.wx - bx, en.wy - by);
-          if (d <= bestDist) {
-            bestDist = d;
-            target = { kind: 'enemy', ref: en, wx: en.wx, wy: en.wy };
-          }
-        });
-
-        if (!target) {
-          // Check adjacent/nearby locked enemy nests within range
-          const rTiles = Math.ceil(meta.range);
-          for (let dy = -rTiles; dy <= rTiles; dy++) {
-            for (let dx = -rTiles; dx <= rTiles; dx++) {
+          // Miner adjacent to crystal mines it with a laser!
+          if (b.id === 'miner') {
+            const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (const [dx, dy] of dirs) {
               const nx = gx + dx;
               const ny = gy + dy;
               const nk = keyOf(nx, ny);
-              if (this.unlocked.has(nk)) continue;
-              if (this.getTileTerrain(nx, ny) !== 'enemy_nest') continue;
-              const nwx = nx * TILE_SIZE;
-              const nwy = ny * TILE_SIZE;
-              const d = Math.hypot(nwx - bx, nwy - by);
-              if (d <= bestDist) {
-                bestDist = d;
-                target = { kind: 'nest', key: nk, gx: nx, gy: ny, wx: nwx, wy: nwy };
+              if (!this.unlocked.has(nk) && this.getTileTerrain(nx, ny) === 'crystal') {
+                this.beams.push({
+                  x1: gx * TILE_SIZE,
+                  y1: gy * TILE_SIZE,
+                  x2: nx * TILE_SIZE,
+                  y2: ny * TILE_SIZE,
+                  color: '#f472b6',
+                  life: 0.2,
+                  maxLife: 0.2,
+                  width: 2.2
+                });
+                this.damageCrystal(nk, nx, ny, 3 + b.lv, '#f472b6');
+                break;
               }
             }
           }
         }
-
-        if (target) {
-          const desired = Math.atan2(target.wy - by, target.wx - bx) + Math.PI / 2;
-          b.angle = desired;
-
-          if (b.cooldown <= 0) {
-            b.cooldown = meta.intervalSec;
-            const dmg = Math.round(meta.damage * lvScale);
-
-            if (b.id === 'turret_laser') {
-              this.beams.push({
-                x1: bx,
-                y1: by,
-                x2: target.wx,
-                y2: target.wy,
-                color: meta.color,
-                life: 0.18,
-                maxLife: 0.18,
-                width: 3
-              });
-              this.applyTargetDamage(target, dmg, meta.color);
-            } else {
-              this.projectiles.push({
-                wx: bx,
-                wy: by,
-                target,
-                speed: 320,
-                dmg,
-                color: meta.color
-              });
-            }
-          }
-        }
+      } else if (b.id === 'amplifier') {
+        b.angle += dt * 0.9 * globalMult;
       }
     });
 
-    // Update packets
     for (let i = this.packets.length - 1; i >= 0; i--) {
-      const p = this.packets[i];
-      p.t += dt * 1.8;
-      if (p.t >= 1) this.packets.splice(i, 1);
+      this.packets[i].t += dt * 1.8;
+      if (this.packets[i].t >= 1) this.packets.splice(i, 1);
     }
-
-    // Update projectiles
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const pr = this.projectiles[i];
-      const tx = pr.target.kind === 'enemy' ? pr.target.ref.wx : pr.target.wx;
-      const ty = pr.target.kind === 'enemy' ? pr.target.ref.wy : pr.target.wy;
-      const dx = tx - pr.wx;
-      const dy = ty - pr.wy;
-      const d = Math.hypot(dx, dy);
-      if (d < 12) {
-        this.applyTargetDamage(pr.target, pr.dmg, pr.color);
-        this.projectiles.splice(i, 1);
-      } else {
-        pr.wx += (dx / d) * pr.speed * dt;
-        pr.wy += (dy / d) * pr.speed * dt;
-      }
-    }
-
-    // Update enemies
-    for (let i = this.enemies.length - 1; i >= 0; i--) {
-      const en = this.enemies[i];
-      if (en.hp <= 0) {
-        this.callbacks.onGainPixels?.(en.reward);
-        this.ripples.push({ wx: en.wx, wy: en.wy, r: 4, maxR: 26, color: '#ef476f', alpha: 1 });
-        this.enemies.splice(i, 1);
-        continue;
-      }
-      const dx = -en.wx;
-      const dy = -en.wy;
-      const d = Math.hypot(dx, dy);
-      if (d < 18) {
-        this.coreHp = Math.max(0, this.coreHp - 10);
-        this.ripples.push({ wx: 0, wy: 0, r: 10, maxR: 48, color: '#ef476f', alpha: 1 });
-        this.enemies.splice(i, 1);
-        if (this.coreHp <= 0) {
-          this.enemies = [];
-          this.waveActive = false;
-          this.coreHp = this.coreMaxHp;
-          this.callbacks.onWaveUpdate?.({ wave: this.wave, active: false });
-          this.callbacks.onToast?.('코어 방어 실패 — 재정비 완료', 'error');
-          break;
-        }
-      } else {
-        en.angle = Math.atan2(dy, dx);
-        en.wx += (dx / d) * en.speed * dt;
-        en.wy += (dy / d) * en.speed * dt;
-      }
-    }
-
-    if (this.waveActive && this.enemies.length === 0) {
-      this.waveActive = false;
-      const bonus = 10 + this.wave * 5;
-      this.callbacks.onGainPixels?.(bonus);
-      this.callbacks.onWaveUpdate?.({ wave: this.wave, active: false });
-      this.callbacks.onToast?.(`웨이브 ${this.wave} 방어 완료 (+${bonus} PX)`, 'success');
-    }
-
-    // Update beams, ripples, floatingTexts
     for (let i = this.beams.length - 1; i >= 0; i--) {
       this.beams[i].life -= dt;
       if (this.beams[i].life <= 0) this.beams.splice(i, 1);
@@ -813,48 +626,11 @@ export class InfiniteGridEngine {
     this.callbacks.onOverclockTick?.(Math.max(0, Math.ceil((this.overclockUntil - now) / 1000)));
   }
 
-  applyTargetDamage(target, dmg, color) {
-    if (target.kind === 'enemy') {
-      target.ref.hp -= dmg;
-      this.floatingTexts.push({
-        wx: target.ref.wx,
-        wy: target.ref.wy - 10,
-        text: `-${dmg}`,
-        color,
-        life: 0.45
-      });
-    } else if (target.kind === 'nest') {
-      if (this.clearedNests.has(target.key)) return;
-      const maxHp = 25 + (Math.abs(target.gx) + Math.abs(target.gy)) * 5;
-      const cur = this.nestHp.has(target.key) ? this.nestHp.get(target.key) : maxHp;
-      const next = cur - dmg;
-      this.floatingTexts.push({
-        wx: target.wx,
-        wy: target.wy - 10,
-        text: `-${dmg}`,
-        color,
-        life: 0.45
-      });
-      if (next <= 0) {
-        this.nestHp.delete(target.key);
-        this.clearedNests.add(target.key);
-        this.unlocked.add(target.key);
-        this.ripples.push({ wx: target.wx, wy: target.wy, r: 10, maxR: 72, color: '#ffd166', alpha: 1 });
-        this.callbacks.onGainPixels?.(25);
-        this.callbacks.onToast?.('적 거점 파괴 (+25 PX · 타일 해금)', 'success');
-        this.emitChange();
-      } else {
-        this.nestHp.set(target.key, next);
-      }
-    }
-  }
-
   render(now) {
     const ctx = this.ctx;
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 1. Background
     ctx.fillStyle = '#111528';
     ctx.fillRect(0, 0, this.width, this.height);
 
@@ -863,7 +639,6 @@ export class InfiniteGridEngine {
     ctx.scale(this.zoom, this.zoom);
     ctx.translate(-this.camX, -this.camY);
 
-    // Visible grid bounds
     const halfW = this.width / (2 * this.zoom);
     const halfH = this.height / (2 * this.zoom);
     const minGx = Math.floor((this.camX - halfW) / TILE_SIZE) - 1;
@@ -871,7 +646,6 @@ export class InfiniteGridEngine {
     const minGy = Math.floor((this.camY - halfH) / TILE_SIZE) - 1;
     const maxGy = Math.ceil((this.camY + halfH) / TILE_SIZE) + 1;
 
-    // 2. Subtle infinite grid lines & dots
     ctx.strokeStyle = '#1b223d';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -887,7 +661,6 @@ export class InfiniteGridEngine {
     }
     ctx.stroke();
 
-    // 3. Draw unlocked & frontier locked tiles
     for (let gy = minGy; gy <= maxGy; gy++) {
       for (let gx = minGx; gx <= maxGx; gx++) {
         const k = keyOf(gx, gy);
@@ -910,21 +683,21 @@ export class InfiniteGridEngine {
           } else if (terrain === 'boost') {
             this.drawPolygon(ctx, cx, cy, 13, 4, 0, 'rgba(255, 209, 102, 0.14)', '#ffd166', 1.2);
           }
-        } else if (this.isAdjacentToUnlocked(gx, gy) || terrain === 'enemy_nest') {
-          if (terrain === 'enemy_nest') {
-            ctx.fillStyle = '#241425';
+        } else if (this.isAdjacentToUnlocked(gx, gy) || terrain === 'crystal') {
+          if (terrain === 'crystal') {
+            ctx.fillStyle = '#23162b';
             ctx.fillRect(cx - half, cy - half, half * 2, half * 2);
-            ctx.strokeStyle = '#ef476f';
+            ctx.strokeStyle = '#f472b6';
             ctx.lineWidth = 1.5;
             ctx.strokeRect(cx - half, cy - half, half * 2, half * 2);
-            this.drawPolygon(ctx, cx, cy, 15, 6, now * 0.0008, '#111528', '#ef476f', 2.2);
+            this.drawPolygon(ctx, cx, cy, 15, 6, now * 0.0007, '#111528', '#f472b6', 2.2);
 
-            const maxHp = 25 + (Math.abs(gx) + Math.abs(gy)) * 5;
-            const cur = this.nestHp.has(k) ? this.nestHp.get(k) : maxHp;
+            const maxHp = 25 + (Math.abs(gx) + Math.abs(gy)) * 6;
+            const cur = this.crystalHp.has(k) ? this.crystalHp.get(k) : maxHp;
             if (cur < maxHp) {
               ctx.fillStyle = '#000';
               ctx.fillRect(cx - 18, cy + 19, 36, 4);
-              ctx.fillStyle = '#ef476f';
+              ctx.fillStyle = '#f472b6';
               ctx.fillRect(cx - 18, cy + 19, 36 * Math.max(0, cur / maxHp), 4);
             }
           } else if (this.isAdjacentToUnlocked(gx, gy)) {
@@ -950,7 +723,6 @@ export class InfiniteGridEngine {
       }
     }
 
-    // 4. Connection lines (Resource routes & Amplifier links)
     this.buildings.forEach((b, k) => {
       const { gx, gy } = parseKey(k);
       const x1 = gx * TILE_SIZE;
@@ -984,7 +756,6 @@ export class InfiniteGridEngine {
       }
     });
 
-    // 5. Flowing resource packets
     this.packets.forEach((p) => {
       const px = p.x1 + (p.x2 - p.x1) * p.t;
       const py = p.y1 + (p.y2 - p.y1) * p.t;
@@ -992,29 +763,11 @@ export class InfiniteGridEngine {
       ctx.fillRect(px - 3.5, py - 3.5, 7, 7);
     });
 
-    // 6. Selected building range ring
-    if (this.selectedKey && this.buildings.has(this.selectedKey)) {
-      const b = this.buildings.get(this.selectedKey);
-      const meta = getShopItemById(b.id);
-      if (meta && meta.range > 0) {
-        const { gx, gy } = parseKey(this.selectedKey);
-        ctx.strokeStyle = meta.color;
-        ctx.globalAlpha = 0.35;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(gx * TILE_SIZE, gy * TILE_SIZE, meta.range * TILE_SIZE, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-    }
-
-    // 7. Buildings
     this.buildings.forEach((b, k) => {
       const { gx, gy } = parseKey(k);
       this.drawBuilding(ctx, gx * TILE_SIZE, gy * TILE_SIZE, b);
     });
 
-    // 8. Placement ghost preview
     if (this.placementItemId && this.hoverTile) {
       const hk = keyOf(this.hoverTile.gx, this.hoverTile.gy);
       const canPlace = this.unlocked.has(hk) && !this.buildings.has(hk);
@@ -1024,43 +777,10 @@ export class InfiniteGridEngine {
         const hy = this.hoverTile.gy * TILE_SIZE;
         ctx.save();
         ctx.globalAlpha = canPlace ? 0.65 : 0.25;
-        if (meta.range > 0) {
-          ctx.strokeStyle = canPlace ? meta.color : '#ef476f';
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.arc(hx, hy, meta.range * TILE_SIZE, 0, Math.PI * 2);
-          ctx.stroke();
-        }
         this.drawBuilding(ctx, hx, hy, { id: meta.id, lv: 1, angle: 0 });
         ctx.restore();
       }
     }
-
-    // 9. Enemies
-    this.enemies.forEach((en) => {
-      ctx.save();
-      ctx.translate(en.wx, en.wy);
-      ctx.rotate(en.angle);
-      if (en.type === 'triangle') {
-        this.drawPolygon(ctx, 0, 0, 11, 3, 0, '#111528', '#ef476f', 2.2);
-      } else {
-        this.drawPolygon(ctx, 0, 0, 12, 4, Math.PI / 4, '#111528', '#fb923c', 2.4);
-      }
-      ctx.restore();
-
-      ctx.fillStyle = '#000';
-      ctx.fillRect(en.wx - 12, en.wy - 18, 24, 4);
-      ctx.fillStyle = '#ef476f';
-      ctx.fillRect(en.wx - 12, en.wy - 18, 24 * Math.max(0, en.hp / en.maxHp), 4);
-    });
-
-    // 10. Projectiles & Beams
-    this.projectiles.forEach((pr) => {
-      ctx.fillStyle = pr.color;
-      ctx.beginPath();
-      ctx.arc(pr.wx, pr.wy, 4, 0, Math.PI * 2);
-      ctx.fill();
-    });
 
     this.beams.forEach((bm) => {
       ctx.save();
@@ -1074,7 +794,6 @@ export class InfiniteGridEngine {
       ctx.restore();
     });
 
-    // 11. Ripples & Floating Texts
     this.ripples.forEach((rp) => {
       ctx.save();
       ctx.globalAlpha = Math.max(0, rp.alpha);
@@ -1129,12 +848,6 @@ export class InfiniteGridEngine {
       ctx.lineWidth = 2.6;
       ctx.strokeRect(cx - 20, cy - 20, 40, 40);
       this.drawPolygon(ctx, cx, cy, 12, 4, b.angle || 0, '#ffd166', '#000', 1.5);
-      if (this.waveActive) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(cx - 18, cy + 23, 36, 4);
-        ctx.fillStyle = '#10b981';
-        ctx.fillRect(cx - 18, cy + 23, 36 * (this.coreHp / this.coreMaxHp), 4);
-      }
       return;
     }
 
@@ -1165,35 +878,6 @@ export class InfiniteGridEngine {
       ctx.beginPath();
       ctx.arc(cx, cy, 7, 0, Math.PI * 2);
       ctx.stroke();
-    } else if (b.id === 'turret_basic') {
-      ctx.fillStyle = '#12172a';
-      ctx.beginPath();
-      ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.4;
-      ctx.stroke();
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(b.angle || 0);
-      ctx.fillStyle = color;
-      ctx.fillRect(-3, -19, 6, 15);
-      ctx.beginPath();
-      ctx.arc(0, 0, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else if (b.id === 'turret_laser') {
-      this.drawPolygon(ctx, cx, cy, 18, 3, -Math.PI / 2, '#12172a', color, 2.4);
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(b.angle || 0);
-      ctx.fillStyle = color;
-      ctx.fillRect(-2, -21, 4, 17);
-      ctx.beginPath();
-      ctx.arc(0, 0, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     }
 
     if ((b.lv || 1) > 1) {

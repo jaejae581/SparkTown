@@ -315,7 +315,7 @@
        ==================================================== -->
   <main id="view-game" class="view-section">
     <div class="game-split-layout">
-      <!-- 좌측 패널: 무한 격자 캔버스 (Infinitode/Mindustry 스타일) -->
+      <!-- 좌측 패널: 무한 격자 마을 & 던전 군단전 -->
       <section class="retro-window panel-box town-panel">
         <div class="battle-top-bar">
           <div class="battle-stat-group">
@@ -335,42 +335,91 @@
           </div>
           <div class="battle-mode-actions">
             <button type="button" id="btn-grid-center" class="btn-secondary btn-sm">중앙 복귀</button>
-            <button type="button" id="btn-start-wave" class="btn-danger btn-sm">웨이브 호출</button>
+            <button type="button" id="btn-enter-dungeon" class="btn-danger btn-sm">던전 입장</button>
+            <button type="button" id="btn-exit-dungeon" class="btn-secondary btn-sm hidden">마을 복귀</button>
           </div>
         </div>
 
         <div id="battle-stage" class="battle-stage grid-stage">
-          <canvas id="infinitode-canvas" class="infinitode-canvas"></canvas>
+          <!-- 마을: 무한 격자 캔버스 -->
+          <div id="town-stage-wrap" class="stage-layer">
+            <canvas id="infinitode-canvas" class="infinitode-canvas"></canvas>
 
-          <!-- 배치 모드 안내 바 -->
-          <div id="grid-placement-bar" class="grid-placement-bar hidden">
-            <span id="grid-placement-text" class="grid-placement-text">배치 중</span>
-            <button type="button" id="btn-cancel-placement" class="btn-secondary btn-sm">취소</button>
+            <div id="grid-placement-bar" class="grid-placement-bar hidden">
+              <span id="grid-placement-text" class="grid-placement-text">배치 중</span>
+              <button type="button" id="btn-cancel-placement" class="btn-secondary btn-sm">취소</button>
+            </div>
+
+            <div id="grid-inspector-bar" class="grid-inspector-bar retro-window hidden">
+              <div class="inspector-meta">
+                <strong id="inspector-name" class="inspector-name">-</strong>
+                <span id="inspector-lv" class="sys-badge tabular-nums">Lv.1</span>
+                <span id="inspector-stats" class="inspector-stats tabular-nums">-</span>
+              </div>
+              <div class="inspector-actions">
+                <button type="button" id="btn-inspector-upgrade" class="btn-primary btn-sm">업그레이드</button>
+                <button type="button" id="btn-inspector-demolish" class="btn-danger btn-sm">철거</button>
+              </div>
+            </div>
+
+            <div class="grid-hint-chip">드래그 이동 · 휠 확대 · 인접 칸 클릭 해금</div>
           </div>
 
-          <!-- 선택된 건물 상태/업그레이드 바 -->
-          <div id="grid-inspector-bar" class="grid-inspector-bar retro-window hidden">
-            <div class="inspector-meta">
-              <strong id="inspector-name" class="inspector-name">-</strong>
-              <span id="inspector-lv" class="sys-badge tabular-nums">Lv.1</span>
-              <span id="inspector-stats" class="inspector-stats tabular-nums">-</span>
+          <!-- 던전: We March As One 스타일 도형 군단전 -->
+          <div id="army-stage-wrap" class="stage-layer hidden">
+            <div class="army-wave-bar">
+              <div id="army-wave-tabs" class="army-wave-tabs"></div>
+              <div class="battle-pill army-cost-pill">
+                <span class="battle-pill-label">코스트</span>
+                <span id="army-cost-text" class="battle-pill-val tabular-nums">0 / 24</span>
+              </div>
             </div>
-            <div class="inspector-actions">
-              <button type="button" id="btn-inspector-upgrade" class="btn-primary btn-sm">업그레이드</button>
-              <button type="button" id="btn-inspector-demolish" class="btn-danger btn-sm">철거</button>
+
+            <canvas id="army-canvas" class="army-canvas"></canvas>
+
+            <div class="army-bottom-bar">
+              <div class="army-brush-group" id="army-brush-group">
+                <button type="button" class="army-brush-btn active" data-army-brush="circle">원 (1)</button>
+                <button type="button" class="army-brush-btn" data-army-brush="square">사각 (3)</button>
+                <button type="button" class="army-brush-btn" data-army-brush="triangle">삼각 (3)</button>
+                <button type="button" class="army-brush-btn" data-army-brush="diamond">마름모 (5)</button>
+                <button type="button" class="army-brush-btn" data-army-brush="pentagon">오각 (12)</button>
+                <button type="button" class="army-brush-btn" data-army-brush="hexagon">육각 (15)</button>
+                <button type="button" class="army-brush-btn" data-army-brush="eraser">지우개</button>
+              </div>
+              <div class="army-action-group">
+                <button type="button" id="btn-army-clear" class="btn-secondary btn-sm">초기화</button>
+                <button type="button" id="btn-army-fight" class="btn-green btn-sm">전투 시작</button>
+              </div>
+            </div>
+
+            <!-- 전투 결과 오버레이 -->
+            <div id="army-result-overlay" class="battle-result-overlay hidden">
+              <div class="battle-result-card retro-window">
+                <div class="window-header">
+                  <span id="army-result-tag" class="sys-tag">■ CLEAR</span>
+                </div>
+                <div class="battle-result-body">
+                  <div id="army-result-title" class="battle-result-title">웨이브 승리</div>
+                  <div id="army-result-stats" class="battle-result-stats tabular-nums"></div>
+                  <div class="battle-result-actions">
+                    <button type="button" id="btn-army-retry" class="btn-primary">다시 배치</button>
+                    <button type="button" id="btn-army-next" class="btn-green hidden">다음 웨이브</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
-
-          <div class="grid-hint-chip">드래그 이동 · 휠 확대 · 인접 칸 클릭 해금</div>
         </div>
       </section>
 
-      <!-- 우측 패널: 설정 톱니 + 문제 풀기 / 상점 탭 -->
+      <!-- 우측 패널: 설정 톱니 + 문제 풀기 / 건설 / 병영 탭 -->
       <section class="retro-window panel-box math-panel">
         <div class="window-header right-panel-header">
           <div class="right-tab-bar">
             <button type="button" class="right-tab-btn active" data-right-tab="math">문제 풀기</button>
-            <button type="button" class="right-tab-btn" data-right-tab="shop">상점</button>
+            <button type="button" class="right-tab-btn" data-right-tab="shop">건설</button>
+            <button type="button" class="right-tab-btn" data-right-tab="barracks">병영</button>
           </div>
           <button type="button" id="btn-open-settings" class="btn-icon-gear" aria-label="설정">
             <img src="https://api.iconify.design/pixelarticons/sliders.svg?color=%2394a3b8" alt="설정" width="18" height="18" />
@@ -451,7 +500,7 @@
           </div>
         </div>
 
-        <!-- 탭 2: 상점 (좌 2/3 목록 · 우 1/3 미리보기/설명/구매) -->
+        <!-- 탭 2: 건설 (좌 2/3 목록 · 우 1/3 미리보기/설명/배치) -->
         <div id="panel-tab-shop" class="shop-box hidden">
           <div class="shop-split">
             <div class="shop-list-pane">
@@ -464,13 +513,25 @@
               <div class="shop-info-box">
                 <div class="shop-info-head">
                   <strong id="shop-detail-name" class="shop-detail-name">-</strong>
-                  <span id="shop-detail-price" class="shop-detail-price tabular-nums">0 콩</span>
+                  <span id="shop-detail-price" class="shop-detail-price tabular-nums">0 PX</span>
                 </div>
                 <p id="shop-detail-desc" class="shop-detail-desc"></p>
-                <button type="button" id="btn-shop-buy" class="btn-primary btn-full">구매</button>
+                <button type="button" id="btn-shop-buy" class="btn-primary btn-full">배치 선택</button>
               </div>
             </div>
           </div>
+        </div>
+
+        <!-- 탭 3: 병영 (배치 코스트 상한 & 병종 업그레이드) -->
+        <div id="panel-tab-barracks" class="barracks-box hidden">
+          <div class="barracks-cap-card">
+            <div class="barracks-cap-info">
+              <strong class="barracks-cap-title">부대 배치 코스트 상한</strong>
+              <span id="barracks-cap-value" class="barracks-cap-value tabular-nums">24 코스트</span>
+            </div>
+            <button type="button" id="btn-upgrade-cost-cap" class="btn-primary btn-sm">상한 +6 (20 PX)</button>
+          </div>
+          <div id="barracks-unit-list" class="barracks-unit-list"></div>
         </div>
       </section>
     </div>

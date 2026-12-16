@@ -2819,3 +2819,224 @@ button:disabled {
 #overclock-pill .battle-pill-val {
   color: var(--primary-color);
 }
+
+/* ====================================================
+   던전 군단전 (.stage-layer / .army-*) & 병영 탭 (.barracks-*)
+   ==================================================== */
+.stage-layer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-layer.hidden {
+  display: none;
+}
+
+.army-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.army-wave-bar {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.army-wave-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.army-wave-btn {
+  padding: 5px 10px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.army-wave-btn.active {
+  background: var(--primary-color);
+  color: var(--text-dark);
+}
+
+.army-wave-btn.is-cleared {
+  border-color: var(--accent-mint);
+}
+
+.army-wave-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.army-cost-pill {
+  pointer-events: auto;
+}
+
+.army-bottom-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  z-index: 10;
+  flex-wrap: wrap;
+}
+
+.army-brush-group,
+.army-action-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.army-brush-btn {
+  padding: 6px 10px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.army-brush-btn.active {
+  background: var(--primary-color);
+  color: var(--text-dark);
+}
+
+.barracks-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  overflow-y: auto;
+}
+
+.barracks-box.hidden {
+  display: none;
+}
+
+.barracks-cap-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+}
+
+.barracks-cap-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.barracks-cap-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.barracks-cap-value {
+  font-size: 1rem;
+  font-weight: 900;
+  color: var(--primary-color);
+}
+
+.barracks-unit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.barracks-unit-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+}
+
+.barracks-unit-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.barracks-unit-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.barracks-unit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.barracks-unit-name {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.barracks-unit-stats {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-mint);
+}
+
+.barracks-unit-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  word-break: keep-all;
+}

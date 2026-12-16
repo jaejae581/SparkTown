@@ -20,6 +20,7 @@ export function getTotalPixelsFromCounts(counts) {
   return total;
 }
 
+// 마을 건설 아이템 (순수 자원 생산 및 시너지)
 export const SHOP_ITEMS = [
   {
     id: 'miner',
@@ -31,8 +32,7 @@ export const SHOP_ITEMS = [
     produce: 2,
     intervalSec: 5,
     range: 0,
-    damage: 0,
-    desc: '주기적으로 픽셀 자원을 채굴해 코어로 전송. 광맥 타일 위에서는 생산량 2배.'
+    desc: '주기적으로 픽셀을 채굴해 코어로 전송. 광맥 위에서는 생산량 2배, 인접 크리스탈 자동 채굴.'
   },
   {
     id: 'processor',
@@ -44,8 +44,7 @@ export const SHOP_ITEMS = [
     produce: 4,
     intervalSec: 6,
     range: 2.2,
-    damage: 0,
-    desc: '반경 내 채굴기 자원을 가공해 추가 픽셀 생성. 연결된 채굴기가 많을수록 효율 증가.'
+    desc: '반경 내 채굴기 자원을 가공해 추가 픽셀 생성. 연결된 채굴기당 +2 PX 보너스.'
   },
   {
     id: 'amplifier',
@@ -57,34 +56,7 @@ export const SHOP_ITEMS = [
     produce: 0,
     intervalSec: 0,
     range: 2.2,
-    damage: 0,
     desc: '반경 2.2칸 내 모든 건물과 링크로 연결되어 작동 속도 35% 증가.'
-  },
-  {
-    id: 'turret_basic',
-    kind: 'building',
-    role: 'combat',
-    name: '기본 포탑',
-    price: 14,
-    color: '#10b981',
-    produce: 0,
-    intervalSec: 0.9,
-    range: 2.8,
-    damage: 4,
-    desc: '사거리 내 적과 적 거점을 자동으로 조준 사격하는 기본 방어 포탑.'
-  },
-  {
-    id: 'turret_laser',
-    kind: 'building',
-    role: 'combat',
-    name: '레이저 포탑',
-    price: 32,
-    color: '#a78bfa',
-    produce: 0,
-    intervalSec: 1.5,
-    range: 3.6,
-    damage: 11,
-    desc: '긴 사거리에서 고출력 레이저 빔을 발사해 강한 적과 거점을 파괴.'
   }
 ];
 
@@ -96,7 +68,7 @@ export function getBuildingUpgradeCost(meta, currentLv = 1) {
   if (!meta) return null;
   const lv = Math.max(1, Number(currentLv) || 1);
   if (lv >= 5) return null;
-  return Math.round(meta.price * Math.pow(1.85, lv));
+  return Math.round(meta.price * Math.pow(1.9, lv));
 }
 
 export function getBuildingStatSummary(meta, lv = 1) {
@@ -111,10 +83,169 @@ export function getBuildingStatSummary(meta, lv = 1) {
   if (meta.id === 'amplifier') {
     return `연결 가속 +${Math.round(35 + (lv - 1) * 12)}% · 반경 ${meta.range}칸`;
   }
-  if (meta.role === 'combat') {
-    return `공격력 ${Math.round(meta.damage * scale)} · 사거리 ${meta.range}칸`;
-  }
   return '';
+}
+
+// 던전 병종 정의 (We March As One 원작 비율 · 6종 우선 구현, 카이트/셰브론은 추후 추가)
+export const ARMY_UNITS = [
+  {
+    id: 'circle',
+    name: '원',
+    role: '기본 보병',
+    cost: 1,
+    color: '#94a3b8',
+    baseHp: 10,
+    baseAtk: 4,
+    cooldown: 0.70,
+    rangeTiles: 0.75,
+    speedTiles: 3.0,
+    sizeScale: 1.0,
+    isBig: false,
+    atkType: 'melee',
+    aoeRadiusTiles: 0,
+    pierce: false,
+    bonusVs: {},
+    armor: { melee: 1.0, arrow: 1.0, shell: 1.0, bolt: 1.0, cavalry: 1.0 },
+    baseUpgradePrice: 10,
+    desc: '상성 없이 물량으로 전선을 채우는 저렴한 기본 보병.'
+  },
+  {
+    id: 'square',
+    name: '사각형',
+    role: '기본 방패병',
+    cost: 3,
+    color: '#38bdf8',
+    baseHp: 28,
+    baseAtk: 6,
+    cooldown: 0.90,
+    rangeTiles: 1.50,
+    speedTiles: 3.0,
+    sizeScale: 1.0,
+    isBig: false,
+    atkType: 'melee',
+    aoeRadiusTiles: 0,
+    pierce: false,
+    bonusVs: { diamond: 1.5 },
+    armor: { melee: 1.0, arrow: 0.70, shell: 1.0, bolt: 1.0, cavalry: 0.35 },
+    baseUpgradePrice: 15,
+    desc: '마름모(기병) 상대 1.5배 · 기병 돌격 -65%, 화살 -30% 방어.'
+  },
+  {
+    id: 'triangle',
+    name: '삼각형',
+    role: '기본 원거리',
+    cost: 3,
+    color: '#2dd4bf',
+    baseHp: 12,
+    baseAtk: 7,
+    cooldown: 2.47,
+    rangeTiles: 16.5,
+    speedTiles: 3.0,
+    sizeScale: 1.0,
+    isBig: false,
+    atkType: 'arrow',
+    aoeRadiusTiles: 0,
+    pierce: false,
+    bonusVs: { square: 1.75 },
+    armor: { melee: 1.0, arrow: 1.0, shell: 1.0, bolt: 1.0, cavalry: 1.0 },
+    baseUpgradePrice: 18,
+    desc: '사각형 상대 1.75배 데미지 · 긴 사거리의 화살 사격.'
+  },
+  {
+    id: 'diamond',
+    name: '마름모',
+    role: '기본 기병',
+    cost: 5,
+    color: '#ffd166',
+    baseHp: 40,
+    baseAtk: 11,
+    cooldown: 1.15,
+    rangeTiles: 1.40,
+    speedTiles: 5.0,
+    sizeScale: 1.4,
+    isBig: false,
+    atkType: 'cavalry',
+    aoeRadiusTiles: 0,
+    pierce: false,
+    bonusVs: { triangle: 1.5 },
+    armor: { melee: 1.0, arrow: 0.55, shell: 1.0, bolt: 1.0, cavalry: 1.0 },
+    baseUpgradePrice: 22,
+    desc: '빠른 이동 속도(5.0) · 삼각형 상대 1.5배, 화살 -45%.'
+  },
+  {
+    id: 'pentagon',
+    name: '오각형',
+    role: '중포병',
+    cost: 12,
+    color: '#fb923c',
+    baseHp: 200,
+    baseAtk: 10,
+    cooldown: 6.30,
+    rangeTiles: 40.0,
+    speedTiles: 3.0,
+    sizeScale: 3.0,
+    isBig: true,
+    atkType: 'shell',
+    aoeRadiusTiles: 2.8,
+    pierce: false,
+    bonusVs: {},
+    armor: { melee: 1.0, arrow: 1.0, shell: 1.0, bolt: 1.0, cavalry: 1.0 },
+    baseUpgradePrice: 35,
+    desc: '크기 3.0x · 초장거리에서 범위 폭발 포탄을 발사하는 중포병.'
+  },
+  {
+    id: 'hexagon',
+    name: '육각형',
+    role: '중장갑 보병',
+    cost: 15,
+    color: '#a78bfa',
+    baseHp: 1800,
+    baseAtk: 14,
+    cooldown: 1.20,
+    rangeTiles: 4.50,
+    speedTiles: 3.0,
+    sizeScale: 5.8,
+    isBig: true,
+    atkType: 'melee',
+    aoeRadiusTiles: 3.0,
+    pierce: false,
+    bonusVs: {},
+    armor: { melee: 0.80, arrow: 0.30, shell: 0.50, bolt: 1.20, cavalry: 0.30 },
+    baseUpgradePrice: 40,
+    desc: '크기 5.8x 거대 보병 · 화살·기병 70% 감쇄, 범위 휩쓸기 공격.'
+  }
+];
+
+export function getArmyUnitById(id) {
+  return ARMY_UNITS.find((u) => u.id === id) || null;
+}
+
+export function getArmyUnitStats(unit, lv = 1) {
+  const safeLv = Math.max(1, Number(lv) || 1);
+  const mult = 1 + (safeLv - 1) * 0.25;
+  return {
+    hp: Math.round(unit.baseHp * mult),
+    atk: Math.round(unit.baseAtk * mult),
+    cooldown: unit.cooldown,
+    rangeTiles: unit.rangeTiles,
+    speedTiles: unit.speedTiles
+  };
+}
+
+export function getArmyUnitUpgradeCost(unit, currentLv = 1) {
+  const lv = Math.max(1, Number(currentLv) || 1);
+  if (lv >= 10) return null;
+  return Math.round(unit.baseUpgradePrice * Math.pow(1.6, lv - 1));
+}
+
+export function getMaxCostForLevel(lv = 1) {
+  return 30 + (Math.max(1, Number(lv) || 1) - 1) * 10;
+}
+
+export function getCostCapUpgradePrice(currentLv = 1) {
+  const lv = Math.max(1, Number(currentLv) || 1);
+  if (lv >= 12) return null;
+  return Math.round(20 * Math.pow(1.6, lv - 1));
 }
 
 export function createGeometricIconSvg(id, color = '#2dd4bf', size = 36) {
@@ -149,35 +280,68 @@ export function createGeometricIconSvg(id, color = '#2dd4bf', size = 36) {
       stroke: color,
       'stroke-width': '3'
     });
-    addEl('polygon', {
-      points: '24,13 34,31 14,31',
-      fill: 'none',
-      stroke: color,
-      'stroke-width': '2.5'
-    });
+    addEl('polygon', { points: '24,13 34,31 14,31', fill: 'none', stroke: color, 'stroke-width': '2.5' });
     addEl('circle', { cx: '24', cy: '25', r: '3', fill: color });
   } else if (id === 'amplifier') {
-    addEl('polygon', {
-      points: '24,5 43,24 24,43 5,24',
-      fill: '#12172a',
-      stroke: color,
-      'stroke-width': '3'
-    });
+    addEl('polygon', { points: '24,5 43,24 24,43 5,24', fill: '#12172a', stroke: color, 'stroke-width': '3' });
     addEl('circle', { cx: '24', cy: '24', r: '7', fill: 'none', stroke: color, 'stroke-width': '2.5' });
     addEl('circle', { cx: '24', cy: '24', r: '3', fill: color });
-  } else if (id === 'turret_basic') {
-    addEl('circle', { cx: '24', cy: '24', r: '15', fill: '#12172a', stroke: color, 'stroke-width': '3' });
-    addEl('rect', { x: '22', y: '5', width: '4', height: '16', fill: color });
+  } else if (id === 'circle') {
+    addEl('circle', { cx: '24', cy: '24', r: '14', fill: '#12172a', stroke: color, 'stroke-width': '3.5' });
     addEl('circle', { cx: '24', cy: '24', r: '6', fill: color });
-  } else if (id === 'turret_laser') {
+  } else if (id === 'square') {
+    addEl('rect', { x: '10', y: '10', width: '28', height: '28', fill: '#12172a', stroke: color, 'stroke-width': '3.5' });
+    addEl('rect', { x: '18', y: '18', width: '12', height: '12', fill: color });
+  } else if (id === 'triangle') {
+    addEl('polygon', { points: '24,7 41,39 7,39', fill: '#12172a', stroke: color, 'stroke-width': '3.5' });
+    addEl('polygon', { points: '24,18 32,33 16,33', fill: color });
+  } else if (id === 'diamond') {
+    // 원작 기병: 날렵하게 길쭉한 마름모
+    addEl('polygon', { points: '24,4 35,24 24,44 13,24', fill: '#12172a', stroke: color, 'stroke-width': '3.2' });
+    addEl('polygon', { points: '24,13 30,24 24,35 18,24', fill: color });
+  } else if (id === 'pentagon') {
     addEl('polygon', {
-      points: '24,7 41,38 7,38',
+      points: '24,6 42,19 35,40 13,40 6,19',
+      fill: '#12172a',
+      stroke: color,
+      'stroke-width': '3.2'
+    });
+    addEl('circle', { cx: '24', cy: '25', r: '5.5', fill: color });
+  } else if (id === 'hexagon') {
+    addEl('polygon', {
+      points: '24,5 41,14.5 41,33.5 24,43 7,33.5 7,14.5',
+      fill: '#12172a',
+      stroke: color,
+      'stroke-width': '3.5'
+    });
+    addEl('polygon', {
+      points: '24,14 33,19 33,29 24,34 15,29 15,19',
+      fill: color
+    });
+  } else if (id === 'kite') {
+    // 첨부 이미지 스타일: 이중 길쭉 마름모
+    addEl('polygon', {
+      points: '24,4 38,24 24,44 10,24',
       fill: '#12172a',
       stroke: color,
       'stroke-width': '3'
     });
-    addEl('rect', { x: '22.5', y: '4', width: '3', height: '20', fill: color });
-    addEl('circle', { cx: '24', cy: '27', r: '4.5', fill: color });
+    addEl('polygon', {
+      points: '24,11 33,24 24,37 15,24',
+      fill: color
+    });
+  } else if (id === 'chevron') {
+    // 첨부 이미지 스타일: 이중 V자 갈매기
+    addEl('polygon', {
+      points: '7,12 24,29 41,12 41,23 24,40 7,23',
+      fill: '#12172a',
+      stroke: color,
+      'stroke-width': '2.8'
+    });
+    addEl('polygon', {
+      points: '13,15 24,26 35,15 35,21 24,32 13,21',
+      fill: color
+    });
   } else {
     addEl('rect', { x: '10', y: '10', width: '28', height: '28', fill: '#12172a', stroke: color, 'stroke-width': '3' });
   }
