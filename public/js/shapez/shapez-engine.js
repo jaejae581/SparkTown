@@ -951,16 +951,34 @@ export class ShapezEngine {
       }
     });
 
-    // 벨트 위 아이템 렌더링
+    // 벨트 위 아이템 렌더링 (90도 커브 궤적 포함)
     this.buildings.forEach((b) => {
       if (b.isSecondary || !b.item) return;
       if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
       if (b.type === 'belt' || b.type === 'balancer' || b.type === 'tunnel') {
         const sx = toScreenX(b.tx);
         const sy = toScreenY(b.ty);
-        const offset = (b.progress - 0.5) * tilePx;
-        const ix = sx + tilePx / 2 + DIR_DX[b.dir] * offset;
-        const iy = sy + tilePx / 2 + DIR_DY[b.dir] * offset;
+        const cx = sx + tilePx / 2;
+        const cy = sy + tilePx / 2;
+        const turn = b.type === 'belt' ? this.getBeltTurn(b) : 'straight';
+        let lx = 0;
+        let ly = (0.5 - b.progress) * tilePx;
+        if (turn === 'left') {
+          const half = tilePx / 2;
+          const ang = (Math.PI / 2) * (1 - b.progress);
+          lx = -half + half * Math.cos(ang);
+          ly = -half + half * Math.sin(ang);
+        } else if (turn === 'right') {
+          const half = tilePx / 2;
+          const ang = (Math.PI / 2) * (1 + b.progress);
+          lx = half + half * Math.cos(ang);
+          ly = -half + half * Math.sin(ang);
+        }
+        const rad = (b.dir * Math.PI) / 2;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const ix = cx + lx * cos - ly * sin;
+        const iy = cy + lx * sin + ly * cos;
         drawItemCached(ctx, b.item, ix, iy, tilePx * 0.56);
       }
     });
@@ -1025,35 +1043,135 @@ export class ShapezEngine {
     }
   }
 
+  hasFeederFrom(tx, ty, fromDir) {
+    const nx = tx + DIR_DX[fromDir];
+    const ny = ty + DIR_DY[fromDir];
+    const nb = this.buildings.get(keyOf(nx, ny));
+    if (!nb) return false;
+    const towardDir = getBackDir(fromDir);
+    if (nb.isSecondary) {
+      return nb.dir === towardDir;
+    }
+    if (nb.type === 'trash') return false;
+    if (nb.type === 'balancer') {
+      return nb.dir === towardDir || getRightDir(nb.dir) === towardDir;
+    }
+    return nb.dir === towardDir;
+  }
+
+  getBeltTurn(b) {
+    const backDir = getBackDir(b.dir);
+    if (this.hasFeederFrom(b.tx, b.ty, backDir)) return 'straight';
+    const leftDir = getLeftDir(b.dir);
+    const rightDir = getRightDir(b.dir);
+    const fromLeft = this.hasFeederFrom(b.tx, b.ty, leftDir);
+    const fromRight = this.hasFeederFrom(b.tx, b.ty, rightDir);
+    if (fromLeft && !fromRight) return 'left';
+    if (fromRight && !fromLeft) return 'right';
+    return 'straight';
+  }
+
   drawBelt(ctx, b, sx, sy, tilePx) {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
+    const half = tilePx / 2;
     const trackW = tilePx * 0.62;
+    const turn = this.getBeltTurn(b);
+
+    const beltMult = getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * 2.2 * beltMult) % 1; // 0..1, 1칸당 2개 쉐브론(0.5 간격)과 정확히 동기화
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate((b.dir * Math.PI) / 2);
 
-    ctx.fillStyle = '#252f4f';
-    ctx.fillRect(-trackW / 2, -tilePx / 2, trackW, tilePx);
-    ctx.strokeStyle = '#0c1020';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(-trackW / 2, -tilePx / 2, trackW, tilePx);
+    // 타일 경계 클리핑 (인접 벨트와 틈 없이 딱 맞물리게)
+    ctx.beginPath();
+    ctx.rect(-half - 0.5, -half - 0.5, tilePx + 1, tilePx + 1);
+    ctx.clip();
 
-    // 움직이는 화살표 쉐브론
-    const beltMult = getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phase = ((this.animClock * 1.4 * beltMult) % 1) * tilePx;
-    ctx.strokeStyle = '#5f71a6';
-    ctx.lineWidth = Math.max(2, tilePx * 0.06);
-    for (let y = -tilePx * 0.6; y <= tilePx * 0.6; y += tilePx * 0.45) {
-      const py = y - phase;
-      if (py < -tilePx * 0.45 || py > tilePx * 0.45) continue;
+    if (turn === 'straight') {
+      ctx.fillStyle = '#252f4f';
+      ctx.fillRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
+
+      // 양옆 레일만 그려서 앞뒤 타일과 자연스럽게 이어짐
+      ctx.strokeStyle = '#0c1020';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(-trackW * 0.28, py + 4);
-      ctx.lineTo(0, py - 4);
-      ctx.lineTo(trackW * 0.28, py + 4);
+      ctx.moveTo(-trackW / 2, -half - 1);
+      ctx.lineTo(-trackW / 2, half + 1);
+      ctx.moveTo(trackW / 2, -half - 1);
+      ctx.lineTo(trackW / 2, half + 1);
       ctx.stroke();
+
+      // 끊김 없는 무한 스크롤 쉐브론 (간격 step = tilePx * 0.5)
+      const step = tilePx * 0.5;
+      const offset = phaseFrac * step;
+      ctx.strokeStyle = '#6f84bd';
+      ctx.lineWidth = Math.max(2, tilePx * 0.065);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let y = half + step; y >= -half - step; y -= step) {
+        const py = y - offset;
+        ctx.beginPath();
+        ctx.moveTo(-trackW * 0.28, py + 4);
+        ctx.lineTo(0, py - 4);
+        ctx.lineTo(trackW * 0.28, py + 4);
+        ctx.stroke();
+      }
+    } else {
+      const isLeft = turn === 'left';
+      const px = isLeft ? -half : half;
+      const py = -half;
+      const startAng = Math.PI / 2;
+      const endAng = isLeft ? 0 : Math.PI;
+      const ccw = isLeft;
+
+      // 곡선 트랙 바탕
+      ctx.strokeStyle = '#252f4f';
+      ctx.lineWidth = trackW;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.arc(px, py, half, startAng, endAng, ccw);
+      ctx.stroke();
+
+      // 곡선 안쪽/바깥쪽 레일
+      ctx.strokeStyle = '#0c1020';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, half + trackW / 2, startAng, endAng, ccw);
+      ctx.stroke();
+      if (half - trackW / 2 > 1) {
+        ctx.beginPath();
+        ctx.arc(px, py, half - trackW / 2, startAng, endAng, ccw);
+        ctx.stroke();
+      }
+
+      // 곡선 위를 따라 흐르는 연속 쉐브론 (t: 0..1)
+      ctx.strokeStyle = '#6f84bd';
+      ctx.lineWidth = Math.max(2, tilePx * 0.065);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let k = -1; k <= 2; k++) {
+        const t = k * 0.5 + phaseFrac * 0.5;
+        if (t < -0.15 || t > 1.15) continue;
+        const ang = isLeft ? (Math.PI / 2) * (1 - t) : (Math.PI / 2) * (1 + t);
+        const ax = px + half * Math.cos(ang);
+        const ay = py + half * Math.sin(ang);
+        // 진행 방향 탄젠트 각도
+        const tanAng = isLeft ? ang - Math.PI / 2 : ang + Math.PI / 2;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(tanAng + Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(-trackW * 0.28, 4);
+        ctx.lineTo(0, -4);
+        ctx.lineTo(trackW * 0.28, 4);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
+
     ctx.restore();
   }
 
