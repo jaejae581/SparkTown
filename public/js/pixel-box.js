@@ -1,9 +1,9 @@
 import { SHOP_ITEMS, getPixelIconUrl, PIXEL_TIERS } from './shop-items.js';
 import { createPixelDigitSvg, PIXEL_DIGITS } from './merge-battle.js';
 
-const PIXEL_RADIUS = 4.2;
+const PIXEL_RADIUS = 8.5;
 const PIXEL_DIAM = PIXEL_RADIUS * 2;
-const MAX_PHYSICS_PIXELS = 600;
+const MAX_PHYSICS_PIXELS = 1000;
 
 const ICON_SIZE = 44;
 const TILE_W = 20;
@@ -124,7 +124,7 @@ export class PixelBoxEngine {
     if (!Matter) return;
 
     this.stop();
-    this.storageKey = storageKey ? `${storageKey}_circle_v1` : null;
+    this.storageKey = storageKey ? `${storageKey}_circle_v2` : null;
     this.resize();
 
     SHOP_ITEMS.filter((item) => item.kind === 'icon').forEach((item) => {
@@ -896,12 +896,12 @@ export class PixelBoxEngine {
   getBeanCanvas() {
     if (this.beanCanvas) return this.beanCanvas;
     const off = document.createElement('canvas');
-    off.width = 16;
-    off.height = 16;
+    off.width = 32;
+    off.height = 32;
     const octx = off.getContext('2d');
     octx.fillStyle = PIXEL_TIERS[0].color;
     octx.beginPath();
-    octx.arc(8, 8, 8.0, 0, Math.PI * 2);
+    octx.arc(16, 16, 16.0, 0, Math.PI * 2);
     octx.fill();
     this.beanCanvas = off;
     return off;
