@@ -134,12 +134,11 @@ export class PixelBoxEngine {
       this.getIconImage(item.id, item.color);
     });
 
-    const isTouchDevice = navigator.maxTouchPoints > 0;
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: 0.92 },
       enableSleeping: true,
-      positionIterations: isTouchDevice ? 4 : 8,
-      velocityIterations: isTouchDevice ? 3 : 5
+      positionIterations: 8,
+      velocityIterations: 5
     });
 
     this.buildWalls();
@@ -353,25 +352,17 @@ export class PixelBoxEngine {
     window.addEventListener('blur', this._onPointerUp);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
-    const FIXED_DT = isTouchDevice ? 1000 / 30 : 1000 / 60;
+    const FIXED_DT = 1000 / 60;
     let lastTime = performance.now();
     let acc = 0;
-    let slowFrames = 0;
-    let activeDt = FIXED_DT;
     const loop = (now) => {
-      const dt = Math.min(60, Math.max(0, now - lastTime));
+      const dt = Math.min(50, Math.max(0, now - lastTime));
       lastTime = now;
-      if (dt > 24 && activeDt < 1000 / 30) {
-        slowFrames++;
-        if (slowFrames >= 8) activeDt = 1000 / 30;
-      } else {
-        slowFrames = 0;
-      }
       acc += dt;
       let steps = 0;
-      while (acc >= activeDt && steps < 2) {
-        Matter.Engine.update(this.engine, activeDt);
-        acc -= activeDt;
+      while (acc >= FIXED_DT && steps < 3) {
+        Matter.Engine.update(this.engine, FIXED_DT);
+        acc -= FIXED_DT;
         steps++;
       }
       this.stepAbsorbingPixels();
@@ -621,7 +612,7 @@ export class PixelBoxEngine {
       if (Matter) {
         const bx = this.draggingItemBody.position.x;
         const by = this.draggingItemBody.position.y;
-        const wakeSq = 48 * 48;
+        const wakeSq = 72 * 72;
         for (let i = 0; i < this.pixelBodies.length; i++) {
           const pb = this.pixelBodies[i];
           if (!pb.isSleeping) continue;
@@ -1068,7 +1059,7 @@ export class PixelBoxEngine {
       frictionAir: 0.03,
       density: 0.002,
       slop: 0.02,
-      sleepThreshold: 42,
+      sleepThreshold: 22,
       collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED },
       plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: true, fallingFront: false }
     });
@@ -1106,7 +1097,7 @@ export class PixelBoxEngine {
       frictionAir: 0.03,
       density: 0.002,
       slop: 0.02,
-      sleepThreshold: 42,
+      sleepThreshold: 22,
       collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY | CAT_DRAGGED },
       plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: !animateDrop, fallingFront: true }
     });
