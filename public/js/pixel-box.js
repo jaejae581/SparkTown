@@ -1,12 +1,9 @@
 import { SHOP_ITEMS, getPixelIconUrl, PIXEL_TIERS } from './shop-items.js';
 import { createPixelDigitSvg, PIXEL_DIGITS } from './merge-battle.js';
 
-const PIXEL_SIZE = 7;
-const PIXEL_RADIUS = 3.8;
+const PIXEL_RADIUS = 4.2;
 const PIXEL_DIAM = PIXEL_RADIUS * 2;
-const PIXEL_DIAM_SQ = PIXEL_DIAM * PIXEL_DIAM;
-const GRID_CELL = 11;
-const MAX_PHYSICS_PIXELS = 1000;
+const MAX_PHYSICS_PIXELS = 600;
 
 const ICON_SIZE = 44;
 const TILE_W = 20;
@@ -57,6 +54,30 @@ function computeConvexHull(points) {
   return lower.concat(upper);
 }
 
+function simplifyConvexHull(hull, maxVertices = 14) {
+  if (!hull || hull.length <= maxVertices) return hull;
+  const pts = [...hull];
+  while (pts.length > maxVertices) {
+    let minArea = Infinity;
+    let minIdx = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n];
+      const curr = pts[i];
+      const next = pts[(i + 1) % n];
+      const area = Math.abs(
+        (prev.x * (curr.y - next.y) + curr.x * (next.y - prev.y) + next.x * (prev.y - curr.y)) * 0.5
+      );
+      if (area < minArea) {
+        minArea = area;
+        minIdx = i;
+      }
+    }
+    pts.splice(minIdx, 1);
+  }
+  return pts;
+}
+
 export class PixelBoxEngine {
   constructor(canvas, onItemsChange = null, onDropToBoard = null) {
     this.canvas = canvas;
@@ -66,25 +87,17 @@ export class PixelBoxEngine {
     this.onItemsChange = onItemsChange;
     this.onDropToBoard = onDropToBoard;
 
-    // Matter.js는 저금통 안 이모지(소수)의 회전/다각형 충돌에만 사용
     this.engine = null;
     this.mouseConstraint = null;
     this.walls = [];
     this.boardWallBody = null;
-    this.boardBounds = null;
+    this.pixelBodies = [];
     this.itemBodies = [];
-
-    // 1,000개 흰색 픽셀 전용 초경량 원형 공간 그리드 물리
-    this.pixels = [];
-    this.gridCols = 1;
-    this.gridRows = 1;
-    this.gridHead = new Int32Array(1);
-    this.gridNext = new Int32Array(MAX_PHYSICS_PIXELS);
-
     this.absorbingPixels = [];
     this.imageCache = new Map();
     this.digitCanvasCache = new Map();
     this.hullCache = new Map();
+    this.beanCanvas = null;
     this.rafId = null;
 
     this.width = 400;
@@ -92,8 +105,6 @@ export class PixelBoxEngine {
     this.storageKey = null;
     this.saveLayoutTimer = null;
     this.pointerDownPos = null;
-    this.pointerCanvasPos = null;
-    this.prevPointerCanvasPos = null;
     this.lastPointerClientPos = null;
     this.dragGrabOffset = { x: 0, y: 0 };
     this.isPointerDown = false;
@@ -113,7 +124,7 @@ export class PixelBoxEngine {
     if (!Matter) return;
 
     this.stop();
-    this.storageKey = storageKey;
+    this.storageKey = storageKey ? `${storageKey}_circle_v1` : null;
     this.resize();
 
     SHOP_ITEMS.filter((item) => item.kind === 'icon').forEach((item) => {
@@ -123,8 +134,8 @@ export class PixelBoxEngine {
     this.engine = Matter.Engine.create({
       gravity: { x: 0, y: 0.92 },
       enableSleeping: true,
-      positionIterations: 6,
-      velocityIterations: 4
+      positionIterations: 4,
+      velocityIterations: 3
     });
 
     this.buildWalls();
@@ -142,7 +153,7 @@ export class PixelBoxEngine {
 
     Matter.Events.on(this.engine, 'beforeUpdate', () => {
       if (this.mouseConstraint?.body) {
-        const half = (this.mouseConstraint.body.plugin?.size || ICON_SIZE) / 2;
+        const half = (this.mouseConstraint.body.plugin?.size || PIXEL_DIAM) / 2;
         const ptA = this.mouseConstraint.constraint.pointA;
         ptA.x = Math.max(half, Math.min(this.width - half, ptA.x));
         ptA.y = Math.max(half, Math.min(this.height - half, ptA.y));
@@ -163,27 +174,61 @@ export class PixelBoxEngine {
           Matter.Body.setAngularVelocity(b, Math.sign(b.angularVelocity) * maxSpin);
         }
       }
+      for (const b of this.pixelBodies) {
+        if (b.isSleeping) continue;
+        if (b.speed > maxSpeed) {
+          const ratio = maxSpeed / b.speed;
+          Matter.Body.setVelocity(b, {
+            x: b.velocity.x * ratio,
+            y: b.velocity.y * ratio
+          });
+        }
+      }
     });
 
     Matter.Events.on(this.engine, 'afterUpdate', () => {
-      for (let pass = 0; pass < 2; pass++) {
-        for (let i = 0; i < this.itemBodies.length; i++) {
-          for (let j = i + 1; j < this.itemBodies.length; j++) {
-            const a = this.itemBodies[i];
-            const b = this.itemBodies[j];
-            const col = Matter.Collision.collides(a, b);
-            if (!col || !col.collided || col.depth <= 0.3) continue;
+      for (let i = 0; i < this.itemBodies.length; i++) {
+        for (let j = i + 1; j < this.itemBodies.length; j++) {
+          const a = this.itemBodies[i];
+          const b = this.itemBodies[j];
+          if (a.isSleeping && b.isSleeping) continue;
+          const col = Matter.Collision.collides(a, b);
+          if (!col || !col.collided || col.depth <= 0.3) continue;
 
-            const nx = col.normal.x;
-            const ny = col.normal.y;
-            const dot = (a.position.x - b.position.x) * nx + (a.position.y - b.position.y) * ny;
-            const sign = dot >= 0 ? 1 : -1;
-            const sepX = nx * col.depth * sign;
-            const sepY = ny * col.depth * sign;
+          const nx = col.normal.x;
+          const ny = col.normal.y;
+          const dot = (a.position.x - b.position.x) * nx + (a.position.y - b.position.y) * ny;
+          const sign = dot >= 0 ? 1 : -1;
+          const sepX = nx * col.depth * sign;
+          const sepY = ny * col.depth * sign;
 
-            Matter.Body.translate(a, { x: sepX * 0.5, y: sepY * 0.5 });
-            Matter.Body.translate(b, { x: -sepX * 0.5, y: -sepY * 0.5 });
-          }
+          Matter.Body.translate(a, { x: sepX * 0.5, y: sepY * 0.5 });
+          Matter.Body.translate(b, { x: -sepX * 0.5, y: -sepY * 0.5 });
+        }
+      }
+
+      const passY = this.boardWallBody
+        ? this.boardWallBody.bounds.max.y + PIXEL_RADIUS + 2
+        : this.height - 60;
+
+      for (const b of this.pixelBodies) {
+        if (b.isSleeping) continue;
+        if (!b.plugin.entered && b.bounds.min.y >= 0) {
+          b.plugin.entered = true;
+        }
+        if (b.plugin.fallingFront && (b.position.y >= passY || b.bounds.max.y >= this.height - 2)) {
+          b.plugin.fallingFront = false;
+          b.collisionFilter.mask = CAT_WALL | CAT_BOARD | CAT_BODY;
+        }
+
+        let dx = 0;
+        let dy = 0;
+        if (b.bounds.min.x < 0) dx = -b.bounds.min.x;
+        else if (b.bounds.max.x > this.width) dx = this.width - b.bounds.max.x;
+        if (b.bounds.max.y > this.height) dy = this.height - b.bounds.max.y;
+        else if (b.plugin.entered && b.bounds.min.y < 0) dy = -b.bounds.min.y;
+        if (dx !== 0 || dy !== 0) {
+          Matter.Body.translate(b, { x: dx, y: dy });
         }
       }
 
@@ -192,7 +237,6 @@ export class PixelBoxEngine {
         if (!b.plugin.entered && b.bounds.min.y >= 0) {
           b.plugin.entered = true;
         }
-
         let dx = 0;
         let dy = 0;
         let vx = b.velocity.x;
@@ -205,7 +249,6 @@ export class PixelBoxEngine {
           dx = this.width - b.bounds.max.x;
           if (vx > 0) vx = 0;
         }
-
         if (b.bounds.max.y > this.height) {
           dy = this.height - b.bounds.max.y;
           if (vy > 0) vy = 0;
@@ -213,7 +256,6 @@ export class PixelBoxEngine {
           dy = -b.bounds.min.y;
           if (vy < 0) vy = Math.abs(vy) * 0.15;
         }
-
         if (dx !== 0 || dy !== 0) {
           Matter.Body.translate(b, { x: dx, y: dy });
           Matter.Body.setVelocity(b, { x: vx, y: vy });
@@ -240,25 +282,16 @@ export class PixelBoxEngine {
 
     const count = Math.min(MAX_PHYSICS_PIXELS, Math.max(0, Math.floor(Number(initialPixelCount) || 0)));
     const saved = this.loadPixelLayout();
-    const maxDy = saved && saved.length > 0 ? Math.max(...saved.map((p) => p[1] || 0)) : 0;
-    const flatRatio = saved && saved.length > 0
-      ? saved.filter((p) => (p[1] || 0) <= PIXEL_SIZE * 2.5).length / saved.length
-      : 0;
-    const mostlyFlat = saved && saved.length > 30 && flatRatio > 0.8 && maxDy < 28;
-    const restoredCount = (saved && !mostlyFlat) ? Math.min(count, saved.length) : 0;
+    const restoredCount = saved ? Math.min(count, saved.length) : 0;
 
+    let hasWoken = false;
     for (let i = 0; i < restoredCount; i++) {
       const [rx, dy] = saved[i];
       const px = Math.max(PIXEL_RADIUS, Math.min(this.width - PIXEL_RADIUS, rx * this.width));
       const py = Math.max(PIXEL_RADIUS, Math.min(this.height - PIXEL_RADIUS, this.height - dy));
-      this.pixels.push({
-        x: px,
-        y: py,
-        vx: 0,
-        vy: 0,
-        color: PIXEL_TIERS[0].color,
-        fallingFront: py < this.height * 0.65
-      });
+      const shouldSleep = py > this.height * 0.65;
+      if (!shouldSleep) hasWoken = true;
+      this.spawnPixelAt(px, py, shouldSleep);
     }
 
     for (let i = restoredCount; i < count; i++) {
@@ -269,12 +302,12 @@ export class PixelBoxEngine {
       this.spawnPiggyItem(itemObj, false);
     });
 
-    if (count > 0 && restoredCount < count) {
+    if (count > 0 && (restoredCount < count || hasWoken)) {
       setTimeout(() => {
-        if (this.engine && this.pixels.length > 0) {
+        if (this.engine && this.pixelBodies.length > 0) {
           this.savePixelLayout();
         }
-      }, 2200);
+      }, 2600);
       this.scheduleSavePixelLayout();
     }
 
@@ -294,7 +327,6 @@ export class PixelBoxEngine {
 
     const loop = () => {
       Matter.Engine.update(this.engine, 1000 / 60);
-      this.stepCirclePixels();
       this.stepAbsorbingPixels();
       this.draw();
       this.rafId = requestAnimationFrame(loop);
@@ -307,7 +339,7 @@ export class PixelBoxEngine {
       clearTimeout(this.saveLayoutTimer);
       this.saveLayoutTimer = null;
     }
-    if (this.engine && this.storageKey && this.pixels.length > 0) {
+    if (this.engine && this.storageKey && this.pixelBodies.length > 0) {
       this.savePixelLayout();
     }
     if (this.rafId) cancelAnimationFrame(this.rafId);
@@ -339,8 +371,7 @@ export class PixelBoxEngine {
     this.mouseConstraint = null;
     this.walls = [];
     this.boardWallBody = null;
-    this.boardBounds = null;
-    this.pixels = [];
+    this.pixelBodies = [];
     this.itemBodies = [];
     this.absorbingPixels = [];
     this.draggingItemBody = null;
@@ -359,19 +390,19 @@ export class PixelBoxEngine {
     this.walls = [
       Matter.Bodies.rectangle(w / 2, h + t / 2, w + t * 2, t, {
         isStatic: true,
-        friction: 0.8,
+        friction: 0.6,
         slop: 0.01,
         collisionFilter: wallFilter
       }),
       Matter.Bodies.rectangle(-t / 2, h / 2, t, h * 3, {
         isStatic: true,
-        friction: 0.4,
+        friction: 0.3,
         slop: 0.01,
         collisionFilter: wallFilter
       }),
       Matter.Bodies.rectangle(w + t / 2, h / 2, t, h * 3, {
         isStatic: true,
-        friction: 0.4,
+        friction: 0.3,
         slop: 0.01,
         collisionFilter: wallFilter
       }),
@@ -391,7 +422,6 @@ export class PixelBoxEngine {
       Matter.Composite.remove(this.engine.world, this.boardWallBody);
       this.boardWallBody = null;
     }
-    this.boardBounds = null;
 
     const boardEl = document.querySelector('.merge-board');
     if (!boardEl || !this.canvas) return;
@@ -405,13 +435,6 @@ export class PixelBoxEngine {
     const bh = bRect.height * scaleY;
     const left = (bRect.left - cRect.left) * scaleX;
     const top = (bRect.top - cRect.top) * scaleY;
-
-    this.boardBounds = {
-      minX: left,
-      maxX: left + bw,
-      minY: top,
-      maxY: top + bh
-    };
 
     this.boardWallBody = Matter.Bodies.rectangle(left + bw / 2, top + bh / 2, bw, bh, {
       isStatic: true,
@@ -438,18 +461,11 @@ export class PixelBoxEngine {
       this.fgCanvas.height = this.height;
     }
 
-    this.gridCols = Math.max(1, Math.ceil(this.width / GRID_CELL));
-    this.gridRows = Math.max(1, Math.ceil(this.height / GRID_CELL));
-    const totalCells = this.gridCols * this.gridRows;
-    if (this.gridHead.length !== totalCells) {
-      this.gridHead = new Int32Array(totalCells);
-    }
-
     if (this.engine && sizeChanged) {
       this.buildWalls();
       const Matter = window.Matter;
-      this.itemBodies.forEach((b) => {
-        const half = (b.plugin?.size || ICON_SIZE) / 2;
+      [...this.pixelBodies, ...this.itemBodies].forEach((b) => {
+        const half = (b.plugin?.size || PIXEL_DIAM) / 2;
         const clampedX = Math.max(half, Math.min(this.width - half, b.position.x));
         const clampedY = Math.min(this.height - half, b.position.y);
         if (clampedX !== b.position.x || clampedY !== b.position.y) {
@@ -457,10 +473,6 @@ export class PixelBoxEngine {
         }
         Matter.Sleeping.set(b, false);
       });
-      for (const p of this.pixels) {
-        p.x = Math.max(PIXEL_RADIUS, Math.min(this.width - PIXEL_RADIUS, p.x));
-        p.y = Math.min(this.height - PIXEL_RADIUS, p.y);
-      }
     } else if (this.engine) {
       this.updateBoardWall();
     }
@@ -533,10 +545,7 @@ export class PixelBoxEngine {
 
   handlePointerDown(e) {
     this.isPointerDown = true;
-    const pt = this.getCanvasPoint(e);
-    this.pointerDownPos = pt;
-    this.pointerCanvasPos = pt;
-    this.prevPointerCanvasPos = pt;
+    this.pointerDownPos = this.getCanvasPoint(e);
     this.lastPointerClientPos = { x: e.clientX, y: e.clientY };
     if (this.draggingItemBody && this.dragGhostEl) {
       this.updateDragGhost(e);
@@ -544,10 +553,6 @@ export class PixelBoxEngine {
   }
 
   handlePointerMove(e) {
-    if (this.isPointerDown) {
-      this.prevPointerCanvasPos = this.pointerCanvasPos;
-      this.pointerCanvasPos = this.getCanvasPoint(e);
-    }
     if (!this.draggingItemBody) return;
 
     if (this.mouseConstraint?.mouse) {
@@ -613,8 +618,6 @@ export class PixelBoxEngine {
     this.draggingItemBody = null;
     this.destroyDragGhost();
     this.clearDropPreview();
-    this.pointerCanvasPos = null;
-    this.prevPointerCanvasPos = null;
 
     if (!this.isPointerDown) {
       if (draggedBody) {
@@ -786,8 +789,9 @@ export class PixelBoxEngine {
     }
 
     if (pts.length < 3) return null;
-    const hull = computeConvexHull(pts);
-    if (hull.length < 3) return null;
+    const rawHull = computeConvexHull(pts);
+    if (rawHull.length < 3) return null;
+    const hull = simplifyConvexHull(rawHull, 14);
 
     this.hullCache.set(iconId, hull);
     return hull;
@@ -889,6 +893,20 @@ export class PixelBoxEngine {
     }
   }
 
+  getBeanCanvas() {
+    if (this.beanCanvas) return this.beanCanvas;
+    const off = document.createElement('canvas');
+    off.width = 16;
+    off.height = 16;
+    const octx = off.getContext('2d');
+    octx.fillStyle = PIXEL_TIERS[0].color;
+    octx.beginPath();
+    octx.arc(8, 8, 8.0, 0, Math.PI * 2);
+    octx.fill();
+    this.beanCanvas = off;
+    return off;
+  }
+
   getDigitCanvas(lv) {
     if (this.digitCanvasCache.has(lv)) {
       return this.digitCanvasCache.get(lv);
@@ -940,9 +958,9 @@ export class PixelBoxEngine {
   savePixelLayout() {
     if (!this.storageKey || !this.width || !this.height) return;
     try {
-      const data = this.pixels.map((p) => [
-        Number((p.x / this.width).toFixed(4)),
-        Number((this.height - p.y).toFixed(1))
+      const data = this.pixelBodies.map((b) => [
+        Number((b.position.x / this.width).toFixed(4)),
+        Number((this.height - b.position.y).toFixed(1))
       ]);
       localStorage.setItem(this.storageKey, JSON.stringify(data));
     } catch (_) {}
@@ -956,278 +974,113 @@ export class PixelBoxEngine {
     }, 900);
   }
 
+  spawnPixelAt(x, y, startSleeping = true) {
+    const Matter = window.Matter;
+    if (!this.engine || !Matter) return;
+
+    const body = Matter.Bodies.circle(x, y, PIXEL_RADIUS, {
+      restitution: 0.05,
+      friction: 0.2,
+      frictionStatic: 0.4,
+      frictionAir: 0.03,
+      density: 0.002,
+      slop: 0.02,
+      sleepThreshold: 22,
+      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY },
+      plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: PIXEL_DIAM, entered: true, fallingFront: false }
+    });
+    if (startSleeping) {
+      Matter.Sleeping.set(body, true);
+    }
+    this.pixelBodies.push(body);
+    Matter.Composite.add(this.engine.world, body);
+  }
+
   spawnPixel(animateDrop = true, seqIndex = null) {
-    if (!this.engine) return;
-    if (this.pixels.length >= MAX_PHYSICS_PIXELS) {
-      this.pixels.shift();
+    const Matter = window.Matter;
+    if (!this.engine || !Matter) return;
+
+    if (this.pixelBodies.length >= MAX_PHYSICS_PIXELS) {
+      const oldest = this.pixelBodies.shift();
+      Matter.Composite.remove(this.engine.world, oldest);
     }
 
     const pad = 14;
     const x = pad + Math.random() * Math.max(10, this.width - pad * 2);
     let y = -PIXEL_RADIUS;
     if (!animateDrop) {
-      const seq = seqIndex !== null ? seqIndex : this.pixels.length;
-      const spreadH = Math.min(260, this.height * 0.52);
-      y = Math.max(PIXEL_RADIUS, this.height - 32 - ((seq % 24) / 24) * spreadH - Math.random() * 40);
+      const seq = seqIndex !== null ? seqIndex : this.pixelBodies.length;
+      const spreadH = Math.min(240, this.height * 0.48);
+      y = Math.max(PIXEL_RADIUS, this.height - 32 - ((seq % 20) / 20) * spreadH - Math.random() * 40);
     }
 
-    this.pixels.push({
-      x,
-      y,
-      vx: (Math.random() - 0.5) * 1.4,
-      vy: animateDrop ? 1.0 : 0.4 + Math.random() * 1.0,
-      color: PIXEL_TIERS[0].color,
-      fallingFront: true
+    const body = Matter.Bodies.circle(x, y, PIXEL_RADIUS, {
+      restitution: 0.05,
+      friction: 0.2,
+      frictionStatic: 0.4,
+      frictionAir: 0.03,
+      density: 0.002,
+      slop: 0.02,
+      sleepThreshold: 22,
+      collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY },
+      plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: PIXEL_DIAM, entered: !animateDrop, fallingFront: true }
+    });
+
+    Matter.Body.setVelocity(body, {
+      x: (Math.random() - 0.5) * 1.2,
+      y: animateDrop ? 1.0 : 0.4 + Math.random() * 1.0
     });
 
     if (animateDrop) {
       this.scheduleSavePixelLayout();
     }
+
+    this.pixelBodies.push(body);
+    Matter.Composite.add(this.engine.world, body);
   }
 
   spawnBurstPixelsFrom(clientPos, count = 1) {
-    if (!this.engine || !clientPos) return;
+    const Matter = window.Matter;
+    if (!this.engine || !Matter || !clientPos) return;
+
     const pt = this.getCanvasPoint(clientPos);
     const originX = Math.max(PIXEL_RADIUS, Math.min(this.width - PIXEL_RADIUS, pt.x));
     const originY = Math.max(PIXEL_RADIUS, Math.min(this.height - PIXEL_RADIUS, pt.y));
 
     for (let i = 0; i < count; i++) {
-      if (this.pixels.length >= MAX_PHYSICS_PIXELS) {
-        this.pixels.shift();
+      if (this.pixelBodies.length >= MAX_PHYSICS_PIXELS) {
+        const oldest = this.pixelBodies.shift();
+        Matter.Composite.remove(this.engine.world, oldest);
       }
+
       const angle = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.6;
-      const speed = 2.0 + Math.random() * 2.4;
-      this.pixels.push({
-        x: originX + (Math.random() - 0.5) * 8,
-        y: originY + (Math.random() - 0.5) * 8,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 1.6,
-        color: PIXEL_TIERS[0].color,
-        fallingFront: true
+      const speed = 1.8 + Math.random() * 2.2;
+      const body = Matter.Bodies.circle(
+        originX + (Math.random() - 0.5) * 8,
+        originY + (Math.random() - 0.5) * 8,
+        PIXEL_RADIUS,
+        {
+          restitution: 0.05,
+          friction: 0.2,
+          frictionStatic: 0.4,
+          frictionAir: 0.03,
+          density: 0.002,
+          slop: 0.02,
+          sleepThreshold: 22,
+          collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY },
+          plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: PIXEL_DIAM, entered: true, fallingFront: true }
+        }
+      );
+
+      Matter.Body.setVelocity(body, {
+        x: Math.cos(angle) * speed,
+        y: Math.sin(angle) * speed - 1.5
       });
+
+      this.pixelBodies.push(body);
+      Matter.Composite.add(this.engine.world, body);
     }
     this.scheduleSavePixelLayout();
-  }
-
-  stepCirclePixels() {
-    const pixels = this.pixels;
-    const count = pixels.length;
-    if (count === 0) return;
-
-    const w = this.width;
-    const h = this.height;
-    const r = PIXEL_RADIUS;
-    const gravity = 0.24;
-    const damping = 0.985;
-    const floorY = h - r;
-    const bw = this.boardBounds;
-    const passY = bw ? bw.maxY + r + 2 : h - 60;
-
-    // 포인터(손가락/마우스)로 픽셀 훑기 인터랙션
-    const hasSwipe = this.isPointerDown && !this.draggingItemBody && this.pointerCanvasPos && this.prevPointerCanvasPos;
-    let swipeX = 0;
-    let swipeY = 0;
-    let swipeVx = 0;
-    let swipeVy = 0;
-    if (hasSwipe) {
-      swipeX = this.pointerCanvasPos.x;
-      swipeY = this.pointerCanvasPos.y;
-      swipeVx = Math.max(-8, Math.min(8, (this.pointerCanvasPos.x - this.prevPointerCanvasPos.x) * 0.45));
-      swipeVy = Math.max(-8, Math.min(8, (this.pointerCanvasPos.y - this.prevPointerCanvasPos.y) * 0.45));
-    }
-
-    // 1. 중력, 속도 적분 및 벽/보드/포인터 처리
-    for (let i = 0; i < count; i++) {
-      const p = pixels[i];
-      p.vy += gravity;
-      p.vx *= damping;
-      p.vy *= damping;
-
-      if (hasSwipe) {
-        const dx = p.x - swipeX;
-        const dy = p.y - swipeY;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < 900 && distSq > 0.01) {
-          const dist = Math.sqrt(distSq);
-          const push = (1 - dist / 30) * 1.4;
-          p.vx += (dx / dist) * push + swipeVx * 0.35;
-          p.vy += (dy / dist) * push + swipeVy * 0.35;
-        }
-      }
-
-      if (p.vx > 10) p.vx = 10;
-      else if (p.vx < -10) p.vx = -10;
-      if (p.vy > 10) p.vy = 10;
-      else if (p.vy < -10) p.vy = -10;
-
-      p.x += p.vx;
-      p.y += p.vy;
-
-      if (p.fallingFront && p.y >= passY) {
-        p.fallingFront = false;
-      }
-
-      if (p.x < r) {
-        p.x = r;
-        if (p.vx < 0) p.vx *= -0.15;
-      } else if (p.x > w - r) {
-        p.x = w - r;
-        if (p.vx > 0) p.vx *= -0.15;
-      }
-
-      if (p.y > floorY) {
-        p.y = floorY;
-        if (p.vy > 0) p.vy = 0;
-        p.vx *= 0.85;
-      } else if (!p.fallingFront && p.y < r) {
-        p.y = r;
-        if (p.vy < 0) p.vy = 0;
-      }
-
-      // 안착 후 픽셀은 마을 보드와 충돌
-      if (!p.fallingFront && bw) {
-        const cx = Math.max(bw.minX, Math.min(bw.maxX, p.x));
-        const cy = Math.max(bw.minY, Math.min(bw.maxY, p.y));
-        const dx = p.x - cx;
-        const dy = p.y - cy;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < r * r) {
-          if (distSq > 0.0001) {
-            const dist = Math.sqrt(distSq);
-            const overlap = r - dist;
-            p.x += (dx / dist) * overlap;
-            p.y += (dy / dist) * overlap;
-          } else {
-            p.y = bw.maxY + r;
-          }
-          if (p.vy < 0) p.vy = 0;
-        }
-      }
-    }
-
-    // 2. 공간 그리드 구축 (할당 0, Int32Array 연결 리스트)
-    const cols = this.gridCols;
-    const rows = this.gridRows;
-    const head = this.gridHead;
-    const next = this.gridNext;
-
-    for (let pass = 0; pass < 2; pass++) {
-      head.fill(-1);
-      for (let i = 0; i < count; i++) {
-        const p = pixels[i];
-        let gx = Math.floor(p.x / GRID_CELL);
-        let gy = Math.floor(p.y / GRID_CELL);
-        if (gx < 0) gx = 0;
-        else if (gx >= cols) gx = cols - 1;
-        if (gy < 0) gy = 0;
-        else if (gy >= rows) gy = rows - 1;
-        const cellIdx = gy * cols + gx;
-        next[i] = head[cellIdx];
-        head[cellIdx] = i;
-      }
-
-      // 3. 원형 충돌 해소 (3x3 인접 셀만 검사)
-      for (let i = 0; i < count; i++) {
-        const a = pixels[i];
-        let gx = Math.floor(a.x / GRID_CELL);
-        let gy = Math.floor(a.y / GRID_CELL);
-        if (gx < 0) gx = 0;
-        else if (gx >= cols) gx = cols - 1;
-        if (gy < 0) gy = 0;
-        else if (gy >= rows) gy = rows - 1;
-
-        const minX = gx > 0 ? gx - 1 : 0;
-        const maxX = gx + 1 < cols ? gx + 1 : cols - 1;
-        const minY = gy > 0 ? gy - 1 : 0;
-        const maxY = gy + 1 < rows ? gy + 1 : rows - 1;
-
-        for (let ny = minY; ny <= maxY; ny++) {
-          const rowOff = ny * cols;
-          for (let nx = minX; nx <= maxX; nx++) {
-            let j = head[rowOff + nx];
-            while (j !== -1) {
-              if (j > i) {
-                const b = pixels[j];
-                const dx = b.x - a.x;
-                const dy = b.y - a.y;
-                const distSq = dx * dx + dy * dy;
-                if (distSq < PIXEL_DIAM_SQ) {
-                  if (distSq > 0.0001) {
-                    const dist = Math.sqrt(distSq);
-                    const overlap = (PIXEL_DIAM - dist) * 0.5;
-                    const ox = (dx / dist) * overlap;
-                    const oy = (dy / dist) * overlap;
-                    a.x -= ox;
-                    a.y -= oy;
-                    b.x += ox;
-                    b.y += oy;
-                    a.vx -= ox * 0.12;
-                    a.vy -= oy * 0.12;
-                    b.vx += ox * 0.12;
-                    b.vy += oy * 0.12;
-                  } else {
-                    const jitter = (Math.random() - 0.5) * 0.4;
-                    a.x -= jitter;
-                    b.x += jitter;
-                    a.y -= 0.5;
-                    b.y += 0.5;
-                  }
-                }
-              }
-              j = next[j];
-            }
-          }
-        }
-      }
-
-      // 4. 저금통 이모지들과 원형 충돌
-      for (const body of this.itemBodies) {
-        if (body === this.draggingItemBody) continue;
-        const bx = body.position.x;
-        const by = body.position.y;
-        const br = (body.plugin?.size || ICON_SIZE) * 0.42 + r;
-        const brSq = br * br;
-
-        const minGx = Math.max(0, Math.floor((bx - br) / GRID_CELL));
-        const maxGx = Math.min(cols - 1, Math.floor((bx + br) / GRID_CELL));
-        const minGy = Math.max(0, Math.floor((by - br) / GRID_CELL));
-        const maxGy = Math.min(rows - 1, Math.floor((by + br) / GRID_CELL));
-
-        for (let gy = minGy; gy <= maxGy; gy++) {
-          const rowOff = gy * cols;
-          for (let gx = minGx; gx <= maxGx; gx++) {
-            let idx = head[rowOff + gx];
-            while (idx !== -1) {
-              const p = pixels[idx];
-              const dx = p.x - bx;
-              const dy = p.y - by;
-              const distSq = dx * dx + dy * dy;
-              if (distSq < brSq && distSq > 0.0001) {
-                const dist = Math.sqrt(distSq);
-                const overlap = br - dist;
-                p.x += (dx / dist) * overlap;
-                p.y += (dy / dist) * overlap;
-                p.vx += (dx / dist) * 0.25;
-                p.vy += (dy / dist) * 0.25;
-              }
-              idx = next[idx];
-            }
-          }
-        }
-      }
-
-      // 바닥·좌우 벽 클램프
-      for (let i = 0; i < count; i++) {
-        const p = pixels[i];
-        if (p.x < r) p.x = r;
-        else if (p.x > w - r) p.x = w - r;
-        if (p.y > floorY) {
-          p.y = floorY;
-          if (p.vy > 0) p.vy = 0;
-          p.vx *= 0.9;
-        }
-      }
-    }
   }
 
   spawnPiggyItem(itemObj, animateDrop = true, dropClientPos = null) {
@@ -1302,7 +1155,8 @@ export class PixelBoxEngine {
   }
 
   consumePixels(count, targetClientPos = null) {
-    if (!this.engine) return;
+    const Matter = window.Matter;
+    if (!this.engine || !Matter) return;
 
     let targetX = this.width / 2;
     let targetY = this.height * 0.45;
@@ -1312,25 +1166,29 @@ export class PixelBoxEngine {
       targetY = pt.y;
     }
 
-    let remaining = Math.min(count, this.pixels.length);
-    while (remaining > 0 && this.pixels.length > 0) {
-      const removed = this.pixels.pop();
+    let remaining = Math.min(count, this.pixelBodies.length);
+    while (remaining > 0 && this.pixelBodies.length > 0) {
+      const removed = this.pixelBodies.pop();
+      Matter.Composite.remove(this.engine.world, removed);
       this.absorbingPixels.push({
-        startX: removed.x,
-        startY: removed.y,
-        x: removed.x,
-        y: removed.y,
+        startX: removed.position.x,
+        startY: removed.position.y,
+        x: removed.position.x,
+        y: removed.position.y,
         targetX,
         targetY,
-        ctrlX: (removed.x + targetX) / 2 + (Math.random() - 0.5) * 90,
-        ctrlY: Math.min(removed.y, targetY) - 60 - Math.random() * 50,
+        ctrlX: (removed.position.x + targetX) / 2 + (Math.random() - 0.5) * 90,
+        ctrlY: Math.min(removed.position.y, targetY) - 60 - Math.random() * 50,
         progress: 0,
         speed: 0.014 + Math.random() * 0.006,
-        color: removed.color || PIXEL_TIERS[0].color
+        color: removed.plugin.color || PIXEL_TIERS[0].color
       });
       remaining--;
     }
 
+    for (const b of this.pixelBodies) {
+      Matter.Sleeping.set(b, false);
+    }
     this.savePixelLayout();
   }
 
@@ -1357,15 +1215,14 @@ export class PixelBoxEngine {
       fgCtx.clearRect(0, 0, this.width, this.height);
     }
 
-    // 1. 1,000개 흰색 픽셀 (save/restore 없이 고속 배치 렌더링)
-    const half = PIXEL_SIZE * 0.5;
-    ctx.fillStyle = PIXEL_TIERS[0].color;
-    if (fgCtx) fgCtx.fillStyle = PIXEL_TIERS[0].color;
-
-    for (let i = 0; i < this.pixels.length; i++) {
-      const p = this.pixels[i];
-      const targetCtx = (p.fallingFront && fgCtx) ? fgCtx : ctx;
-      targetCtx.fillRect(p.x - half, p.y - half, PIXEL_SIZE, PIXEL_SIZE);
+    // 1. 원형 콩 (Matter.Bodies.circle + 오프스크린 원형 스탬프)
+    const bean = this.getBeanCanvas();
+    const r = PIXEL_RADIUS;
+    const d = Math.round(PIXEL_DIAM);
+    for (let i = 0; i < this.pixelBodies.length; i++) {
+      const b = this.pixelBodies[i];
+      const targetCtx = (b.plugin.fallingFront && fgCtx) ? fgCtx : ctx;
+      targetCtx.drawImage(bean, (b.position.x - r) | 0, (b.position.y - r) | 0, d, d);
     }
 
     // 2. 저금통 안에서 나뒹구는 이모지
@@ -1395,15 +1252,14 @@ export class PixelBoxEngine {
       ctx.restore();
     }
 
-    // 3. 소비되며 목표 지점으로 빨려 들어가는 픽셀 연출 (보드 앞쪽에 표시)
+    // 3. 소비되며 목표 지점으로 빨려 들어가는 원형 콩 연출 (보드 앞쪽에 표시)
     const absorbCtx = fgCtx || ctx;
     for (const p of this.absorbingPixels) {
       const scale = Math.max(0.45, 1 - p.progress * 0.55);
-      const s = PIXEL_SIZE * scale;
+      const sd = d * scale;
       absorbCtx.save();
       absorbCtx.globalAlpha = p.progress < 0.7 ? 1 : Math.max(0.2, 1 - (p.progress - 0.7) * 2.6);
-      absorbCtx.fillStyle = p.color;
-      absorbCtx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
+      absorbCtx.drawImage(bean, p.x - sd / 2, p.y - sd / 2, sd, sd);
       absorbCtx.restore();
     }
   }

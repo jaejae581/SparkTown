@@ -78,7 +78,7 @@ async function refreshRoster() {
 
     const pixelTd = document.createElement('td');
     pixelTd.className = 'tabular-nums';
-    pixelTd.textContent = `${gs.pixels || 0} PX`;
+    pixelTd.textContent = `${gs.pixels || 0} 콩`;
 
     const iconTd = document.createElement('td');
     iconTd.className = 'tabular-nums';

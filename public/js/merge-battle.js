@@ -972,8 +972,8 @@ export class MergeBattleEngine {
       this.resultTitleEl.textContent = '던전 클리어';
       this.resultStatsEl.textContent =
         `푼 문제: ${this.solvedInRun}개\n` +
-        `클리어 보상: +${CLEAR_BONUS_PIXELS} PX\n` +
-        `총 획득: +${reward} PX`;
+        `클리어 보상: +${CLEAR_BONUS_PIXELS} 콩\n` +
+        `총 획득: +${reward} 콩`;
     } else {
       this.resultTagEl.textContent = '■ DEFEAT';
       this.resultTitleEl.textContent = '체력 소진';

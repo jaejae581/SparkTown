@@ -173,7 +173,7 @@ function upgradeBoardUnit(boardIdx) {
   const cost = getUnitUpgradeCost(meta, curLv);
   if (cost === null) return;
   if ((session.student.gameState.pixels || 0) < cost) {
-    showToast(`${cost.toLocaleString('ko-KR')} PX 필요`, 'error');
+    showToast(`${cost.toLocaleString('ko-KR')} 콩 필요`, 'error');
     return;
   }
 
@@ -226,10 +226,10 @@ function openUnitPopover(boardIdx, tile, pinned = true) {
 
   const curProduce = getUnitProduce(meta, lv);
   const nextProduce = getUnitProduce(meta, lv + 1);
-  const roleText = '10초마다 마을에 픽셀을 생산';
-  const curText = `현재 생산: +${curProduce.toLocaleString('ko-KR')} PX / 10초`;
+  const roleText = '10초마다 마을에 콩을 생산';
+  const curText = `현재 생산: +${curProduce.toLocaleString('ko-KR')} 콩 / 10초`;
   const nextText = upgCost !== null
-    ? `다음 Lv.${lv + 1}: +${nextProduce.toLocaleString('ko-KR')} PX / 10초`
+    ? `다음 Lv.${lv + 1}: +${nextProduce.toLocaleString('ko-KR')} 콩 / 10초`
     : '최고 레벨 도달';
 
   pop.innerHTML = `
@@ -250,7 +250,7 @@ function openUnitPopover(boardIdx, tile, pinned = true) {
     </div>
     <div class="unit-pop-actions">
       <button type="button" class="btn-primary" data-unit-upgrade ${upgCost === null || px < upgCost ? 'disabled' : ''}>
-        ${upgCost !== null ? `업그레이드 ${upgCost.toLocaleString('ko-KR')} PX` : '최고 레벨'}
+        ${upgCost !== null ? `업그레이드 ${upgCost.toLocaleString('ko-KR')} 콩` : '최고 레벨'}
       </button>
     </div>
   `;
@@ -353,7 +353,7 @@ function renderShopDetail() {
   previewStage.appendChild(createShopVisualElement(item, true));
 
   document.getElementById('shop-detail-name').textContent = item.name;
-  document.getElementById('shop-detail-price').textContent = `${item.price} PX`;
+  document.getElementById('shop-detail-price').textContent = `${item.price} 콩`;
   document.getElementById('shop-detail-desc').textContent = item.desc || '';
 
   const buyBtn = document.getElementById('btn-shop-buy');
@@ -492,7 +492,7 @@ function renderShop() {
 
     const priceEl = document.createElement('div');
     priceEl.className = 'shop-item-price tabular-nums';
-    priceEl.textContent = `${item.price} PX`;
+    priceEl.textContent = `${item.price} 콩`;
 
     card.appendChild(thumbWrap);
     card.appendChild(priceEl);

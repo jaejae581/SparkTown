@@ -73,24 +73,24 @@ const LOCAL_EMOJI_IDS = new Set([
 
 const ICON_ITEMS = [
   // 1. 동물 진화 계열 (12단계: 작음 → 강함, 합체 진화 가능)
-  { id: 'microbe', kind: 'icon', family: 'animal', tier: 1, nextId: 'ant', produce: 1, name: '미생물', price: 2, color: '#4ade80', desc: '마을 생태계의 첫 시작.\n보드 배치 시 1 PX씩 생산. (2마리 합체 → 개미)' },
-  { id: 'ant', kind: 'icon', family: 'animal', tier: 2, nextId: 'honeybee', produce: 2, name: '개미', price: 5, color: '#fb923c', desc: '부지런한 작은 일꾼.\n보드 배치 시 2 PX씩 생산. (2마리 합체 → 꿀벌)' },
-  { id: 'honeybee', kind: 'icon', family: 'animal', tier: 3, nextId: 'hatching-chick', produce: 3, name: '꿀벌', price: 9, color: '#facc15', desc: '달콤한 픽셀을 모으는 꿀벌.\n보드 배치 시 3 PX씩 생산. (2마리 합체 → 병아리)' },
-  { id: 'hatching-chick', kind: 'icon', family: 'animal', tier: 4, nextId: 'chicken', produce: 5, name: '병아리', price: 14, color: '#fde047', desc: '막 알에서 깨어난 병아리.\n보드 배치 시 5 PX씩 생산. (2마리 합체 → 닭)' },
-  { id: 'chicken', kind: 'icon', family: 'animal', tier: 5, nextId: 'rabbit', produce: 7, name: '닭', price: 20, color: '#f8fafc', desc: '튼튼하게 자란 마을의 닭.\n보드 배치 시 7 PX씩 생산. (2마리 합체 → 토끼)' },
-  { id: 'rabbit', kind: 'icon', family: 'animal', tier: 6, nextId: 'fox', produce: 10, name: '토끼', price: 28, color: '#f472b6', desc: '깡충깡충 뛰어다니는 토끼.\n보드 배치 시 10 PX씩 생산. (2마리 합체 → 여우)' },
-  { id: 'fox', kind: 'icon', family: 'animal', tier: 7, nextId: 'wolf', produce: 14, name: '여우', price: 38, color: '#fb923c', desc: '영리하고 민첩한 여우.\n보드 배치 시 14 PX씩 생산. (2마리 합체 → 늑대)' },
-  { id: 'wolf', kind: 'icon', family: 'animal', tier: 8, nextId: 'lion', produce: 19, name: '늑대', price: 50, color: '#94a3b8', desc: '강인한 야생의 늑대.\n보드 배치 시 19 PX씩 생산. (2마리 합체 → 사자)' },
-  { id: 'lion', kind: 'icon', family: 'animal', tier: 9, nextId: 't-rex', produce: 25, name: '사자', price: 65, color: '#fbbf24', desc: '위엄 넘치는 백수의 왕.\n보드 배치 시 25 PX씩 생산. (2마리 합체 → 티라노)' },
-  { id: 't-rex', kind: 'icon', family: 'animal', tier: 10, nextId: 'unicorn', produce: 34, name: '티라노', price: 85, color: '#22c55e', desc: '강력한 고대 공룡 티라노.\n보드 배치 시 34 PX씩 생산. (2마리 합체 → 유니콘)' },
-  { id: 'unicorn', kind: 'icon', family: 'animal', tier: 11, nextId: 'dragon', produce: 45, name: '유니콘', price: 110, color: '#c084fc', desc: '신비로운 빛의 환상종.\n보드 배치 시 45 PX씩 생산. (2마리 합체 → 드래곤)' },
-  { id: 'dragon', kind: 'icon', family: 'animal', tier: 12, nextId: null, produce: 60, name: '드래곤', price: 150, color: '#ef476f', desc: '전설 속 최강의 드래곤.\n보드 배치 시 60 PX씩 생산하는 최종 진화체.' },
+  { id: 'microbe', kind: 'icon', family: 'animal', tier: 1, nextId: 'ant', produce: 1, name: '미생물', price: 2, color: '#4ade80', desc: '마을 생태계의 첫 시작.\n보드 배치 시 1 콩씩 생산. (2마리 합체 → 개미)' },
+  { id: 'ant', kind: 'icon', family: 'animal', tier: 2, nextId: 'honeybee', produce: 2, name: '개미', price: 5, color: '#fb923c', desc: '부지런한 작은 일꾼.\n보드 배치 시 2 콩씩 생산. (2마리 합체 → 꿀벌)' },
+  { id: 'honeybee', kind: 'icon', family: 'animal', tier: 3, nextId: 'hatching-chick', produce: 3, name: '꿀벌', price: 9, color: '#facc15', desc: '달콤한 콩을 모으는 꿀벌.\n보드 배치 시 3 콩씩 생산. (2마리 합체 → 병아리)' },
+  { id: 'hatching-chick', kind: 'icon', family: 'animal', tier: 4, nextId: 'chicken', produce: 5, name: '병아리', price: 14, color: '#fde047', desc: '막 알에서 깨어난 병아리.\n보드 배치 시 5 콩씩 생산. (2마리 합체 → 닭)' },
+  { id: 'chicken', kind: 'icon', family: 'animal', tier: 5, nextId: 'rabbit', produce: 7, name: '닭', price: 20, color: '#f8fafc', desc: '튼튼하게 자란 마을의 닭.\n보드 배치 시 7 콩씩 생산. (2마리 합체 → 토끼)' },
+  { id: 'rabbit', kind: 'icon', family: 'animal', tier: 6, nextId: 'fox', produce: 10, name: '토끼', price: 28, color: '#f472b6', desc: '깡충깡충 뛰어다니는 토끼.\n보드 배치 시 10 콩씩 생산. (2마리 합체 → 여우)' },
+  { id: 'fox', kind: 'icon', family: 'animal', tier: 7, nextId: 'wolf', produce: 14, name: '여우', price: 38, color: '#fb923c', desc: '영리하고 민첩한 여우.\n보드 배치 시 14 콩씩 생산. (2마리 합체 → 늑대)' },
+  { id: 'wolf', kind: 'icon', family: 'animal', tier: 8, nextId: 'lion', produce: 19, name: '늑대', price: 50, color: '#94a3b8', desc: '강인한 야생의 늑대.\n보드 배치 시 19 콩씩 생산. (2마리 합체 → 사자)' },
+  { id: 'lion', kind: 'icon', family: 'animal', tier: 9, nextId: 't-rex', produce: 25, name: '사자', price: 65, color: '#fbbf24', desc: '위엄 넘치는 백수의 왕.\n보드 배치 시 25 콩씩 생산. (2마리 합체 → 티라노)' },
+  { id: 't-rex', kind: 'icon', family: 'animal', tier: 10, nextId: 'unicorn', produce: 34, name: '티라노', price: 85, color: '#22c55e', desc: '강력한 고대 공룡 티라노.\n보드 배치 시 34 콩씩 생산. (2마리 합체 → 유니콘)' },
+  { id: 'unicorn', kind: 'icon', family: 'animal', tier: 11, nextId: 'dragon', produce: 45, name: '유니콘', price: 110, color: '#c084fc', desc: '신비로운 빛의 환상종.\n보드 배치 시 45 콩씩 생산. (2마리 합체 → 드래곤)' },
+  { id: 'dragon', kind: 'icon', family: 'animal', tier: 12, nextId: null, produce: 60, name: '드래곤', price: 150, color: '#ef476f', desc: '전설 속 최강의 드래곤.\n보드 배치 시 60 콩씩 생산하는 최종 진화체.' },
 
   // 2. 재화 · 행운 계열 (4단계, 합체 진화 가능)
-  { id: 'pig', kind: 'icon', family: 'wealth', tier: 1, nextId: 'money-mouth-face', produce: 4, name: '아기 돼지', price: 10, color: '#f472b6', desc: '복을 불러오는 돼지 저금통.\n보드 배치 시 4 PX씩 생산. (2개 합체 → 머니 페이스)' },
-  { id: 'money-mouth-face', kind: 'icon', family: 'wealth', tier: 2, nextId: 'glowing-star', produce: 9, name: '머니 페이스', price: 25, color: '#4ade80', desc: '픽셀 냄새를 기가 막히게 맡는 부자.\n보드 배치 시 9 PX씩 생산. (2개 합체 → 빛나는 별)' },
-  { id: 'glowing-star', kind: 'icon', family: 'wealth', tier: 3, nextId: 'shooting-star', produce: 20, name: '빛나는 별', price: 55, color: '#ffd166', desc: '하얀 별가루 픽셀을 뿌리는 황금 별.\n보드 배치 시 20 PX씩 생산. (2개 합체 → 별똥별)' },
-  { id: 'shooting-star', kind: 'icon', family: 'wealth', tier: 4, nextId: null, produce: 45, name: '별똥별', price: 120, color: '#38bdf8', desc: '소원을 이뤄주는 찬란한 별똥별.\n보드 배치 시 45 PX씩 생산하는 행운의 정점.' }
+  { id: 'pig', kind: 'icon', family: 'wealth', tier: 1, nextId: 'money-mouth-face', produce: 4, name: '아기 돼지', price: 10, color: '#f472b6', desc: '복을 불러오는 돼지 저금통.\n보드 배치 시 4 콩씩 생산. (2개 합체 → 머니 페이스)' },
+  { id: 'money-mouth-face', kind: 'icon', family: 'wealth', tier: 2, nextId: 'glowing-star', produce: 9, name: '머니 페이스', price: 25, color: '#4ade80', desc: '콩 냄새를 기가 막히게 맡는 부자.\n보드 배치 시 9 콩씩 생산. (2개 합체 → 빛나는 별)' },
+  { id: 'glowing-star', kind: 'icon', family: 'wealth', tier: 3, nextId: 'shooting-star', produce: 20, name: '빛나는 별', price: 55, color: '#ffd166', desc: '하얀 별가루 콩을 뿌리는 황금 별.\n보드 배치 시 20 콩씩 생산. (2개 합체 → 별똥별)' },
+  { id: 'shooting-star', kind: 'icon', family: 'wealth', tier: 4, nextId: null, produce: 45, name: '별똥별', price: 120, color: '#38bdf8', desc: '소원을 이뤄주는 찬란한 별똥별.\n보드 배치 시 45 콩씩 생산하는 행운의 정점.' }
 ];
 
 export const SHOP_ITEMS = [...ICON_ITEMS];
