@@ -1,5 +1,5 @@
 // SPARKTOWN PWA Service Worker (네트워크 우선 전략: 항상 최신 코드 자동 반영)
-const CACHE_NAME = 'sparktown-pwa-v6';
+const CACHE_NAME = 'sparktown-pwa-v7';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

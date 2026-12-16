@@ -269,18 +269,22 @@ function openUnitPopover(boardIdx, tile, pinned = true) {
 
   pop.classList.remove('hidden');
 
+  const z = parseFloat(document.documentElement.style.zoom);
+  const zoom = Number.isFinite(z) && z > 0 ? z : 1;
   const stageRect = stage.getBoundingClientRect();
   const cellRect = cellEl.getBoundingClientRect();
   const popW = pop.offsetWidth || 248;
   const popH = pop.offsetHeight || 160;
+  const stageW = stageRect.width / zoom;
+  const stageH = stageRect.height / zoom;
 
-  let left = cellRect.left - stageRect.left - popW - 8;
+  let left = (cellRect.left - stageRect.left) / zoom - popW - 8;
   if (left < 8) {
-    left = Math.min(stageRect.width - popW - 8, cellRect.right - stageRect.left + 8);
+    left = Math.min(stageW - popW - 8, (cellRect.right - stageRect.left) / zoom + 8);
   }
 
-  let top = cellRect.top - stageRect.top + 4;
-  top = Math.max(8, Math.min(stageRect.height - popH - 8, top));
+  let top = (cellRect.top - stageRect.top) / zoom + 4;
+  top = Math.max(8, Math.min(stageH - popH - 8, top));
 
   pop.style.left = `${Math.round(left)}px`;
   pop.style.top = `${Math.round(top)}px`;
@@ -766,6 +770,8 @@ export function startGameSession(sessionData, onLogout) {
               }
             }
 
+            const z = parseFloat(document.documentElement.style.zoom);
+            const zoom = Number.isFinite(z) && z > 0 ? z : 1;
             const r = cellEl.getBoundingClientRect();
             const cx = r.left + r.width / 2;
             const cy = r.top + r.height / 2;
@@ -773,8 +779,8 @@ export function startGameSession(sessionData, onLogout) {
             const floatEl = document.createElement('div');
             floatEl.className = 'produce-float-text';
             floatEl.textContent = `+${produced}`;
-            floatEl.style.left = `${cx}px`;
-            floatEl.style.top = `${r.top + 8}px`;
+            floatEl.style.left = `${cx / zoom}px`;
+            floatEl.style.top = `${r.top / zoom + 8}px`;
             document.body.appendChild(floatEl);
             setTimeout(() => floatEl.remove(), 980);
 

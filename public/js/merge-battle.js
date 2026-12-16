@@ -747,6 +747,8 @@ export class MergeBattleEngine {
     const playerImpactMs = Math.round(playerDurationMs * 0.45);
     const enemyDurationMs = Math.round(480 / this.speedMultiplier);
     const enemyImpactMs = Math.round(enemyDurationMs * 0.45);
+    const z = parseFloat(document.documentElement.style.zoom);
+    const zoom = Number.isFinite(z) && z > 0 ? z : 1;
     const stageRect = this.stageEl.getBoundingClientRect();
 
     let enemyPhaseStartMs = 0;
@@ -760,15 +762,15 @@ export class MergeBattleEngine {
       if (card && cell) {
         const cellRect = cell.getBoundingClientRect();
         const cardRect = card.getBoundingClientRect();
-        const x1 = cellRect.left + cellRect.width / 2 - stageRect.left;
-        const y1 = cellRect.top + cellRect.height / 2 - stageRect.top;
-        const x2 = cardRect.left + cardRect.width / 2 - stageRect.left;
-        const y2 = cardRect.top + cardRect.height * 0.48 - stageRect.top;
+        const x1 = (cellRect.left + cellRect.width / 2 - stageRect.left) / zoom;
+        const y1 = (cellRect.top + cellRect.height / 2 - stageRect.top) / zoom;
+        const x2 = (cardRect.left + cardRect.width / 2 - stageRect.left) / zoom;
+        const y2 = (cardRect.top + cardRect.height * 0.48 - stageRect.top) / zoom;
 
         // 적 카드 높이의 약 30% 위로 솟구쳤다가 아래로 떨어지는 곡사포 궤적
         const curveDir = x1 <= x2 ? -1 : 1;
         const cx = (x1 + x2) / 2 + curveDir * Math.max(24, Math.abs(x2 - x1) * 0.28);
-        const cy = cardRect.top - stageRect.top - cardRect.height * 0.65;
+        const cy = (cardRect.top - stageRect.top - cardRect.height * 0.65) / zoom;
 
         this.launchArcTrail({
           x1,
@@ -853,10 +855,10 @@ export class MergeBattleEngine {
             return;
           }
           const cardRect = card.getBoundingClientRect();
-          const x1 = cardRect.left + cardRect.width / 2 - stageRect.left;
-          const y1 = cardRect.top + cardRect.height * 0.55 - stageRect.top;
-          const x2 = hpRect.left + hpRect.width / 2 - stageRect.left;
-          const y2 = hpRect.top + hpRect.height / 2 - stageRect.top;
+          const x1 = (cardRect.left + cardRect.width / 2 - stageRect.left) / zoom;
+          const y1 = (cardRect.top + cardRect.height * 0.55 - stageRect.top) / zoom;
+          const x2 = (hpRect.left + hpRect.width / 2 - stageRect.left) / zoom;
+          const y2 = (hpRect.top + hpRect.height / 2 - stageRect.top) / zoom;
 
           const cx = (x1 + x2) / 2 + (x1 <= x2 ? 32 : -32);
           const cy = Math.min(y1, y2) - 24;
