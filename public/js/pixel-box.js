@@ -153,6 +153,7 @@ export class PixelBoxEngine {
       }
     });
     Matter.Composite.add(this.engine.world, this.mouseConstraint);
+    this.syncMouseScale();
 
     Matter.Events.on(this.engine, 'beforeUpdate', () => {
       if (this.mouseConstraint?.body) {
@@ -518,6 +519,22 @@ export class PixelBoxEngine {
     } else if (this.engine) {
       this.updateBoardWall();
     }
+    this.syncMouseScale();
+  }
+
+  getRootZoom() {
+    const z = parseFloat(document.documentElement.style.zoom);
+    return Number.isFinite(z) && z > 0 ? z : 1;
+  }
+
+  syncMouseScale() {
+    if (!this.mouseConstraint?.mouse || !this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    window.Matter?.Mouse?.setScale(this.mouseConstraint.mouse, {
+      x: this.width / rect.width,
+      y: this.height / rect.height
+    });
   }
 
   getCanvasPoint(e) {
@@ -549,6 +566,7 @@ export class PixelBoxEngine {
       ghost.style.height = `${size}px`;
     }
 
+    const zoom = this.getRootZoom();
     const cRect = this.canvas.getBoundingClientRect();
     const scaleX = cRect.width / Math.max(1, this.width);
     const scaleY = cRect.height / Math.max(1, this.height);
@@ -564,8 +582,8 @@ export class PixelBoxEngine {
       this.dragGrabOffset = { x: 0, y: 0 };
     }
 
-    ghost.style.left = `${bodyScreenX}px`;
-    ghost.style.top = `${bodyScreenY}px`;
+    ghost.style.left = `${bodyScreenX / zoom}px`;
+    ghost.style.top = `${bodyScreenY / zoom}px`;
     ghost.style.transform = `translate(-50%, -50%) rotate(${body.angle}rad)`;
     document.body.appendChild(ghost);
     this.dragGhostEl = ghost;
@@ -586,6 +604,7 @@ export class PixelBoxEngine {
   }
 
   handlePointerDown(e) {
+    this.syncMouseScale();
     this.isPointerDown = true;
     this.pointerDownPos = this.getCanvasPoint(e);
     this.lastPointerClientPos = { x: e.clientX, y: e.clientY };
@@ -639,20 +658,22 @@ export class PixelBoxEngine {
     }
 
     if (cell) {
+      const zoom = this.getRootZoom();
       cell.classList.add('is-drop-preview');
       this.previewCellEl = cell;
       const r = cell.getBoundingClientRect();
-      const innerSize = Math.max(36, Math.round(r.width - 8));
+      const innerSize = Math.max(36, Math.round(r.width / zoom - 8));
       this.dragGhostEl.classList.add('is-snapped');
       if (this.draggingItemBody.plugin.kind === 'tile') {
         this.dragGhostEl.style.color = '';
       }
       this.dragGhostEl.style.width = `${innerSize}px`;
       this.dragGhostEl.style.height = `${innerSize}px`;
-      this.dragGhostEl.style.left = `${r.left + r.width / 2}px`;
-      this.dragGhostEl.style.top = `${r.top + r.height / 2}px`;
+      this.dragGhostEl.style.left = `${(r.left + r.width / 2) / zoom}px`;
+      this.dragGhostEl.style.top = `${(r.top + r.height / 2) / zoom}px`;
       this.dragGhostEl.style.transform = 'translate(-50%, -50%) rotate(0deg)';
     } else {
+      const zoom = this.getRootZoom();
       const isTile = this.draggingItemBody.plugin.kind === 'tile';
       const size = this.draggingItemBody.plugin?.size || this.iconSize;
       this.dragGhostEl.classList.remove('is-snapped');
@@ -661,8 +682,8 @@ export class PixelBoxEngine {
       }
       this.dragGhostEl.style.width = `${size}px`;
       this.dragGhostEl.style.height = `${size}px`;
-      this.dragGhostEl.style.left = `${e.clientX - this.dragGrabOffset.x}px`;
-      this.dragGhostEl.style.top = `${e.clientY - this.dragGrabOffset.y}px`;
+      this.dragGhostEl.style.left = `${(e.clientX - this.dragGrabOffset.x) / zoom}px`;
+      this.dragGhostEl.style.top = `${(e.clientY - this.dragGrabOffset.y) / zoom}px`;
       this.dragGhostEl.style.transform = `translate(-50%, -50%) rotate(${this.draggingItemBody.angle}rad)`;
     }
   }

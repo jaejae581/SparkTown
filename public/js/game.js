@@ -433,8 +433,10 @@ function attachShopDrag(cardEl, item) {
       }
 
       if (dragging && ghostEl) {
-        ghostEl.style.left = `${ev.clientX - 27}px`;
-        ghostEl.style.top = `${ev.clientY - 27}px`;
+        const z = parseFloat(document.documentElement.style.zoom);
+        const zoom = Number.isFinite(z) && z > 0 ? z : 1;
+        ghostEl.style.left = `${ev.clientX / zoom - 27}px`;
+        ghostEl.style.top = `${ev.clientY / zoom - 27}px`;
       }
     };
 

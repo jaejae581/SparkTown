@@ -1311,14 +1311,22 @@ export class MergeBattleEngine {
           ghostEl.className = `num-tile tile-lv-${srcTile.lv} drag-ghost-tile`;
           ghostEl.appendChild(createPixelDigitSvg(srcTile.lv));
         }
-        ghostEl.style.width = `${tileRect.width}px`;
-        ghostEl.style.height = `${tileRect.height}px`;
+        const zoom = (() => {
+          const z = parseFloat(document.documentElement.style.zoom);
+          return Number.isFinite(z) && z > 0 ? z : 1;
+        })();
+        ghostEl.style.width = `${tileRect.width / zoom}px`;
+        ghostEl.style.height = `${tileRect.height / zoom}px`;
         document.body.appendChild(ghostEl);
         this.highlightValidCells(loc);
       }
       if (dragging && ghostEl) {
-        ghostEl.style.left = `${ev.clientX - grabOffsetX}px`;
-        ghostEl.style.top = `${ev.clientY - grabOffsetY}px`;
+        const zoom = (() => {
+          const z = parseFloat(document.documentElement.style.zoom);
+          return Number.isFinite(z) && z > 0 ? z : 1;
+        })();
+        ghostEl.style.left = `${(ev.clientX - grabOffsetX) / zoom}px`;
+        ghostEl.style.top = `${(ev.clientY - grabOffsetY) / zoom}px`;
       }
     };
 
