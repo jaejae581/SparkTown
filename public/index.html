@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SPARKTOWN</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#0d121f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SPARKTOWN" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
@@ -11,6 +18,16 @@
        1. 로그인 화면 (#view-login)
        ==================================================== -->
   <main id="view-login" class="view-section active">
+    <button
+      type="button"
+      id="btn-pwa-install"
+      class="btn-pwa-install"
+      onclick="window.triggerPWAInstall()"
+      style="display: none"
+    >
+      <span class="pwa-text">앱 설치</span>
+    </button>
+
     <div class="login-wrapper">
       <section class="retro-window login-card">
         <div class="window-header">
@@ -502,5 +519,72 @@
 
   <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
   <script type="module" src="/js/app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch((err) => {
+          console.warn('[PWA] SW register fail:', err);
+        });
+      });
+    }
+
+    (function initPWAInstall() {
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.navigator.standalone === true;
+      let deferredPrompt = null;
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        if (!isStandalone) {
+          const btn = document.getElementById('btn-pwa-install');
+          if (btn) btn.style.display = 'inline-flex';
+        }
+      });
+
+      window.addEventListener('DOMContentLoaded', () => {
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if (isIOS && !isStandalone) {
+          const btn = document.getElementById('btn-pwa-install');
+          if (btn) btn.style.display = 'inline-flex';
+        }
+      });
+
+      window.triggerPWAInstall = async function () {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          if (outcome === 'accepted') {
+            const btn = document.getElementById('btn-pwa-install');
+            if (btn) btn.style.display = 'none';
+          }
+          deferredPrompt = null;
+        } else {
+          const overlay = document.getElementById('modal-overlay');
+          const titleEl = document.getElementById('modal-title');
+          const bodyEl = document.getElementById('modal-body');
+          const cancelBtn = document.getElementById('modal-cancel');
+          const confirmBtn = document.getElementById('modal-confirm');
+          if (overlay && titleEl && bodyEl && confirmBtn) {
+            titleEl.textContent = '■ 앱 설치 안내';
+            bodyEl.textContent = '브라우저 메뉴의 공유 버튼 선택 후 홈 화면에 추가 선택';
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            overlay.classList.remove('hidden');
+            confirmBtn.onclick = () => {
+              overlay.classList.add('hidden');
+              if (cancelBtn) cancelBtn.style.display = '';
+            };
+          }
+        }
+      };
+
+      window.addEventListener('appinstalled', () => {
+        const btn = document.getElementById('btn-pwa-install');
+        if (btn) btn.style.display = 'none';
+        deferredPrompt = null;
+      });
+    })();
+  </script>
 </body>
 </html>

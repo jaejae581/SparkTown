@@ -2649,6 +2649,48 @@ button:disabled {
   white-space: pre-line;
 }
 
+/* 우측 상단 PWA 앱 설치 버튼 */
+.btn-pwa-install {
+  position: fixed;
+  top: 18px;
+  right: 18px;
+  height: 38px;
+  padding: 0 14px;
+  background: var(--surface-panel);
+  border: 2px solid #000000;
+  color: var(--accent-mint);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 850;
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  z-index: 1000;
+  white-space: nowrap;
+  user-select: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn-pwa-install:hover {
+  background: var(--accent-mint);
+  color: #111528;
+}
+
+.btn-pwa-install:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+@media all and (display-mode: standalone) {
+  .btn-pwa-install {
+    display: none !important;
+  }
+}
+
 /* ====================================================
    RESPONSIVE
    ==================================================== */
