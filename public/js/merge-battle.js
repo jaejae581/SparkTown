@@ -456,14 +456,13 @@ export class MergeBattleEngine {
     for (let i = 0; i < this.board.length && i < savedBoard.length; i++) {
       const item = savedBoard[i];
       if (!item || !this.isCellUnlocked(i)) continue;
-      if (item.kind === 'icon' && item.id) {
-        const safeLv = (item.id !== 'cyclone' && (item.lv || 1) > 5) ? 1 : (item.lv || 1);
+      if (item.kind === 'icon' && item.id && item.id !== 'cyclone') {
+        const safeLv = (item.lv || 1) > 5 ? 1 : (item.lv || 1);
         this.board[i] = {
           kind: 'icon',
           id: item.id,
           color: item.color || '#ffd166',
           lv: safeLv,
-          enabled: item.enabled !== false,
           lastProducedAt: now
         };
       }
@@ -1076,50 +1075,7 @@ export class MergeBattleEngine {
       el.className = 'num-tile board-icon-tile';
       const url = getPixelIconUrl(tile.id, tile.color);
 
-      if (loc.zone === 'board' && tile.id === 'cyclone') {
-        const isOn = tile.enabled !== false;
-        if (!isOn) {
-          el.classList.add('is-converter-off');
-        }
-        if (isOn) {
-          const animImg = document.createElement('img');
-          animImg.className = 'board-icon-img';
-          animImg.src = url;
-          animImg.alt = tile.id;
-          el.appendChild(animImg);
-        } else {
-          const staticCanvas = document.createElement('canvas');
-          staticCanvas.width = 96;
-          staticCanvas.height = 96;
-          staticCanvas.className = 'board-icon-img';
-          const sctx = staticCanvas.getContext('2d');
-          let cachedImg = boardThumbCache.get(url);
-          if (!cachedImg) {
-            cachedImg = new Image();
-            cachedImg.src = url;
-            boardThumbCache.set(url, cachedImg);
-          }
-          const drawStatic = () => {
-            if (!cachedImg.complete || cachedImg.naturalWidth <= 0) return;
-            sctx.clearRect(0, 0, 96, 96);
-            sctx.drawImage(cachedImg, 0, 0, 96, 96);
-          };
-          if (cachedImg.complete && cachedImg.naturalWidth > 0) drawStatic();
-          else cachedImg.addEventListener('load', drawStatic, { once: true });
-          el.appendChild(staticCanvas);
-        }
-
-        const stateBadge = document.createElement('span');
-        stateBadge.className = `cyclone-state-badge${isOn ? '' : ' is-off'}`;
-        stateBadge.textContent = isOn ? 'ON' : 'OFF';
-        el.appendChild(stateBadge);
-
-        const lv = tile.lv || 1;
-        const lvBadge = document.createElement('span');
-        lvBadge.className = 'cyclone-lv-badge';
-        lvBadge.textContent = `Lv.${lv}`;
-        el.appendChild(lvBadge);
-      } else if (loc.zone === 'board') {
+      if (loc.zone === 'board') {
         // 평소(10초 충전 중)에는 정지 캔버스, 생산 완료 시에만 APNG 애니메이션 표시
         const staticCanvas = document.createElement('canvas');
         staticCanvas.width = 96;

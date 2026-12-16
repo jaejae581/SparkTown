@@ -89,98 +89,17 @@ function normalizeGameState(raw) {
   };
 }
 
-let lastCapToastAt = 0;
-
-function getActiveCycloneInfo() {
-  if (!mergeBattle) return null;
-  let cycloneIdx = -1;
-  let cycloneTile = null;
-  mergeBattle.board.forEach((tile, idx) => {
-    if (tile && tile.id === 'cyclone' && tile.enabled !== false) {
-      if (!cycloneTile || (tile.lv || 1) > (cycloneTile.lv || 1)) {
-        cycloneTile = tile;
-        cycloneIdx = idx;
-      }
-    }
-  });
-  if (!cycloneTile) return null;
-  let cyclonePos = null;
-  const cellEl = document.querySelector(`.board-cell[data-board-idx="${cycloneIdx}"]`);
-  if (cellEl) {
-    const r = cellEl.getBoundingClientRect();
-    cyclonePos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-  }
-  return { tile: cycloneTile, idx: cycloneIdx, pos: cyclonePos };
-}
-
 function addTierPixels(amount, burstOriginPos = null) {
   if (!session || amount <= 0) return;
   const gs = session.student.gameState;
-  const cyclone = getActiveCycloneInfo();
-
-  if (cyclone) {
-    const maxTier = Math.min(PIXEL_TIERS.length - 1, cyclone.tile.lv || 1);
-    const prevCounts = [...gs.pixelCounts];
-    gs.pixelCounts[0] = (gs.pixelCounts[0] || 0) + amount;
-
-    for (let t = 0; t < maxTier; t++) {
-      const carry = Math.floor(gs.pixelCounts[t] / 10);
-      if (carry > 0) {
-        const roomNext = Math.max(0, MAX_PIXELS_PER_COLOR - (gs.pixelCounts[t + 1] || 0));
-        const actualCarry = Math.min(carry, roomNext);
-        if (actualCarry > 0) {
-          gs.pixelCounts[t] -= actualCarry * 10;
-          gs.pixelCounts[t + 1] = (gs.pixelCounts[t + 1] || 0) + actualCarry;
-        }
-      }
-    }
-    for (let t = 0; t < PIXEL_TIERS.length; t++) {
-      gs.pixelCounts[t] = Math.min(MAX_PIXELS_PER_COLOR, gs.pixelCounts[t] || 0);
-    }
-
-    const changed = gs.pixelCounts.some((c, i) => c !== prevCounts[i]);
-    if (!changed) {
-      const now = Date.now();
-      if (now - lastCapToastAt > 4000) {
-        lastCapToastAt = now;
-        showToast('픽셀 보관함 상한 도달 (변환기 업그레이드 필요)', 'error');
-      }
-      return;
-    }
-
-    gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
-    if (bgPixelBox) {
-      if (burstOriginPos) {
-        bgPixelBox.spawnBurstPixelsFrom(burstOriginPos, Math.min(8, amount), 0);
-      }
-      bgPixelBox.syncToCounts(gs.pixelCounts, cyclone.pos, cyclone.pos);
-    }
-    renderTopStats();
-    renderShopDetail();
-    return;
-  }
-
-  const cur0 = gs.pixelCounts[0] || 0;
-  const room = Math.max(0, MAX_PIXELS_PER_COLOR - cur0);
-  const add0 = Math.min(room, amount);
-
-  if (add0 <= 0) {
-    const now = Date.now();
-    if (now - lastCapToastAt > 4000) {
-      lastCapToastAt = now;
-      showToast('흰색 픽셀 100개 상한 (변환기 필요)', 'error');
-    }
-    return;
-  }
-
-  gs.pixelCounts[0] = cur0 + add0;
-  gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
+  gs.pixels = (gs.pixels || 0) + amount;
+  const visualCount = Math.min(12, amount);
   if (bgPixelBox) {
     if (burstOriginPos) {
-      bgPixelBox.spawnBurstPixelsFrom(burstOriginPos, Math.min(8, add0), 0);
+      bgPixelBox.spawnBurstPixelsFrom(burstOriginPos, visualCount);
     } else {
-      for (let i = 0; i < add0; i++) {
-        bgPixelBox.spawnPixel(true, 0);
+      for (let i = 0; i < visualCount; i++) {
+        bgPixelBox.spawnPixel(true);
       }
     }
   }
@@ -193,92 +112,11 @@ function spendTotalPixels(price, suckTargetPos = null) {
   const gs = session.student.gameState;
   if ((gs.pixels || 0) < price) return false;
 
-  const nextTotal = gs.pixels - price;
-  // 기존 자릿값을 최대한 보존하면서 차감(부족한 잔액은 가장 낮은 상위 색 1개를 분해)
-  const counts = [...gs.pixelCounts];
-  let rem = price;
-  for (let t = 0; t < PIXEL_TIERS.length && rem > 0; t++) {
-    const val = PIXEL_TIERS[t].value;
-    if (counts[t] > 0) {
-      const canUse = Math.min(counts[t], Math.floor(rem / val));
-      if (canUse > 0) {
-        counts[t] -= canUse;
-        rem -= canUse * val;
-      }
-    }
-  }
-  if (rem > 0) {
-    // 남은 금액보다 큰 가장 낮은 단계 1개를 깨서 총액 기준으로 재분배
-    for (let t = 0; t < PIXEL_TIERS.length; t++) {
-      if (counts[t] > 0 && PIXEL_TIERS[t].value >= rem) {
-        counts[t] -= 1;
-        let change = PIXEL_TIERS[t].value - rem;
-        for (let k = t - 1; k >= 0 && change > 0; k--) {
-          const kv = PIXEL_TIERS[k].value;
-          const add = Math.min(MAX_PIXELS_PER_COLOR - counts[k], Math.floor(change / kv));
-          counts[k] += add;
-          change -= add * kv;
-        }
-        rem = 0;
-        break;
-      }
-    }
-  }
-  if (rem > 0) {
-    // 최후 폴백: 전체 합계 재분해
-    gs.pixelCounts = decomposeTotalToCounts(nextTotal);
-  } else {
-    gs.pixelCounts = counts;
-  }
-  gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
-
+  gs.pixels -= price;
   if (bgPixelBox) {
-    bgPixelBox.syncToCounts(gs.pixelCounts, suckTargetPos);
+    bgPixelBox.consumePixels(Math.min(price, 40), suckTargetPos);
   }
   return true;
-}
-
-function runConverterCycle() {
-  if (!session || !mergeBattle) return;
-  let cycloneIdx = -1;
-  let cycloneTile = null;
-  mergeBattle.board.forEach((tile, idx) => {
-    if (tile && tile.id === 'cyclone' && tile.enabled !== false) {
-      if (!cycloneTile || (tile.lv || 1) > (cycloneTile.lv || 1)) {
-        cycloneTile = tile;
-        cycloneIdx = idx;
-      }
-    }
-  });
-  if (!cycloneTile) return;
-
-  const gs = session.student.gameState;
-  const maxTier = Math.min(PIXEL_TIERS.length - 1, cycloneTile.lv || 1);
-  let converted = false;
-
-  for (let t = 0; t < maxTier; t++) {
-    while ((gs.pixelCounts[t] || 0) >= 10 && (gs.pixelCounts[t + 1] || 0) < MAX_PIXELS_PER_COLOR) {
-      gs.pixelCounts[t] -= 10;
-      gs.pixelCounts[t + 1] = (gs.pixelCounts[t + 1] || 0) + 1;
-      converted = true;
-    }
-  }
-
-  if (converted) {
-    gs.pixels = getTotalPixelsFromCounts(gs.pixelCounts);
-    let cyclonePos = null;
-    const cellEl = document.querySelector(`.board-cell[data-board-idx="${cycloneIdx}"]`);
-    if (cellEl) {
-      const r = cellEl.getBoundingClientRect();
-      cyclonePos = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
-    }
-    if (bgPixelBox) {
-      bgPixelBox.syncToCounts(gs.pixelCounts, cyclonePos, cyclonePos);
-    }
-    markDirty();
-    renderTopStats();
-    renderShopDetail();
-  }
 }
 
 function renderTopStats() {
@@ -351,9 +189,6 @@ function upgradeBoardUnit(boardIdx) {
   mergeBattle.emitBoardState();
   mergeBattle.renderBoard();
   playBuySound();
-  if (tile.id === 'cyclone') {
-    runConverterCycle();
-  }
   markDirty();
   renderTopStats();
   renderShop();
@@ -386,31 +221,16 @@ function openUnitPopover(boardIdx, tile, pinned = true) {
   activePopoverIdx = boardIdx;
 
   const lv = tile.lv || 1;
-  const isCyclone = tile.id === 'cyclone';
-  const isOn = tile.enabled !== false;
   const upgCost = getUnitUpgradeCost(meta, lv);
   const px = session.student.gameState.pixels || 0;
 
-  let roleText = '';
-  let curText = '';
-  let nextText = '';
-
-  if (isCyclone) {
-    const maxConvIdx = Math.min(PIXEL_TIERS.length - 1, lv);
-    roleText = '하위 픽셀 10개를 상위 색 1개로 자동 압축';
-    curText = `변환 범위: ${PIXEL_TIERS[0].name} → ${PIXEL_TIERS[maxConvIdx].name} (${isOn ? '작동 중' : '정지'})`;
-    nextText = upgCost !== null
-      ? `다음 Lv.${lv + 1}: ${PIXEL_TIERS[Math.min(PIXEL_TIERS.length - 1, lv + 1)].name} 단계 해금`
-      : '최고 단계 도달';
-  } else {
-    const curProduce = getUnitProduce(meta, lv);
-    const nextProduce = getUnitProduce(meta, lv + 1);
-    roleText = '10초마다 마을에 픽셀을 생산';
-    curText = `현재 생산: +${curProduce.toLocaleString('ko-KR')} PX / 10초`;
-    nextText = upgCost !== null
-      ? `다음 Lv.${lv + 1}: +${nextProduce.toLocaleString('ko-KR')} PX / 10초`
-      : '최고 레벨 도달';
-  }
+  const curProduce = getUnitProduce(meta, lv);
+  const nextProduce = getUnitProduce(meta, lv + 1);
+  const roleText = '10초마다 마을에 픽셀을 생산';
+  const curText = `현재 생산: +${curProduce.toLocaleString('ko-KR')} PX / 10초`;
+  const nextText = upgCost !== null
+    ? `다음 Lv.${lv + 1}: +${nextProduce.toLocaleString('ko-KR')} PX / 10초`
+    : '최고 레벨 도달';
 
   pop.innerHTML = `
     <div class="unit-pop-header">
@@ -429,7 +249,6 @@ function openUnitPopover(boardIdx, tile, pinned = true) {
       <div class="unit-pop-next">${nextText}</div>
     </div>
     <div class="unit-pop-actions">
-      ${isCyclone ? `<button type="button" class="${isOn ? 'btn-mint' : 'btn-secondary'}" data-unit-toggle>${isOn ? '상태 ON' : '상태 OFF'}</button>` : ''}
       <button type="button" class="btn-primary" data-unit-upgrade ${upgCost === null || px < upgCost ? 'disabled' : ''}>
         ${upgCost !== null ? `업그레이드 ${upgCost.toLocaleString('ko-KR')} PX` : '최고 레벨'}
       </button>
@@ -441,19 +260,6 @@ function openUnitPopover(boardIdx, tile, pinned = true) {
     closeUnitPopover();
     mergeBattle.selected = null;
     mergeBattle.renderBoard();
-  });
-
-  pop.querySelector('[data-unit-toggle]')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    tile.enabled = !(tile.enabled !== false);
-    mergeBattle.emitBoardState();
-    mergeBattle.renderBoard();
-    if (tile.enabled !== false) {
-      runConverterCycle();
-    }
-    markDirty();
-    flushSave();
-    openUnitPopover(boardIdx, tile);
   });
 
   pop.querySelector('[data-unit-upgrade]')?.addEventListener('click', (e) => {
@@ -573,9 +379,6 @@ function completeShopPurchase(item, boardIdx, targetClientPos = null) {
   spendTotalPixels(item.price, targetPos);
 
   playBuySound();
-  if (item.id === 'cyclone') {
-    runConverterCycle();
-  }
   markDirty();
   renderTopStats();
   renderShop();
@@ -810,7 +613,7 @@ export function startGameSession(sessionData, onLogout) {
       flushSave();
     }
     bgPixelBox.start(
-      session.student.gameState.pixelCounts,
+      session.student.gameState.pixels || 0,
       initialEmojis,
       `sparktown_px_layout_${session.student.id}`
     );
@@ -841,17 +644,8 @@ export function startGameSession(sessionData, onLogout) {
     onBoardChange: (boardState) => {
       if (!session) return;
       session.student.gameState.townBoard = boardState;
-      runConverterCycle();
       markDirty();
       flushSave();
-    },
-    onUpgradeConverter: (boardIdx, tile) => {
-      upgradeBoardUnit(boardIdx);
-    },
-    onConverterToggle: (tile) => {
-      if (tile && tile.enabled !== false) {
-        runConverterCycle();
-      }
     },
     onSelectBoardUnit: (boardIdx, tile) => {
       openUnitPopover(boardIdx, tile, true);

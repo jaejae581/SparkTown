@@ -72,9 +72,6 @@ const LOCAL_EMOJI_IDS = new Set([
 ]);
 
 const ICON_ITEMS = [
-  // 0. 픽셀 변환기 (단일 업그레이드 + ON/OFF 토글)
-  { id: 'cyclone', kind: 'icon', family: 'converter', tier: 1, maxTier: 7, produce: 0, name: '픽셀 변환기', price: 15, color: '#38bdf8', desc: '하위 픽셀 10개를 상위 색 픽셀 1개로 자동 압축.\n클릭해 ON/OFF 전환, 업그레이드 시 더 높은 단계 변환.' },
-
   // 1. 동물 진화 계열 (12단계: 작음 → 강함, 합체 진화 가능)
   { id: 'microbe', kind: 'icon', family: 'animal', tier: 1, nextId: 'ant', produce: 1, name: '미생물', price: 2, color: '#4ade80', desc: '마을 생태계의 첫 시작.\n보드 배치 시 1 PX씩 생산. (2마리 합체 → 개미)' },
   { id: 'ant', kind: 'icon', family: 'animal', tier: 2, nextId: 'honeybee', produce: 2, name: '개미', price: 5, color: '#fb923c', desc: '부지런한 작은 일꾼.\n보드 배치 시 2 PX씩 생산. (2마리 합체 → 꿀벌)' },
