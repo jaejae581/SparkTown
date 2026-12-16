@@ -1,8 +1,15 @@
-// SPARKTOWN PWA Service Worker (네트워크 우선 전략: 항상 최신 코드 자동 반영)
-const CACHE_NAME = 'sparktown-pwa-v7';
+// SPARKTOWN PWA Service Worker (코드: 네트워크 우선 / 폰트: 캐시 우선)
+const CACHE_NAME = 'sparktown-pwa-v8';
+const FONT_CACHE = 'sparktown-fonts-v1';
+const FONT_URL = '/fonts/PretendardVariable.woff2';
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(FONT_CACHE)
+      .then((cache) => cache.add(FONT_URL))
+      .catch(() => {})
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -10,7 +17,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
+          if (key !== CACHE_NAME && key !== FONT_CACHE) {
             return caches.delete(key);
           }
         })
@@ -19,12 +26,29 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 네트워크 우선 (Network First)
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // 폰트 및 불변 에셋은 캐시 우선 (즉시 로드, FOUT 방지)
+  if (url.pathname.startsWith('/fonts/')) {
+    event.respondWith(
+      caches.open(FONT_CACHE).then((cache) =>
+        cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((res) => {
+            if (res && res.status === 200) {
+              cache.put(event.request, res.clone());
+            }
+            return res;
+          });
+        })
+      )
+    );
+    return;
+  }
 
   const isCode =
     url.pathname === '/' ||
