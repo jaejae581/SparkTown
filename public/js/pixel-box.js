@@ -102,6 +102,9 @@ export class PixelBoxEngine {
 
     this.width = 400;
     this.height = 420;
+    this.pixelRadius = PIXEL_RADIUS;
+    this.pixelDiam = PIXEL_DIAM;
+    this.iconSize = ICON_SIZE;
     this.storageKey = null;
     this.saveLayoutTimer = null;
     this.pointerDownPos = null;
@@ -285,10 +288,11 @@ export class PixelBoxEngine {
     const restoredCount = saved ? Math.min(count, saved.length) : 0;
 
     let hasWoken = false;
+    const pr = this.pixelRadius;
     for (let i = 0; i < restoredCount; i++) {
       const [rx, dy] = saved[i];
-      const px = Math.max(PIXEL_RADIUS, Math.min(this.width - PIXEL_RADIUS, rx * this.width));
-      const py = Math.max(PIXEL_RADIUS, Math.min(this.height - PIXEL_RADIUS, this.height - dy));
+      const px = Math.max(pr, Math.min(this.width - pr, rx * this.width));
+      const py = Math.max(pr, Math.min(this.height - pr, this.height - dy));
       const shouldSleep = py > this.height * 0.65;
       if (!shouldSleep) hasWoken = true;
       this.spawnPixelAt(px, py, shouldSleep);
@@ -454,6 +458,10 @@ export class PixelBoxEngine {
     const sizeChanged = nextW !== this.width || nextH !== this.height;
     this.width = nextW;
     this.height = nextH;
+    const refScale = Math.max(0.48, Math.min(1.15, this.width / 780));
+    this.pixelRadius = Number((PIXEL_RADIUS * refScale).toFixed(2));
+    this.pixelDiam = this.pixelRadius * 2;
+    this.iconSize = Math.max(24, Math.round(ICON_SIZE * refScale));
     this.canvas.width = this.width;
     this.canvas.height = this.height;
     if (this.fgCanvas) {
@@ -502,7 +510,7 @@ export class PixelBoxEngine {
       img.src = getPixelIconUrl(body.plugin.iconId, body.plugin.color);
       img.alt = body.plugin.iconId || 'icon';
       ghost.appendChild(img);
-      const size = body.plugin.size || ICON_SIZE;
+      const size = body.plugin.size || this.iconSize;
       ghost.style.width = `${size}px`;
       ghost.style.height = `${size}px`;
     }
@@ -595,7 +603,7 @@ export class PixelBoxEngine {
       this.dragGhostEl.style.transform = 'translate(-50%, -50%) rotate(0deg)';
     } else {
       const isTile = this.draggingItemBody.plugin.kind === 'tile';
-      const size = this.draggingItemBody.plugin?.size || ICON_SIZE;
+      const size = this.draggingItemBody.plugin?.size || this.iconSize;
       this.dragGhostEl.classList.remove('is-snapped');
       if (isTile) {
         this.dragGhostEl.style.color = TILE_DIGIT_COLORS[this.draggingItemBody.plugin.lv] || '#f8fafc';
@@ -754,25 +762,27 @@ export class PixelBoxEngine {
   }
 
   buildConvexHull(img, iconId) {
-    if (this.hullCache.has(iconId)) {
-      return this.hullCache.get(iconId);
+    const iconSize = this.iconSize;
+    const hullKey = `${iconId}_${iconSize}`;
+    if (this.hullCache.has(hullKey)) {
+      return this.hullCache.get(hullKey);
     }
     const pts = [];
     try {
       const off = document.createElement('canvas');
-      off.width = ICON_SIZE;
-      off.height = ICON_SIZE;
+      off.width = iconSize;
+      off.height = iconSize;
       const octx = off.getContext('2d');
-      octx.clearRect(0, 0, ICON_SIZE, ICON_SIZE);
+      octx.clearRect(0, 0, iconSize, iconSize);
       octx.imageSmoothingEnabled = false;
-      octx.drawImage(img, 0, 0, ICON_SIZE, ICON_SIZE);
-      const data = octx.getImageData(0, 0, ICON_SIZE, ICON_SIZE).data;
+      octx.drawImage(img, 0, 0, iconSize, iconSize);
+      const data = octx.getImageData(0, 0, iconSize, iconSize).data;
 
-      for (let y = 0; y < ICON_SIZE; y++) {
+      for (let y = 0; y < iconSize; y++) {
         let minX = -1;
         let maxX = -1;
-        for (let x = 0; x < ICON_SIZE; x++) {
-          if (data[(y * ICON_SIZE + x) * 4 + 3] > 30) {
+        for (let x = 0; x < iconSize; x++) {
+          if (data[(y * iconSize + x) * 4 + 3] > 30) {
             if (minX === -1) minX = x;
             maxX = x;
           }
@@ -793,16 +803,17 @@ export class PixelBoxEngine {
     if (rawHull.length < 3) return null;
     const hull = simplifyConvexHull(rawHull, 14);
 
-    this.hullCache.set(iconId, hull);
+    this.hullCache.set(hullKey, hull);
     return hull;
   }
 
   createIconMatterBody(iconId, color, x, y, angleRad) {
     const Matter = window.Matter;
-    const hull = this.hullCache.get(iconId);
+    const iconSize = this.iconSize;
+    const hull = this.hullCache.get(`${iconId}_${iconSize}`);
 
     if (hull && hull.length >= 3) {
-      const half = ICON_SIZE / 2;
+      const half = iconSize / 2;
       const localVerts = hull.map((p) => ({ x: p.x - half, y: p.y - half }));
       const centre = Matter.Vertices.centre(localVerts);
 
@@ -823,7 +834,7 @@ export class PixelBoxEngine {
             kind: 'icon',
             iconId,
             color,
-            size: ICON_SIZE,
+            size: iconSize,
             shapeBuilt: true,
             drawOffset: { x: centre.x, y: centre.y }
           }
@@ -839,7 +850,7 @@ export class PixelBoxEngine {
       }
     }
 
-    return Matter.Bodies.rectangle(x, y, ICON_SIZE, ICON_SIZE, {
+    return Matter.Bodies.rectangle(x, y, iconSize, iconSize, {
       chamfer: { radius: 8 },
       restitution: 0.05,
       friction: 0.8,
@@ -854,7 +865,7 @@ export class PixelBoxEngine {
         kind: 'icon',
         iconId,
         color,
-        size: ICON_SIZE,
+        size: iconSize,
         shapeBuilt: false,
         drawOffset: { x: 0, y: 0 }
       }
@@ -978,7 +989,9 @@ export class PixelBoxEngine {
     const Matter = window.Matter;
     if (!this.engine || !Matter) return;
 
-    const body = Matter.Bodies.circle(x, y, PIXEL_RADIUS, {
+    const r = this.pixelRadius;
+    const d = this.pixelDiam;
+    const body = Matter.Bodies.circle(x, y, r, {
       restitution: 0.05,
       friction: 0.2,
       frictionStatic: 0.4,
@@ -987,7 +1000,7 @@ export class PixelBoxEngine {
       slop: 0.02,
       sleepThreshold: 22,
       collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY },
-      plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: PIXEL_DIAM, entered: true, fallingFront: false }
+      plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: true, fallingFront: false }
     });
     if (startSleeping) {
       Matter.Sleeping.set(body, true);
@@ -1005,16 +1018,18 @@ export class PixelBoxEngine {
       Matter.Composite.remove(this.engine.world, oldest);
     }
 
+    const r = this.pixelRadius;
+    const d = this.pixelDiam;
     const pad = 14;
     const x = pad + Math.random() * Math.max(10, this.width - pad * 2);
-    let y = -PIXEL_RADIUS;
+    let y = -r;
     if (!animateDrop) {
       const seq = seqIndex !== null ? seqIndex : this.pixelBodies.length;
       const spreadH = Math.min(240, this.height * 0.48);
-      y = Math.max(PIXEL_RADIUS, this.height - 32 - ((seq % 20) / 20) * spreadH - Math.random() * 40);
+      y = Math.max(r, this.height - 32 - ((seq % 20) / 20) * spreadH - Math.random() * 40);
     }
 
-    const body = Matter.Bodies.circle(x, y, PIXEL_RADIUS, {
+    const body = Matter.Bodies.circle(x, y, r, {
       restitution: 0.05,
       friction: 0.2,
       frictionStatic: 0.4,
@@ -1023,7 +1038,7 @@ export class PixelBoxEngine {
       slop: 0.02,
       sleepThreshold: 22,
       collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY },
-      plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: PIXEL_DIAM, entered: !animateDrop, fallingFront: true }
+      plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: !animateDrop, fallingFront: true }
     });
 
     Matter.Body.setVelocity(body, {
@@ -1043,9 +1058,11 @@ export class PixelBoxEngine {
     const Matter = window.Matter;
     if (!this.engine || !Matter || !clientPos) return;
 
+    const r = this.pixelRadius;
+    const d = this.pixelDiam;
     const pt = this.getCanvasPoint(clientPos);
-    const originX = Math.max(PIXEL_RADIUS, Math.min(this.width - PIXEL_RADIUS, pt.x));
-    const originY = Math.max(PIXEL_RADIUS, Math.min(this.height - PIXEL_RADIUS, pt.y));
+    const originX = Math.max(r, Math.min(this.width - r, pt.x));
+    const originY = Math.max(r, Math.min(this.height - r, pt.y));
 
     for (let i = 0; i < count; i++) {
       if (this.pixelBodies.length >= MAX_PHYSICS_PIXELS) {
@@ -1058,7 +1075,7 @@ export class PixelBoxEngine {
       const body = Matter.Bodies.circle(
         originX + (Math.random() - 0.5) * 8,
         originY + (Math.random() - 0.5) * 8,
-        PIXEL_RADIUS,
+        r,
         {
           restitution: 0.05,
           friction: 0.2,
@@ -1068,7 +1085,7 @@ export class PixelBoxEngine {
           slop: 0.02,
           sleepThreshold: 22,
           collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BODY },
-          plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: PIXEL_DIAM, entered: true, fallingFront: true }
+          plugin: { kind: 'pixel', color: PIXEL_TIERS[0].color, size: d, entered: true, fallingFront: true }
         }
       );
 
@@ -1088,7 +1105,7 @@ export class PixelBoxEngine {
     if (!this.engine || !Matter) return;
 
     const isTile = itemObj.kind === 'tile' || (itemObj.kind !== 'icon' && Number.isFinite(Number(itemObj.lv)));
-    const size = isTile ? TILE_SIZE : ICON_SIZE;
+    const size = isTile ? TILE_SIZE : this.iconSize;
     const half = size / 2;
     const angleDeg = Number(itemObj.angle) || 0;
 
@@ -1217,8 +1234,8 @@ export class PixelBoxEngine {
 
     // 1. 원형 콩 (Matter.Bodies.circle + 오프스크린 원형 스탬프)
     const bean = this.getBeanCanvas();
-    const r = PIXEL_RADIUS;
-    const d = Math.round(PIXEL_DIAM);
+    const r = this.pixelRadius;
+    const d = Math.round(this.pixelDiam);
     for (let i = 0; i < this.pixelBodies.length; i++) {
       const b = this.pixelBodies[i];
       const targetCtx = (b.plugin.fallingFront && fgCtx) ? fgCtx : ctx;
@@ -1237,7 +1254,7 @@ export class PixelBoxEngine {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(digitCanvas, -ICON_SIZE / 2, -ICON_SIZE / 2, ICON_SIZE, ICON_SIZE);
       } else {
-        const s = ICON_SIZE;
+        const s = b.plugin.size || this.iconSize;
         const img = this.getIconImage(b.plugin.iconId, b.plugin.color);
         const off = b.plugin.drawOffset || { x: 0, y: 0 };
         if (img.complete && img.naturalWidth > 0) {
