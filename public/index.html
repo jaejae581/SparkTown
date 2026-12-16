@@ -14,7 +14,7 @@
   <link rel="shortcut icon" href="/icons/icon.ico" />
   <link rel="apple-touch-icon" href="/icons/icon-192.png" />
   <link rel="preload" href="/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="/css/style.css?v=5" />
+  <link rel="stylesheet" href="/css/style.css?v=6" />
   <script>
     (function initUniformScale() {
       var BASE_W = 1920;
@@ -312,29 +312,35 @@
   </main>
 
   <!-- ====================================================
-       3. 학생 메인 게임 화면 (#view-game: 좌/우 반반)
+       3. 학생 메인 게임 화면 (#view-game: 좌 2/3 공장 · 우 1/3 문제)
        ==================================================== -->
   <main id="view-game" class="view-section">
     <div class="game-split-layout">
-      <!-- 좌측 패널: 무한 격자 마을 & 던전 군단전 -->
+      <!-- 좌측 패널 (2/3): 순수 Shapez 1 생산 마을 & 군단전 -->
       <section class="retro-window panel-box town-panel">
         <div class="battle-top-bar">
           <div class="battle-stat-group">
             <span class="sys-tag hidden" id="battle-wave-label">WAVE 1</span>
+            <div class="battle-pill hub-level-pill">
+              <span class="battle-pill-label">허브</span>
+              <span id="stat-hub-level" class="battle-pill-val tabular-nums">LV.1</span>
+            </div>
+            <div class="battle-pill hub-goal-pill" id="hub-goal-pill">
+              <img id="hub-goal-img" class="hub-goal-img" alt="목표 도형" />
+              <span id="hub-goal-progress" class="battle-pill-val tabular-nums">0 / 20</span>
+            </div>
             <div class="battle-pill">
-              <span class="battle-pill-label">픽셀</span>
-              <span id="stat-pixels" class="battle-pill-val tabular-nums">0</span>
+              <span class="battle-pill-label">구역</span>
+              <span id="stat-chunk-count" class="battle-pill-val tabular-nums">4</span>
             </div>
             <div class="battle-pill">
               <span class="battle-pill-label">풀이</span>
               <span id="battle-solved-count" class="battle-pill-val tabular-nums">0</span>
             </div>
-            <div class="battle-pill hidden" id="overclock-pill">
-              <span class="battle-pill-label">가속</span>
-              <span id="overclock-timer" class="battle-pill-val tabular-nums">0s</span>
-            </div>
           </div>
           <div class="battle-mode-actions">
+            <button type="button" id="btn-zoom-out" class="btn-secondary btn-sm" aria-label="축소">-</button>
+            <button type="button" id="btn-zoom-in" class="btn-secondary btn-sm" aria-label="확대">+</button>
             <button type="button" id="btn-grid-center" class="btn-secondary btn-sm">중앙 복귀</button>
             <button type="button" id="btn-enter-dungeon" class="btn-danger btn-sm">던전 입장</button>
             <button type="button" id="btn-exit-dungeon" class="btn-secondary btn-sm hidden">마을 복귀</button>
@@ -342,28 +348,44 @@
         </div>
 
         <div id="battle-stage" class="battle-stage grid-stage">
-          <!-- 마을: 무한 격자 캔버스 -->
+          <!-- 마을: Shapez 1 공장 캔버스 -->
           <div id="town-stage-wrap" class="stage-layer">
-            <canvas id="infinitode-canvas" class="infinitode-canvas"></canvas>
+            <canvas id="shapez-canvas" class="infinitode-canvas"></canvas>
 
-            <div id="grid-placement-bar" class="grid-placement-bar hidden">
-              <span id="grid-placement-text" class="grid-placement-text">배치 중</span>
-              <button type="button" id="btn-cancel-placement" class="btn-secondary btn-sm">취소</button>
-            </div>
-
+            <!-- 건물 인스펙터 -->
             <div id="grid-inspector-bar" class="grid-inspector-bar retro-window hidden">
               <div class="inspector-meta">
                 <strong id="inspector-name" class="inspector-name">-</strong>
-                <span id="inspector-lv" class="sys-badge tabular-nums">Lv.1</span>
-                <span id="inspector-stats" class="inspector-stats tabular-nums">-</span>
+                <span id="inspector-dir" class="sys-badge tabular-nums">방향: 오른쪽</span>
               </div>
               <div class="inspector-actions">
-                <button type="button" id="btn-inspector-upgrade" class="btn-primary btn-sm">업그레이드</button>
+                <button type="button" id="btn-inspector-rotate" class="btn-primary btn-sm">회전</button>
                 <button type="button" id="btn-inspector-demolish" class="btn-danger btn-sm">철거</button>
+                <button type="button" id="btn-inspector-close" class="btn-secondary btn-sm">닫기</button>
               </div>
             </div>
 
-            <div class="grid-hint-chip">드래그 이동 · 휠 확대 · 인접 칸 클릭 해금</div>
+            <!-- 잠긴 구역 해금 바 -->
+            <div id="chunk-unlock-bar" class="grid-inspector-bar retro-window hidden">
+              <div class="inspector-meta">
+                <strong id="chunk-unlock-title" class="inspector-name">구역 확장</strong>
+                <img id="chunk-unlock-img" class="hub-goal-img" alt="필요 도형" />
+                <span id="chunk-unlock-cost" class="inspector-stats tabular-nums">0 / 30</span>
+              </div>
+              <div class="inspector-actions">
+                <button type="button" id="btn-chunk-unlock" class="btn-green btn-sm">구역 해금</button>
+                <button type="button" id="btn-chunk-cancel" class="btn-secondary btn-sm">취소</button>
+              </div>
+            </div>
+
+            <!-- 하단 Shapez 건물 툴바 -->
+            <div id="shapez-dock" class="shapez-dock retro-window">
+              <div id="shapez-tool-list" class="shapez-tool-list"></div>
+              <button type="button" id="btn-shapez-rotate" class="btn-primary btn-sm shapez-rotate-btn" title="회전 (R)">
+                <span>회전</span>
+                <span id="shapez-dir-badge" class="tabular-nums">→</span>
+              </button>
+            </div>
           </div>
 
           <!-- 던전: We March As One 스타일 도형 군단전 -->
@@ -419,7 +441,7 @@
         <div class="window-header right-panel-header">
           <div class="right-tab-bar">
             <button type="button" class="right-tab-btn active" data-right-tab="math">문제 풀기</button>
-            <button type="button" class="right-tab-btn" data-right-tab="shop">건설</button>
+            <button type="button" class="right-tab-btn" data-right-tab="upgrades">업그레이드</button>
             <button type="button" class="right-tab-btn" data-right-tab="barracks">병영</button>
           </div>
           <button type="button" id="btn-open-settings" class="btn-icon-gear" aria-label="설정">
@@ -501,26 +523,18 @@
           </div>
         </div>
 
-        <!-- 탭 2: 건설 (좌 2/3 목록 · 우 1/3 미리보기/설명/배치) -->
-        <div id="panel-tab-shop" class="shop-box hidden">
-          <div class="shop-split">
-            <div class="shop-list-pane">
-              <div id="shop-grid" class="shop-grid"></div>
-            </div>
-            <div class="shop-detail-pane">
-              <div class="shop-preview-box">
-                <div id="shop-preview-stage" class="shop-preview-stage"></div>
-              </div>
-              <div class="shop-info-box">
-                <div class="shop-info-head">
-                  <strong id="shop-detail-name" class="shop-detail-name">-</strong>
-                  <span id="shop-detail-price" class="shop-detail-price tabular-nums">0 PX</span>
-                </div>
-                <p id="shop-detail-desc" class="shop-detail-desc"></p>
-                <button type="button" id="btn-shop-buy" class="btn-primary btn-full">배치 선택</button>
-              </div>
-            </div>
+        <!-- 탭 2: Shapez 업그레이드 & 도형 창고 -->
+        <div id="panel-tab-upgrades" class="upgrades-box hidden">
+          <div class="upgrades-section-head">
+            <span class="sys-tag">■ UPGRADES</span>
+            <span class="upgrades-sub">허브 납품 도형으로 속도 강화</span>
           </div>
+          <div id="shapez-upgrade-list" class="shapez-upgrade-list"></div>
+          <div class="upgrades-section-head">
+            <span class="sys-tag">■ HUB STORAGE</span>
+            <span class="upgrades-sub">납품된 도형 재고</span>
+          </div>
+          <div id="shapez-storage-grid" class="shapez-storage-grid"></div>
         </div>
 
         <!-- 탭 3: 병영 (배치 코스트 상한 & 병종 업그레이드) -->
@@ -595,7 +609,6 @@
   <!-- 토스트 컨테이너 -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
   <script type="module" src="/js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {

@@ -1,0 +1,1152 @@
+import {
+  DIR_DX,
+  DIR_DY,
+  DIR_ARROWS,
+  getBuildingDef,
+  getHubGoal,
+  getUpgradeMultiplier,
+  getChunkUnlockCost
+} from './shapez-data.js';
+import {
+  SHAPE_COLORS,
+  isColorItem,
+  getColorFromItem,
+  mixColors,
+  rotateShapeCW,
+  cutShape,
+  stackShapes,
+  paintShape,
+  drawItemCached,
+  renderItemToContext
+} from './shape-code.js';
+
+export const CHUNK_SIZE = 8;
+const BASE_TILE_PX = 48;
+const HUB_MIN = -2;
+const HUB_MAX = 1; // 4x4: -2, -1, 0, 1
+
+function keyOf(tx, ty) {
+  return `${tx},${ty}`;
+}
+
+function chunkKey(cx, cy) {
+  return `${cx},${cy}`;
+}
+
+function tileToChunk(t) {
+  return Math.floor(t / CHUNK_SIZE);
+}
+
+function hash2D(x, y) {
+  let n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+  return n - Math.floor(n);
+}
+
+function getRightDir(dir) {
+  return (dir + 1) % 4;
+}
+
+function getBackDir(dir) {
+  return (dir + 2) % 4;
+}
+
+function getLeftDir(dir) {
+  return (dir + 3) % 4;
+}
+
+export class ShapezEngine {
+  constructor(canvas, callbacks = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.callbacks = callbacks;
+
+    this.width = 800;
+    this.height = 600;
+    this.dpr = 1;
+
+    this.camX = 0;
+    this.camY = 0;
+    this.zoom = 1.0;
+
+    this.activeTool = 'belt';
+    this.placeDir = 1; // 기본 오른쪽
+
+    this.hubLevel = 1;
+    this.hubProgress = 0;
+    this.delivered = {};
+    this.upgrades = {
+      belt: 1,
+      extractor: 1,
+      processor: 1,
+      painter: 1
+    };
+
+    this.unlockedChunks = new Set(['-1,-1', '0,-1', '-1,0', '0,0']);
+    this.buildings = new Map(); // keyOf(tx,ty) -> building object
+
+    this.hoverTile = null;
+    this.selectedTileKey = null;
+
+    this.isPointerDown = false;
+    this.pointerMode = null; // 'pan' | 'build' | 'erase'
+    this.panStart = null;
+    this.lastDragTile = null;
+
+    this.rafId = null;
+    this.lastTime = performance.now();
+    this.animClock = 0;
+
+    this._onResize = () => this.resize();
+    this._onPointerDown = (e) => this.handlePointerDown(e);
+    this._onPointerMove = (e) => this.handlePointerMove(e);
+    this._onPointerUp = (e) => this.handlePointerUp(e);
+    this._onWheel = (e) => this.handleWheel(e);
+    this._onKeyDown = (e) => this.handleKeyDown(e);
+  }
+
+  start(savedState = null) {
+    this.stop();
+    if (savedState) {
+      this.importState(savedState);
+    } else {
+      this.resetToInitial();
+    }
+    this.resize();
+    this.centerCamera();
+
+    window.addEventListener('resize', this._onResize);
+    window.addEventListener('keydown', this._onKeyDown);
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    window.addEventListener('pointermove', this._onPointerMove);
+    window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
+
+    this.lastTime = performance.now();
+    const loop = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+      this.lastTime = now;
+      this.update(dt);
+      this.render();
+      this.rafId = requestAnimationFrame(loop);
+    };
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  stop() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('keydown', this._onKeyDown);
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    window.removeEventListener('pointermove', this._onPointerMove);
+    window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
+    this.canvas.removeEventListener('wheel', this._onWheel);
+  }
+
+  resetToInitial() {
+    this.hubLevel = 1;
+    this.hubProgress = 0;
+    this.delivered = {};
+    this.upgrades = { belt: 1, extractor: 1, processor: 1, painter: 1 };
+    this.unlockedChunks = new Set(['-1,-1', '0,-1', '-1,0', '0,0']);
+    this.buildings.clear();
+  }
+
+  exportState() {
+    const list = [];
+    this.buildings.forEach((b) => {
+      if (b.isSecondary) return;
+      list.push({
+        tx: b.tx,
+        ty: b.ty,
+        type: b.type,
+        dir: b.dir
+      });
+    });
+    return {
+      hubLevel: this.hubLevel,
+      hubProgress: this.hubProgress,
+      delivered: { ...this.delivered },
+      upgrades: { ...this.upgrades },
+      unlockedChunks: Array.from(this.unlockedChunks),
+      buildings: list
+    };
+  }
+
+  importState(state) {
+    this.resetToInitial();
+    if (!state || typeof state !== 'object') return;
+    this.hubLevel = Math.max(1, Number(state.hubLevel) || 1);
+    this.hubProgress = Math.max(0, Number(state.hubProgress) || 0);
+    if (state.delivered && typeof state.delivered === 'object') {
+      this.delivered = { ...state.delivered };
+    }
+    if (state.upgrades && typeof state.upgrades === 'object') {
+      this.upgrades = {
+        belt: Math.max(1, Number(state.upgrades.belt) || 1),
+        extractor: Math.max(1, Number(state.upgrades.extractor) || 1),
+        processor: Math.max(1, Number(state.upgrades.processor) || 1),
+        painter: Math.max(1, Number(state.upgrades.painter) || 1)
+      };
+    }
+    if (Array.isArray(state.unlockedChunks) && state.unlockedChunks.length > 0) {
+      this.unlockedChunks = new Set(state.unlockedChunks);
+    }
+    if (Array.isArray(state.buildings)) {
+      state.buildings.forEach((item) => {
+        if (item && item.type) {
+          this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true);
+        }
+      });
+    }
+  }
+
+  resize() {
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    const w = Math.max(300, Math.floor(parent.clientWidth));
+    const h = Math.max(300, Math.floor(parent.clientHeight));
+    this.width = w;
+    this.height = h;
+    this.canvas.width = w;
+    this.canvas.height = h;
+  }
+
+  centerCamera() {
+    this.camX = 0;
+    this.camY = 0;
+    this.zoom = 1.0;
+  }
+
+  adjustZoom(delta) {
+    this.zoom = Math.max(0.45, Math.min(2.2, Number((this.zoom + delta).toFixed(2))));
+  }
+
+  setTool(toolId) {
+    this.activeTool = toolId || 'pan';
+    this.selectedTileKey = null;
+    this.callbacks.onInspectBuilding?.(null);
+    this.callbacks.onSelectLockedChunk?.(null);
+  }
+
+  rotatePlaceDir() {
+    this.placeDir = (this.placeDir + 1) % 4;
+    return this.placeDir;
+  }
+
+  isHubTile(tx, ty) {
+    return tx >= HUB_MIN && tx <= HUB_MAX && ty >= HUB_MIN && ty <= HUB_MAX;
+  }
+
+  isChunkUnlocked(cx, cy) {
+    return this.unlockedChunks.has(chunkKey(cx, cy));
+  }
+
+  isChunkAdjacentToUnlocked(cx, cy) {
+    if (this.isChunkUnlocked(cx, cy)) return false;
+    return (
+      this.isChunkUnlocked(cx + 1, cy) ||
+      this.isChunkUnlocked(cx - 1, cy) ||
+      this.isChunkUnlocked(cx, cy + 1) ||
+      this.isChunkUnlocked(cx, cy - 1)
+    );
+  }
+
+  isTileUnlocked(tx, ty) {
+    return this.isChunkUnlocked(tileToChunk(tx), tileToChunk(ty));
+  }
+
+  unlockChunk(cx, cy) {
+    const k = chunkKey(cx, cy);
+    if (this.unlockedChunks.has(k)) return false;
+    const cost = getChunkUnlockCost(cx, cy);
+    if ((this.delivered[cost.shape] || 0) < cost.count) return false;
+    this.delivered[cost.shape] -= cost.count;
+    this.unlockedChunks.add(k);
+    this.callbacks.onStateChange?.();
+    return true;
+  }
+
+  // 결정적 자원 매장지 생성
+  getResourceAt(tx, ty) {
+    if (this.isHubTile(tx, ty)) return null;
+
+    // 시작 16x16 구역 내 보장 자원
+    if (tx >= -6 && tx <= -4 && ty >= -5 && ty <= -3) return 'CuCuCuCu';
+    if (tx >= 3 && tx <= 5 && ty >= -5 && ty <= -3) return 'RuRuRuRu';
+    if (tx >= -6 && tx <= -4 && ty >= 3 && ty <= 5) return 'color:r';
+    if (tx >= 3 && tx <= 5 && ty >= 3 && ty <= 5) return 'color:g';
+
+    // 외곽 구역: 4x4 블록 기반 패치 생성
+    const bx = Math.floor(tx / 4);
+    const by = Math.floor(ty / 4);
+    if (Math.abs(bx) <= 1 && Math.abs(by) <= 1) return null;
+
+    const h = hash2D(bx * 13, by * 29);
+    if (h > 0.24) return null;
+
+    // 패치 내부 3x3 정도만 채움
+    const lx = ((tx % 4) + 4) % 4;
+    const ly = ((ty % 4) + 4) % 4;
+    if (lx === 0 || ly === 0) return null;
+
+    const dist = Math.max(Math.abs(bx), Math.abs(by));
+    const kindRoll = hash2D(bx * 71 + 3, by * 53 + 9);
+    if (kindRoll < 0.22) return 'CuCuCuCu';
+    if (kindRoll < 0.44) return 'RuRuRuRu';
+    if (kindRoll < 0.58) return 'color:r';
+    if (kindRoll < 0.72) return 'color:g';
+    if (kindRoll < 0.84) return 'color:b';
+    if (dist >= 2 && kindRoll < 0.93) return 'SuSuSuSu';
+    return dist >= 3 ? 'WuWuWuWu' : 'CuCuCuCu';
+  }
+
+  screenToTile(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = ((clientX - rect.left) / rect.width) * this.width;
+    const sy = ((clientY - rect.top) / rect.height) * this.height;
+    const tilePx = BASE_TILE_PX * this.zoom;
+    const worldX = (sx - this.width / 2) + this.camX * this.zoom;
+    const worldY = (sy - this.height / 2) + this.camY * this.zoom;
+    return {
+      tx: Math.floor(worldX / tilePx),
+      ty: Math.floor(worldY / tilePx)
+    };
+  }
+
+  placeBuildingInternal(tx, ty, type, dir, silent = false) {
+    if (this.isHubTile(tx, ty)) return false;
+    if (!this.isTileUnlocked(tx, ty)) return false;
+
+    const def = getBuildingDef(type);
+    if (!def || type === 'pan' || type === 'erase') return false;
+    if (!silent && this.hubLevel < def.unlockLevel) return false;
+
+    // 기존 건물 제거
+    this.removeBuildingAt(tx, ty, true);
+
+    if (type === 'cutter') {
+      const rDir = getRightDir(dir);
+      const sx = tx + DIR_DX[rDir];
+      const sy = ty + DIR_DY[rDir];
+      if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
+      this.removeBuildingAt(sx, sy, true);
+
+      const primary = {
+        tx,
+        ty,
+        type,
+        dir,
+        item: null,
+        progress: 0,
+        secItem: null,
+        bufferA: null,
+        bufferB: null,
+        toggle: 0,
+        cooldown: 0,
+        secX: sx,
+        secY: sy
+      };
+      const secondary = {
+        tx: sx,
+        ty: sy,
+        type: 'cutter',
+        dir,
+        isSecondary: true,
+        mainX: tx,
+        mainY: ty
+      };
+      this.buildings.set(keyOf(tx, ty), primary);
+      this.buildings.set(keyOf(sx, sy), secondary);
+    } else {
+      const b = {
+        tx,
+        ty,
+        type,
+        dir,
+        item: null,
+        progress: 0,
+        fromDir: getBackDir(dir),
+        bufferA: null,
+        bufferB: null,
+        toggle: 0,
+        cooldown: 0
+      };
+      this.buildings.set(keyOf(tx, ty), b);
+    }
+
+    if (!silent) {
+      this.callbacks.onStateChange?.();
+    }
+    return true;
+  }
+
+  removeBuildingAt(tx, ty, silent = false) {
+    const k = keyOf(tx, ty);
+    const b = this.buildings.get(k);
+    if (!b) return false;
+    if (b.isSecondary) {
+      const main = this.buildings.get(keyOf(b.mainX, b.mainY));
+      if (main) {
+        this.buildings.delete(keyOf(main.tx, main.ty));
+      }
+      this.buildings.delete(k);
+    } else {
+      if (b.type === 'cutter' && b.secX !== undefined) {
+        this.buildings.delete(keyOf(b.secX, b.secY));
+      }
+      this.buildings.delete(k);
+    }
+    if (!silent) {
+      this.callbacks.onStateChange?.();
+    }
+    return true;
+  }
+
+  rotateBuildingAt(tx, ty) {
+    const k = keyOf(tx, ty);
+    let b = this.buildings.get(k);
+    if (!b) return false;
+    if (b.isSecondary) {
+      b = this.buildings.get(keyOf(b.mainX, b.mainY));
+    }
+    if (!b) return false;
+    const def = getBuildingDef(b.type);
+    if (!def?.rotatable) return false;
+    const nextDir = (b.dir + 1) % 4;
+    if (b.type === 'cutter') {
+      return this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, false);
+    }
+    b.dir = nextDir;
+    b.fromDir = getBackDir(nextDir);
+    this.callbacks.onStateChange?.();
+    return true;
+  }
+
+  // 아이템을 (tx, ty) 건물로 전달 시도
+  tryPushItem(tx, ty, fromDir, code) {
+    if (!code) return false;
+    if (this.isHubTile(tx, ty)) {
+      this.deliverToHub(code);
+      return true;
+    }
+    const target = this.buildings.get(keyOf(tx, ty));
+    if (!target || target.isSecondary) return false;
+
+    if (target.type === 'trash') {
+      return true;
+    }
+
+    if (target.type === 'belt' || target.type === 'balancer' || target.type === 'tunnel') {
+      if (target.item) return false;
+      target.item = code;
+      target.progress = 0;
+      target.fromDir = fromDir;
+      return true;
+    }
+
+    if (target.type === 'rotator') {
+      if (target.item) return false;
+      if (fromDir !== getBackDir(target.dir)) return false;
+      const rotated = isColorItem(code) ? code : rotateShapeCW(code);
+      if (!rotated) return false;
+      target.item = rotated;
+      target.progress = 0;
+      return true;
+    }
+
+    if (target.type === 'cutter') {
+      if (target.item || target.secItem) return false;
+      if (fromDir !== getBackDir(target.dir)) return false;
+      if (isColorItem(code)) return false;
+      const [rightHalf, leftHalf] = cutShape(code);
+      target.item = rightHalf;
+      target.secItem = leftHalf;
+      target.progress = 0;
+      return true;
+    }
+
+    if (target.type === 'painter') {
+      if (isColorItem(code)) {
+        if (target.bufferB) return false;
+        target.bufferB = getColorFromItem(code);
+        return true;
+      } else {
+        if (target.bufferA) return false;
+        target.bufferA = code;
+        return true;
+      }
+    }
+
+    if (target.type === 'mixer') {
+      if (!isColorItem(code)) return false;
+      const c = getColorFromItem(code);
+      if (fromDir === getBackDir(target.dir)) {
+        if (target.bufferA) return false;
+        target.bufferA = c;
+        return true;
+      } else {
+        if (target.bufferB) return false;
+        target.bufferB = c;
+        return true;
+      }
+    }
+
+    if (target.type === 'stacker') {
+      if (isColorItem(code)) return false;
+      if (fromDir === getBackDir(target.dir)) {
+        if (target.bufferA) return false;
+        target.bufferA = code;
+        return true;
+      } else {
+        if (target.bufferB) return false;
+        target.bufferB = code;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  deliverToHub(code) {
+    if (!code || isColorItem(code)) return;
+    this.delivered[code] = (this.delivered[code] || 0) + 1;
+
+    const goal = getHubGoal(this.hubLevel);
+    if (code === goal.shape) {
+      this.hubProgress += 1;
+      if (this.hubProgress >= goal.count) {
+        this.hubProgress = 0;
+        this.hubLevel += 1;
+        this.callbacks.onHubLevelUp?.(this.hubLevel, goal.rewardText);
+      }
+    }
+    this.callbacks.onDelivery?.(code, this.hubLevel, this.hubProgress);
+  }
+
+  update(dt) {
+    this.animClock += dt;
+    const beltSpeed = 1.65 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const extSpeed = 0.75 * getUpgradeMultiplier('extractor', this.upgrades.extractor);
+    const procSpeed = 1.0 * getUpgradeMultiplier('processor', this.upgrades.processor);
+    const paintSpeed = 0.9 * getUpgradeMultiplier('painter', this.upgrades.painter);
+
+    this.buildings.forEach((b) => {
+      if (b.isSecondary) return;
+
+      if (b.type === 'extractor') {
+        const res = this.getResourceAt(b.tx, b.ty);
+        if (!res) return;
+        b.cooldown += dt * extSpeed;
+        if (b.cooldown >= 1) {
+          const nx = b.tx + DIR_DX[b.dir];
+          const ny = b.ty + DIR_DY[b.dir];
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), res)) {
+            b.cooldown = 0;
+          } else {
+            b.cooldown = 1;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'belt') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const nx = b.tx + DIR_DX[b.dir];
+          const ny = b.ty + DIR_DY[b.dir];
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            b.item = null;
+            b.progress = 0;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'balancer') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const dirs = b.toggle % 2 === 0 ? [b.dir, getRightDir(b.dir)] : [getRightDir(b.dir), b.dir];
+          for (const d of dirs) {
+            const nx = b.tx + DIR_DX[d];
+            const ny = b.ty + DIR_DY[d];
+            if (this.tryPushItem(nx, ny, getBackDir(d), b.item)) {
+              b.item = null;
+              b.progress = 0;
+              b.toggle = (b.toggle + 1) % 2;
+              break;
+            }
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'tunnel') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          // 최대 5칸 앞 같은 방향 터널 출구 탐색
+          let pushed = false;
+          for (let dist = 1; dist <= 5; dist++) {
+            const tx = b.tx + DIR_DX[b.dir] * dist;
+            const ty = b.ty + DIR_DY[b.dir] * dist;
+            const mate = this.buildings.get(keyOf(tx, ty));
+            if (mate && !mate.isSecondary && mate.type === 'tunnel' && mate.dir === b.dir) {
+              const outX = tx + DIR_DX[b.dir];
+              const outY = ty + DIR_DY[b.dir];
+              if (this.tryPushItem(outX, outY, getBackDir(b.dir), b.item)) {
+                b.item = null;
+                b.progress = 0;
+                pushed = true;
+              }
+              break;
+            }
+          }
+          if (!pushed) {
+            const nx = b.tx + DIR_DX[b.dir];
+            const ny = b.ty + DIR_DY[b.dir];
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+              b.item = null;
+              b.progress = 0;
+            }
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'rotator') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * procSpeed);
+        if (b.progress >= 1) {
+          const nx = b.tx + DIR_DX[b.dir];
+          const ny = b.ty + DIR_DY[b.dir];
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            b.item = null;
+            b.progress = 0;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'cutter') {
+        if (!b.item && !b.secItem) return;
+        b.progress = Math.min(1, b.progress + dt * procSpeed);
+        if (b.progress >= 1) {
+          if (b.item) {
+            const nx1 = b.tx + DIR_DX[b.dir];
+            const ny1 = b.ty + DIR_DY[b.dir];
+            if (this.tryPushItem(nx1, ny1, getBackDir(b.dir), b.item)) {
+              b.item = null;
+            }
+          }
+          if (b.secItem) {
+            const nx2 = b.secX + DIR_DX[b.dir];
+            const ny2 = b.secY + DIR_DY[b.dir];
+            if (this.tryPushItem(nx2, ny2, getBackDir(b.dir), b.secItem)) {
+              b.secItem = null;
+            }
+          }
+          if (!b.item && !b.secItem) {
+            b.progress = 0;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'painter') {
+        if (!b.item && b.bufferA && b.bufferB) {
+          b.item = paintShape(b.bufferA, b.bufferB);
+          b.bufferA = null;
+          b.bufferB = null;
+          b.progress = 0;
+        }
+        if (b.item) {
+          b.progress = Math.min(1, b.progress + dt * paintSpeed);
+          if (b.progress >= 1) {
+            const nx = b.tx + DIR_DX[b.dir];
+            const ny = b.ty + DIR_DY[b.dir];
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+              b.item = null;
+              b.progress = 0;
+            }
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'mixer') {
+        if (!b.item && b.bufferA && b.bufferB) {
+          b.item = `color:${mixColors(b.bufferA, b.bufferB)}`;
+          b.bufferA = null;
+          b.bufferB = null;
+          b.progress = 0;
+        }
+        if (b.item) {
+          b.progress = Math.min(1, b.progress + dt * paintSpeed);
+          if (b.progress >= 1) {
+            const nx = b.tx + DIR_DX[b.dir];
+            const ny = b.ty + DIR_DY[b.dir];
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+              b.item = null;
+              b.progress = 0;
+            }
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'stacker') {
+        if (!b.item && b.bufferA && b.bufferB) {
+          b.item = stackShapes(b.bufferA, b.bufferB);
+          b.bufferA = null;
+          b.bufferB = null;
+          b.progress = 0;
+        }
+        if (b.item) {
+          b.progress = Math.min(1, b.progress + dt * procSpeed);
+          if (b.progress >= 1) {
+            const nx = b.tx + DIR_DX[b.dir];
+            const ny = b.ty + DIR_DY[b.dir];
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+              b.item = null;
+              b.progress = 0;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  handleKeyDown(e) {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'r' || e.key === 'R') {
+      const next = this.rotatePlaceDir();
+      this.callbacks.onRotateDir?.(next);
+    }
+  }
+
+  handleWheel(e) {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 0.1 : -0.1;
+    this.adjustZoom(factor);
+  }
+
+  handlePointerDown(e) {
+    this.isPointerDown = true;
+    const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
+    this.hoverTile = { tx, ty };
+
+    if (e.button === 2 || this.activeTool === 'pan') {
+      this.pointerMode = 'pan';
+      this.panStart = {
+        x: e.clientX,
+        y: e.clientY,
+        camX: this.camX,
+        camY: this.camY,
+        moved: false
+      };
+      return;
+    }
+
+    if (this.activeTool === 'erase') {
+      this.pointerMode = 'erase';
+      this.removeBuildingAt(tx, ty);
+      return;
+    }
+
+    // 잠긴 인접 구역 클릭 시 해금 UI 오픈
+    const cx = tileToChunk(tx);
+    const cy = tileToChunk(ty);
+    if (this.isChunkAdjacentToUnlocked(cx, cy)) {
+      this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+      this.isPointerDown = false;
+      return;
+    }
+
+    if (!this.isTileUnlocked(tx, ty)) {
+      this.pointerMode = 'pan';
+      this.panStart = {
+        x: e.clientX,
+        y: e.clientY,
+        camX: this.camX,
+        camY: this.camY,
+        moved: false
+      };
+      return;
+    }
+
+    this.pointerMode = 'build';
+    this.lastDragTile = { tx, ty };
+    this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
+  }
+
+  handlePointerMove(e) {
+    const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
+    this.hoverTile = { tx, ty };
+
+    if (!this.isPointerDown) return;
+
+    if (this.pointerMode === 'pan' && this.panStart) {
+      const dx = e.clientX - this.panStart.x;
+      const dy = e.clientY - this.panStart.y;
+      if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        this.panStart.moved = true;
+      }
+      const rect = this.canvas.getBoundingClientRect();
+      const scaleX = this.width / Math.max(1, rect.width);
+      this.camX = this.panStart.camX - (dx * scaleX) / this.zoom;
+      this.camY = this.panStart.camY - (dy * scaleX) / this.zoom;
+      return;
+    }
+
+    if (this.pointerMode === 'erase') {
+      this.removeBuildingAt(tx, ty);
+      return;
+    }
+
+    if (this.pointerMode === 'build' && this.lastDragTile) {
+      if (tx === this.lastDragTile.tx && ty === this.lastDragTile.ty) return;
+      if (this.activeTool === 'belt') {
+        const dx = tx - this.lastDragTile.tx;
+        const dy = ty - this.lastDragTile.ty;
+        let dir = this.placeDir;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          dir = dx > 0 ? 1 : 3;
+        } else {
+          dir = dy > 0 ? 2 : 0;
+        }
+        // 이전 벨트 방향도 드래그 방향으로 맞춰 자연스러운 코너 연결
+        const prevB = this.buildings.get(keyOf(this.lastDragTile.tx, this.lastDragTile.ty));
+        if (prevB && prevB.type === 'belt') {
+          prevB.dir = dir;
+        }
+        this.placeDir = dir;
+        this.callbacks.onRotateDir?.(dir);
+        this.placeBuildingInternal(tx, ty, 'belt', dir);
+      } else if (this.activeTool === 'extractor' || this.activeTool === 'trash') {
+        this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
+      }
+      this.lastDragTile = { tx, ty };
+    }
+  }
+
+  handlePointerUp(e) {
+    if (!this.isPointerDown) return;
+    if (this.pointerMode === 'pan' && this.panStart && !this.panStart.moved) {
+      const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
+      const cx = tileToChunk(tx);
+      const cy = tileToChunk(ty);
+      if (this.isChunkAdjacentToUnlocked(cx, cy)) {
+        this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+      } else {
+        const b = this.buildings.get(keyOf(tx, ty));
+        if (b) {
+          const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
+          this.selectedTileKey = main ? keyOf(main.tx, main.ty) : null;
+          this.callbacks.onInspectBuilding?.(main || null);
+        } else {
+          this.selectedTileKey = null;
+          this.callbacks.onInspectBuilding?.(null);
+        }
+      }
+    }
+    this.isPointerDown = false;
+    this.pointerMode = null;
+    this.panStart = null;
+    this.lastDragTile = null;
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.width, this.height);
+    ctx.fillStyle = '#0c1020';
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    const tilePx = BASE_TILE_PX * this.zoom;
+    const halfW = this.width / 2;
+    const halfH = this.height / 2;
+
+    const minTx = Math.floor((this.camX * this.zoom - halfW) / tilePx) - 1;
+    const maxTx = Math.ceil((this.camX * this.zoom + halfW) / tilePx) + 1;
+    const minTy = Math.floor((this.camY * this.zoom - halfH) / tilePx) - 1;
+    const maxTy = Math.ceil((this.camY * this.zoom + halfH) / tilePx) + 1;
+
+    const minCx = tileToChunk(minTx);
+    const maxCx = tileToChunk(maxTx);
+    const minCy = tileToChunk(minTy);
+    const maxCy = tileToChunk(maxTy);
+
+    const toScreenX = (tx) => halfW + (tx * tilePx - this.camX * this.zoom);
+    const toScreenY = (ty) => halfH + (ty * tilePx - this.camY * this.zoom);
+
+    // 1. 청크 배경 및 잠긴 구역 표시
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const sx = toScreenX(cx * CHUNK_SIZE);
+        const sy = toScreenY(cy * CHUNK_SIZE);
+        const cw = CHUNK_SIZE * tilePx;
+        const unlocked = this.isChunkUnlocked(cx, cy);
+        const adj = !unlocked && this.isChunkAdjacentToUnlocked(cx, cy);
+
+        if (unlocked) {
+          ctx.fillStyle = '#12182d';
+          ctx.fillRect(sx, sy, cw, cw);
+        } else if (adj) {
+          ctx.fillStyle = 'rgba(26, 33, 59, 0.55)';
+          ctx.fillRect(sx, sy, cw, cw);
+          ctx.strokeStyle = 'rgba(255, 209, 102, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(sx + 2, sy + 2, cw - 4, cw - 4);
+        } else {
+          ctx.fillStyle = '#090c18';
+          ctx.fillRect(sx, sy, cw, cw);
+        }
+      }
+    }
+
+    // 2. 격자 선 (해금된 청크만 선명히)
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.beginPath();
+    for (let tx = minTx; tx <= maxTx + 1; tx++) {
+      const sx = Math.round(toScreenX(tx)) + 0.5;
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx, this.height);
+    }
+    for (let ty = minTy; ty <= maxTy + 1; ty++) {
+      const sy = Math.round(toScreenY(ty)) + 0.5;
+      ctx.moveTo(0, sy);
+      ctx.lineTo(this.width, sy);
+    }
+    ctx.stroke();
+
+    // 3. 자원 패치 렌더링
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        const res = this.getResourceAt(tx, ty);
+        if (!res) continue;
+        const unlocked = this.isTileUnlocked(tx, ty);
+        const sx = toScreenX(tx);
+        const sy = toScreenY(ty);
+        ctx.save();
+        if (!unlocked) ctx.globalAlpha = 0.25;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        ctx.fillRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
+        drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.7);
+        ctx.restore();
+      }
+    }
+
+    // 4. 건물 렌더링 (벨트 우선, 그 다음 기계)
+    this.buildings.forEach((b) => {
+      if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+      if (b.type === 'belt') {
+        this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      }
+    });
+
+    // 벨트 위 아이템 렌더링
+    this.buildings.forEach((b) => {
+      if (b.isSecondary || !b.item) return;
+      if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+      if (b.type === 'belt' || b.type === 'balancer' || b.type === 'tunnel') {
+        const sx = toScreenX(b.tx);
+        const sy = toScreenY(b.ty);
+        const offset = (b.progress - 0.5) * tilePx;
+        const ix = sx + tilePx / 2 + DIR_DX[b.dir] * offset;
+        const iy = sy + tilePx / 2 + DIR_DY[b.dir] * offset;
+        drawItemCached(ctx, b.item, ix, iy, tilePx * 0.56);
+      }
+    });
+
+    // 벨트 외 건물 렌더링
+    this.buildings.forEach((b) => {
+      if (b.isSecondary || b.type === 'belt') return;
+      if (b.tx < minTx - 2 || b.tx > maxTx + 2 || b.ty < minTy - 2 || b.ty > maxTy + 2) return;
+      this.drawMachine(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+    });
+
+    // 5. 중앙 허브 (4x4) 렌더링
+    this.drawHub(ctx, toScreenX(HUB_MIN), toScreenY(HUB_MIN), tilePx * 4);
+
+    // 6. 인접 잠금 구역 해금 배지
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        if (!this.isChunkAdjacentToUnlocked(cx, cy)) continue;
+        const sx = toScreenX(cx * CHUNK_SIZE);
+        const sy = toScreenY(cy * CHUNK_SIZE);
+        const cw = CHUNK_SIZE * tilePx;
+        const cost = getChunkUnlockCost(cx, cy);
+        const canAfford = (this.delivered[cost.shape] || 0) >= cost.count;
+        const badgeW = Math.min(cw - 16, 128);
+        const badgeH = 34;
+        const bx = sx + cw / 2 - badgeW / 2;
+        const by = sy + cw / 2 - badgeH / 2;
+        ctx.fillStyle = canAfford ? '#1a213b' : '#12172a';
+        ctx.fillRect(bx, by, badgeW, badgeH);
+        ctx.strokeStyle = canAfford ? '#ffd166' : '#334166';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, by, badgeW, badgeH);
+
+        drawItemCached(ctx, cost.shape, bx + 18, by + 17, 20);
+        ctx.fillStyle = canAfford ? '#ffd166' : '#94a3b8';
+        ctx.font = '800 12px Pretendard, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`해금 (${cost.count})`, bx + 34, by + 17);
+      }
+    }
+
+    // 7. 호버 배치 미리보기
+    if (this.hoverTile && this.activeTool !== 'pan') {
+      const { tx, ty } = this.hoverTile;
+      if (this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty)) {
+        const sx = toScreenX(tx);
+        const sy = toScreenY(ty);
+        ctx.save();
+        ctx.globalAlpha = 0.6;
+        ctx.strokeStyle = this.activeTool === 'erase' ? '#ef476f' : '#ffd166';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
+        ctx.fillStyle = this.activeTool === 'erase' ? '#ef476f' : '#ffd166';
+        ctx.font = `900 ${Math.round(tilePx * 0.42)}px Pretendard, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const label = this.activeTool === 'erase' ? '×' : DIR_ARROWS[this.placeDir];
+        ctx.fillText(label, sx + tilePx / 2, sy + tilePx / 2);
+        ctx.restore();
+      }
+    }
+  }
+
+  drawBelt(ctx, b, sx, sy, tilePx) {
+    const cx = sx + tilePx / 2;
+    const cy = sy + tilePx / 2;
+    const trackW = tilePx * 0.62;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((b.dir * Math.PI) / 2);
+
+    ctx.fillStyle = '#252f4f';
+    ctx.fillRect(-trackW / 2, -tilePx / 2, trackW, tilePx);
+    ctx.strokeStyle = '#0c1020';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-trackW / 2, -tilePx / 2, trackW, tilePx);
+
+    // 움직이는 화살표 쉐브론
+    const beltMult = getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phase = ((this.animClock * 1.4 * beltMult) % 1) * tilePx;
+    ctx.strokeStyle = '#5f71a6';
+    ctx.lineWidth = Math.max(2, tilePx * 0.06);
+    for (let y = -tilePx * 0.6; y <= tilePx * 0.6; y += tilePx * 0.45) {
+      const py = y - phase;
+      if (py < -tilePx * 0.45 || py > tilePx * 0.45) continue;
+      ctx.beginPath();
+      ctx.moveTo(-trackW * 0.28, py + 4);
+      ctx.lineTo(0, py - 4);
+      ctx.lineTo(trackW * 0.28, py + 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  drawMachine(ctx, b, sx, sy, tilePx) {
+    const isCutter = b.type === 'cutter';
+    const rDir = getRightDir(b.dir);
+    let boxX = sx + 3;
+    let boxY = sy + 3;
+    let boxW = tilePx - 6;
+    let boxH = tilePx - 6;
+
+    if (isCutter) {
+      const minX = Math.min(b.tx, b.secX);
+      const minY = Math.min(b.ty, b.secY);
+      boxX = sx + (minX - b.tx) * tilePx + 3;
+      boxY = sy + (minY - b.ty) * tilePx + 3;
+      boxW = (DIR_DX[rDir] !== 0 ? tilePx * 2 : tilePx) - 6;
+      boxH = (DIR_DY[rDir] !== 0 ? tilePx * 2 : tilePx) - 6;
+    }
+
+    const colors = {
+      extractor: '#1e3a5f',
+      balancer: '#28365e',
+      cutter: '#4b2a4a',
+      rotator: '#254a4d',
+      tunnel: '#3a3052',
+      painter: '#4e3824',
+      mixer: '#482850',
+      stacker: '#254d38',
+      trash: '#4d1f2d'
+    };
+
+    const labels = {
+      extractor: '추출',
+      balancer: '분배',
+      cutter: '절단',
+      rotator: '회전',
+      tunnel: '터널',
+      painter: '색칠',
+      mixer: '혼합',
+      stacker: '합성',
+      trash: '폐기'
+    };
+
+    ctx.save();
+    ctx.fillStyle = colors[b.type] || '#1a213b';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = this.selectedTileKey === keyOf(b.tx, b.ty) ? '#ffd166' : '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+    // 방향 화살표 + 라벨
+    const centerX = boxX + boxW / 2;
+    const centerY = boxY + boxH / 2;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${Math.max(10, Math.round(tilePx * 0.24))}px Pretendard, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const arrow = b.type === 'trash' ? '×' : DIR_ARROWS[b.dir];
+    ctx.fillText(`${labels[b.type] || b.type} ${arrow}`, centerX, centerY);
+    ctx.restore();
+  }
+
+  drawHub(ctx, sx, sy, size) {
+    const goal = getHubGoal(this.hubLevel);
+
+    ctx.save();
+    ctx.fillStyle = '#1a213b';
+    ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(sx + 2, sy + 2, size - 4, size - 4);
+
+    // 내부 액자
+    ctx.fillStyle = '#101424';
+    ctx.fillRect(sx + 14, sy + 14, size - 28, size - 28);
+    ctx.strokeStyle = '#334166';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
+
+    // 목표 도형 렌더링
+    renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size * 0.43, size * 0.38);
+
+    // 레벨 및 진행도 텍스트
+    ctx.fillStyle = '#2dd4bf';
+    ctx.font = `900 ${Math.max(11, Math.round(size * 0.085))}px Pretendard, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`HUB LV.${this.hubLevel}`, sx + size / 2, sy + size * 0.16);
+
+    ctx.fillStyle = '#ffd166';
+    ctx.font = `900 ${Math.max(12, Math.round(size * 0.1))}px Pretendard, sans-serif`;
+    ctx.fillText(`${this.hubProgress} / ${goal.count}`, sx + size / 2, sy + size * 0.78);
+    ctx.restore();
+  }
+}

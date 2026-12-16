@@ -700,7 +700,7 @@ button:disabled {
 .game-split-layout {
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
   gap: 14px;
   min-height: 0;
 }
@@ -2752,7 +2752,7 @@ button:disabled {
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: 42px;
+  bottom: 74px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3039,4 +3039,210 @@ button:disabled {
   font-size: 0.75rem;
   color: var(--text-muted);
   word-break: keep-all;
+}
+
+/* ====================================================
+   SHAPEZ 1 공장 마을 UI & 업그레이드 패널 (DESIGN.md 준수)
+   ==================================================== */
+.hub-goal-pill {
+  gap: 6px;
+}
+
+.hub-goal-img {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.shapez-dock {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  z-index: 14;
+}
+
+.shapez-tool-list {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 2px;
+}
+
+.shapez-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  background: var(--surface-dark);
+  color: var(--text-main);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: background-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+}
+
+.shapez-tool-btn:hover:not(:disabled) {
+  background: #222c4f;
+}
+
+.shapez-tool-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--border-hard);
+}
+
+.shapez-tool-btn.active {
+  background: var(--primary-color);
+  color: var(--text-dark);
+}
+
+.shapez-tool-btn.is-danger.active {
+  background: var(--danger-color);
+  color: var(--text-main);
+}
+
+.shapez-tool-btn.is-locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+  color: var(--text-muted);
+}
+
+.shapez-tool-lock {
+  font-size: 0.68rem;
+  color: var(--accent-mint);
+  font-variant-numeric: tabular-nums;
+}
+
+.shapez-rotate-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.upgrades-box {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.upgrades-box.hidden {
+  display: none;
+}
+
+.upgrades-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.upgrades-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  word-break: keep-all;
+}
+
+.shapez-upgrade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shapez-upgrade-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.shapez-upgrade-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.shapez-upgrade-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--text-main);
+  word-break: keep-all;
+}
+
+.shapez-upgrade-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.shapez-upgrade-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.shapez-upgrade-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--primary-color);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.shapez-storage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.shapez-storage-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+}
+
+.shapez-storage-count {
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
 }
