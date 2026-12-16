@@ -2154,7 +2154,7 @@ button:disabled {
 .merge-board {
   --board-cols: 5;
   display: grid;
-  grid-template-columns: repeat(var(--board-cols), clamp(34px, 4.6vw, 60px));
+  grid-template-columns: repeat(var(--board-cols), clamp(42px, 5.2vw, 60px));
   gap: 0;
   padding: 0;
   background: var(--surface-dark);

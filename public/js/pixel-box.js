@@ -1,7 +1,7 @@
 import { SHOP_ITEMS, getPixelIconUrl, PIXEL_TIERS } from './shop-items.js';
 import { createPixelDigitSvg, PIXEL_DIGITS } from './merge-battle.js';
 
-const PIXEL_RADIUS = 5.5;
+const PIXEL_RADIUS = 10.5;
 const PIXEL_DIAM = PIXEL_RADIUS * 2;
 const MAX_PHYSICS_PIXELS = 360;
 
@@ -127,7 +127,7 @@ export class PixelBoxEngine {
     if (!Matter) return;
 
     this.stop();
-    this.storageKey = storageKey ? `${storageKey}_circle_v3` : null;
+    this.storageKey = storageKey ? `${storageKey}_circle_v4` : null;
     this.resize();
 
     SHOP_ITEMS.filter((item) => item.kind === 'icon').forEach((item) => {
@@ -329,8 +329,19 @@ export class PixelBoxEngine {
     window.addEventListener('blur', this._onPointerUp);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
-    const loop = () => {
-      Matter.Engine.update(this.engine, 1000 / 60);
+    const FIXED_DT = 1000 / 60;
+    let lastTime = performance.now();
+    let acc = 0;
+    const loop = (now) => {
+      const dt = Math.min(50, Math.max(0, now - lastTime));
+      lastTime = now;
+      acc += dt;
+      let steps = 0;
+      while (acc >= FIXED_DT && steps < 3) {
+        Matter.Engine.update(this.engine, FIXED_DT);
+        acc -= FIXED_DT;
+        steps++;
+      }
       this.stepAbsorbingPixels();
       this.draw();
       this.rafId = requestAnimationFrame(loop);
@@ -458,7 +469,7 @@ export class PixelBoxEngine {
     const sizeChanged = nextW !== this.width || nextH !== this.height;
     this.width = nextW;
     this.height = nextH;
-    const refScale = Math.max(0.62, Math.min(1.15, this.width / 780));
+    const refScale = Math.max(0.75, Math.min(1.05, this.width / 760));
     this.pixelRadius = Number((PIXEL_RADIUS * refScale).toFixed(2));
     this.pixelDiam = this.pixelRadius * 2;
     this.iconSize = Math.max(24, Math.round(ICON_SIZE * refScale));
