@@ -1866,6 +1866,11 @@ button:disabled {
   overflow: visible;
 }
 
+.enemy-row.hidden + .merge-board-area {
+  margin-top: 24px;
+  margin-bottom: auto;
+}
+
 .battle-fx-svg {
   position: absolute;
   inset: 0;

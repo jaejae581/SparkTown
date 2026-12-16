@@ -3,7 +3,7 @@ import { createPixelDigitSvg, PIXEL_DIGITS } from './merge-battle.js';
 
 const PIXEL_RADIUS = 10.5;
 const PIXEL_DIAM = PIXEL_RADIUS * 2;
-const MAX_PHYSICS_PIXELS = 360;
+const MAX_PHYSICS_PIXELS = 1000;
 
 const ICON_SIZE = 44;
 const TILE_W = 20;
@@ -219,9 +219,32 @@ export class PixelBoxEngine {
         if (!b.plugin.entered && b.bounds.min.y >= 0) {
           b.plugin.entered = true;
         }
-        if (b.plugin.fallingFront && (b.position.y >= passY || b.bounds.max.y >= this.height - 2)) {
+        if (
+          b.plugin.fallingFront &&
+          (b.position.y >= passY ||
+            b.bounds.max.y >= this.height - 2 ||
+            (b.plugin.entered && b.speed < 0.7 && b.position.y > 40))
+        ) {
           b.plugin.fallingFront = false;
           b.collisionFilter.mask = CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED;
+          if (this.boardWallBody) {
+            const bw = this.boardWallBody.bounds;
+            const r = this.pixelRadius;
+            if (
+              b.position.x > bw.min.x - r &&
+              b.position.x < bw.max.x + r &&
+              b.position.y > bw.min.y - r &&
+              b.position.y < bw.max.y + r
+            ) {
+              const dLeft = Math.abs(b.position.x - (bw.min.x - r));
+              const dRight = Math.abs(bw.max.x + r - b.position.x);
+              const dBottom = Math.abs(bw.max.y + r - b.position.y);
+              const minD = Math.min(dLeft, dRight, dBottom);
+              if (minD === dLeft) Matter.Body.setPosition(b, { x: Math.max(r, bw.min.x - r - 2), y: b.position.y });
+              else if (minD === dRight) Matter.Body.setPosition(b, { x: Math.min(this.width - r, bw.max.x + r + 2), y: b.position.y });
+              else Matter.Body.setPosition(b, { x: b.position.x, y: Math.min(this.height - r, bw.max.y + r + 2) });
+            }
+          }
         }
 
         let dx = 0;
