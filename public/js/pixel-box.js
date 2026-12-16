@@ -1,9 +1,9 @@
 import { SHOP_ITEMS, getPixelIconUrl, PIXEL_TIERS } from './shop-items.js';
 import { createPixelDigitSvg, PIXEL_DIGITS } from './merge-battle.js';
 
-const PIXEL_RADIUS = 8.5;
+const PIXEL_RADIUS = 5.5;
 const PIXEL_DIAM = PIXEL_RADIUS * 2;
-const MAX_PHYSICS_PIXELS = 1000;
+const MAX_PHYSICS_PIXELS = 360;
 
 const ICON_SIZE = 44;
 const TILE_W = 20;
@@ -127,7 +127,7 @@ export class PixelBoxEngine {
     if (!Matter) return;
 
     this.stop();
-    this.storageKey = storageKey ? `${storageKey}_circle_v2` : null;
+    this.storageKey = storageKey ? `${storageKey}_circle_v3` : null;
     this.resize();
 
     SHOP_ITEMS.filter((item) => item.kind === 'icon').forEach((item) => {
@@ -147,8 +147,8 @@ export class PixelBoxEngine {
     this.mouseConstraint = Matter.MouseConstraint.create(this.engine, {
       mouse,
       constraint: {
-        stiffness: 0.22,
-        damping: 0.3,
+        stiffness: 0.45,
+        damping: 0.25,
         render: { visible: false }
       }
     });
@@ -572,6 +572,23 @@ export class PixelBoxEngine {
       this.mouseConstraint.mouse.position.y = clampedY;
       this.mouseConstraint.constraint.pointA.x = clampedX;
       this.mouseConstraint.constraint.pointA.y = clampedY;
+
+      // 드래그 중인 이모지 주변의 잠든 콩들을 깨워 물결처럼 밀려나게 함
+      const Matter = window.Matter;
+      if (Matter) {
+        const bx = this.draggingItemBody.position.x;
+        const by = this.draggingItemBody.position.y;
+        const wakeSq = 72 * 72;
+        for (let i = 0; i < this.pixelBodies.length; i++) {
+          const pb = this.pixelBodies[i];
+          if (!pb.isSleeping) continue;
+          const dx = pb.position.x - bx;
+          const dy = pb.position.y - by;
+          if (dx * dx + dy * dy < wakeSq) {
+            Matter.Sleeping.set(pb, false);
+          }
+        }
+      }
     }
 
     this.updateDragGhost(e);
@@ -826,7 +843,7 @@ export class PixelBoxEngine {
           friction: 0.8,
           frictionStatic: 1.0,
           frictionAir: 0.03,
-          density: 0.003,
+          density: 0.012,
           slop: 0.01,
           sleepThreshold: 15,
           collisionFilter: { category: CAT_BODY, mask: CAT_WALL | CAT_BOARD | CAT_BODY | CAT_DRAGGED },
@@ -856,7 +873,7 @@ export class PixelBoxEngine {
       friction: 0.8,
       frictionStatic: 1.0,
       frictionAir: 0.03,
-      density: 0.003,
+      density: 0.012,
       slop: 0.01,
       sleepThreshold: 15,
       angle: angleRad,
@@ -910,9 +927,19 @@ export class PixelBoxEngine {
     off.width = 32;
     off.height = 32;
     const octx = off.getContext('2d');
+    octx.fillStyle = '#0d121f';
+    octx.beginPath();
+    octx.arc(16, 16, 15.8, 0, Math.PI * 2);
+    octx.fill();
+
     octx.fillStyle = PIXEL_TIERS[0].color;
     octx.beginPath();
-    octx.arc(16, 16, 16.0, 0, Math.PI * 2);
+    octx.arc(16, 16, 13.4, 0, Math.PI * 2);
+    octx.fill();
+
+    octx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+    octx.beginPath();
+    octx.arc(17.5, 17.5, 11.5, 0.3, Math.PI * 0.9);
     octx.fill();
     this.beanCanvas = off;
     return off;
