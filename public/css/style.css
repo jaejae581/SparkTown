@@ -2697,3 +2697,125 @@ button:disabled {
 }
 
 /* 단일 1920 기준 레이아웃 (태블릿은 배율 축소로 동일 비율 유지) */
+
+/* ====================================================
+   무한 격자 캔버스 & HUD (.grid-stage)
+   ==================================================== */
+.grid-stage {
+  position: relative;
+  padding: 0 !important;
+  overflow: hidden;
+  background: var(--bg-color);
+}
+
+.infinitode-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.infinitode-canvas:active {
+  cursor: grabbing;
+}
+
+.grid-placement-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 14px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+  z-index: 12;
+  white-space: nowrap;
+}
+
+.grid-placement-bar.hidden {
+  display: none;
+}
+
+.grid-placement-text {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: var(--primary-color);
+  word-break: keep-all;
+}
+
+.grid-inspector-bar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  z-index: 12;
+}
+
+.grid-inspector-bar.hidden {
+  display: none;
+}
+
+.inspector-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.inspector-name {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: var(--text-main);
+}
+
+.inspector-stats {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.grid-hint-chip {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 4px 9px;
+  background: rgba(16, 20, 36, 0.88);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+#overclock-pill {
+  border-color: var(--primary-color);
+}
+
+#overclock-pill .battle-pill-val {
+  color: var(--primary-color);
+}
