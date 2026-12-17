@@ -512,7 +512,6 @@ function setLeftMode(mode) {
   document.getElementById('army-stage-wrap').classList.toggle('hidden', !isDungeon);
   document.getElementById('btn-enter-dungeon').classList.toggle('hidden', isDungeon);
   document.getElementById('btn-exit-dungeon').classList.toggle('hidden', !isDungeon);
-  document.getElementById('battle-wave-label').classList.toggle('hidden', !isDungeon);
 
   if (isDungeon) {
     document.getElementById('army-result-overlay').classList.add('hidden');
@@ -668,9 +667,7 @@ export function startGameSession(sessionData, onLogout) {
       onCostChange: (used, max) => {
         document.getElementById('army-cost-text').textContent = `${used} / ${max}`;
       },
-      onWaveChange: (idx, w) => {
-        document.getElementById('battle-wave-label').textContent = `WAVE ${w.id}`;
-      },
+      onWaveChange: () => {},
       onPhaseChange: (phase) => {
         const isPrep = phase === 'prep';
         document.getElementById('btn-army-clear').disabled = !isPrep;

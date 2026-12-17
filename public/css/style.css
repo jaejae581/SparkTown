@@ -699,14 +699,19 @@ button:disabled {
   flex: 1;
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 0;
+  gap: 8px;
   min-height: 0;
+  background: var(--bg-color);
 }
 
 #view-game .panel-box.retro-window {
   border: none;
   border-radius: 0;
   box-shadow: none;
+}
+
+#view-game .town-panel.panel-box {
+  border-right: 2px solid var(--border-hard);
 }
 
 #view-game .math-panel.panel-box {
@@ -764,7 +769,18 @@ button:disabled {
 
 .right-panel-header {
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+
+.right-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.right-header-actions > button {
+  white-space: nowrap;
 }
 
 .btn-icon-gear {
