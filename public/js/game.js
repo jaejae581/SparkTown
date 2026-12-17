@@ -205,21 +205,52 @@ function updateInspectorBar(info) {
   pop.style.top = `${Math.round(top)}px`;
 }
 
-function updateSelectionBar(count) {
+function positionFloatingBar(bar, clientX, clientY) {
+  const wrap = document.getElementById('town-stage-wrap');
+  if (!bar || !wrap) return;
+  const z = parseFloat(document.documentElement.style.zoom);
+  const zoom = Number.isFinite(z) && z > 0 ? z : 1;
+  const wrapRect = wrap.getBoundingClientRect();
+  const wrapW = wrapRect.width / zoom;
+  const wrapH = wrapRect.height / zoom;
+  const barW = bar.offsetWidth || 130;
+  const barH = bar.offsetHeight || 40;
+
+  const ax = typeof clientX === 'number' ? (clientX - wrapRect.left) / zoom : wrapW / 2;
+  const ay = typeof clientY === 'number' ? (clientY - wrapRect.top) / zoom : wrapH / 2;
+
+  const left = Math.max(12, Math.min(wrapW - barW - 12, ax + 12));
+  const top = Math.max(12, Math.min(wrapH - barH - 68, ay + 12));
+  bar.style.left = `${Math.round(left)}px`;
+  bar.style.top = `${Math.round(top)}px`;
+}
+
+function updateSelectionMenu(info) {
   const bar = document.getElementById('selection-action-bar');
-  const badge = document.getElementById('selection-count-badge');
-  const pasteBtn = document.getElementById('btn-sel-paste');
-  if (!bar || !badge) return;
-
-  const hasClipboard = Boolean(shapezEngine?.clipboard?.items?.length);
-  if (pasteBtn) pasteBtn.classList.toggle('hidden', !hasClipboard);
-
-  if (count <= 1 && !hasClipboard) {
+  if (!bar) return;
+  if (!info || !info.count) {
     bar.classList.add('hidden');
     return;
   }
-  badge.textContent = count > 0 ? `${count}개 선택` : '클립보드 준비';
   bar.classList.remove('hidden');
+  positionFloatingBar(bar, info.clientX, info.clientY);
+}
+
+function updatePasteMenu(info) {
+  const bar = document.getElementById('paste-action-bar');
+  const stepBtn = document.getElementById('btn-paste-step');
+  const rotBtn = document.getElementById('btn-paste-rotate');
+  if (!bar || !stepBtn) return;
+
+  if (!info) {
+    bar.classList.add('hidden');
+    return;
+  }
+  const previewing = Boolean(info.previewing);
+  stepBtn.textContent = previewing ? '붙여넣기 확정' : '붙여넣기';
+  if (rotBtn) rotBtn.classList.toggle('hidden', !previewing);
+  bar.classList.remove('hidden');
+  positionFloatingBar(bar, info.clientX, info.clientY);
 }
 
 function updateHistoryButtons(canUndo, canRedo) {
@@ -611,8 +642,11 @@ export function startGameSession(sessionData, onLogout) {
         updateChunkUnlockBar(null);
         updateInspectorBar(info);
       },
-      onSelectionChange: (count) => {
-        updateSelectionBar(count);
+      onSelectionMenu: (info) => {
+        updateSelectionMenu(info);
+      },
+      onPasteMenu: (info) => {
+        updatePasteMenu(info);
       },
       onHistoryChange: (canUndo, canRedo) => {
         updateHistoryButtons(canUndo, canRedo);
@@ -700,7 +734,8 @@ export function startGameSession(sessionData, onLogout) {
 
   setLeftMode('town');
   updateInspectorBar(null);
-  updateSelectionBar(0);
+  updateSelectionMenu(null);
+  updatePasteMenu(null);
   updateHistoryButtons(false, false);
   updateChunkUnlockBar(null);
   renderShapezDock();
@@ -794,15 +829,7 @@ export function initGameEvents() {
 
   document.getElementById('btn-sel-copy')?.addEventListener('click', () => {
     if (shapezEngine?.copySelection()) {
-      showToast('복사 완료 · 원하는 위치를 클릭해 붙여넣기 (R 회전)', 'info');
-      updateSelectionBar(shapezEngine.selectedKeys.size);
-    }
-  });
-
-  document.getElementById('btn-sel-paste')?.addEventListener('click', () => {
-    if (shapezEngine?.clipboard?.items?.length) {
-      shapezEngine.pastePreviewActive = true;
-      showToast('붙여넣을 위치를 클릭하세요', 'info');
+      showToast('복사 완료 · 붙여넣을 위치를 클릭하세요', 'info');
     }
   });
 
@@ -810,15 +837,37 @@ export function initGameEvents() {
     shapezEngine?.deleteSelection();
   });
 
-  document.getElementById('btn-inspector-demolish')?.addEventListener('click', () => {
-    if (!shapezEngine || !inspectedBuilding) return;
-    shapezEngine.removeBuildingAt(inspectedBuilding.tx, inspectedBuilding.ty);
-    updateInspectorBar(null);
-    markDirty();
+  document.getElementById('btn-paste-step')?.addEventListener('click', () => {
+    if (!shapezEngine || !shapezEngine.pasteAnchor) return;
+    if (!shapezEngine.pastePreviewActive) {
+      // 1단계: 예비 미리보기 표시
+      shapezEngine.pastePreviewActive = true;
+      updatePasteMenu({
+        clientX: shapezEngine.pasteAnchor.clientX,
+        clientY: shapezEngine.pasteAnchor.clientY,
+        previewing: true
+      });
+    } else {
+      // 2단계: 실제 붙여넣기 확정
+      shapezEngine.placeClipboardAt(shapezEngine.pasteAnchor.tx, shapezEngine.pasteAnchor.ty);
+      shapezEngine.clearClipboard();
+    }
   });
 
-  document.getElementById('btn-inspector-close')?.addEventListener('click', () => {
+  document.getElementById('btn-paste-rotate')?.addEventListener('click', () => {
+    if (!shapezEngine || !shapezEngine.pastePreviewActive) return;
+    shapezEngine.rotateClipboard();
+  });
+
+  document.getElementById('btn-inspector-demolish')?.addEventListener('click', () => {
+    if (!shapezEngine || !inspectedBuilding) return;
+    const before = shapezEngine.snapshotBuildings();
+    shapezEngine.removeBuildingAt(inspectedBuilding.tx, inspectedBuilding.ty);
+    shapezEngine.pushUndo(before);
+    shapezEngine.selectedKeys.clear();
+    shapezEngine.selectedTileKey = null;
     updateInspectorBar(null);
+    markDirty();
   });
 
   document.getElementById('btn-chunk-unlock')?.addEventListener('click', () => {

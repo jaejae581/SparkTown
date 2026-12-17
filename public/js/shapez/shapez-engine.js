@@ -324,8 +324,10 @@ export class ShapezEngine {
     this.hoverTile = null;
     this.selectedTileKey = null;
     this.selectedKeys = new Set();
+    this.copiedSourceKeys = new Set();
     this.selectionBox = null;
     this.clipboard = null;
+    this.pasteAnchor = null;
     this.pastePreviewActive = false;
 
     this.undoStack = [];
@@ -489,13 +491,15 @@ export class ShapezEngine {
   setTool(toolId) {
     this.activeTool = toolId || 'select';
     this.pastePreviewActive = false;
+    this.pasteAnchor = null;
     this.selectedTileKey = null;
     this.selectedKeys.clear();
     this.selectionBox = null;
     this.dragMoveData = null;
     this.syncCanvasCursor();
     this.callbacks.onInspectBuilding?.(null);
-    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onSelectionMenu?.(null);
+    this.callbacks.onPasteMenu?.(null);
     this.callbacks.onSelectLockedChunk?.(null);
   }
 
@@ -562,6 +566,14 @@ export class ShapezEngine {
     };
   }
 
+  clearClipboard() {
+    this.clipboard = null;
+    this.copiedSourceKeys.clear();
+    this.pasteAnchor = null;
+    this.pastePreviewActive = false;
+    this.callbacks.onPasteMenu?.(null);
+  }
+
   copySelection() {
     if (this.selectedKeys.size === 0) return false;
     const items = [];
@@ -583,8 +595,14 @@ export class ShapezEngine {
         dir: it.dir
       }))
     };
-    this.pastePreviewActive = true;
+    this.copiedSourceKeys = new Set(this.selectedKeys);
+    this.selectedKeys.clear();
+    this.selectedTileKey = null;
+    this.pasteAnchor = null;
+    this.pastePreviewActive = false;
     this.callbacks.onInspectBuilding?.(null);
+    this.callbacks.onSelectionMenu?.(null);
+    this.callbacks.onPasteMenu?.(null);
     return true;
   }
 
@@ -618,7 +636,7 @@ export class ShapezEngine {
     this.selectedKeys.clear();
     this.selectedTileKey = null;
     this.callbacks.onInspectBuilding?.(null);
-    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onSelectionMenu?.(null);
     this.callbacks.onStateChange?.();
     return true;
   }
@@ -1460,20 +1478,23 @@ export class ShapezEngine {
         this.selectedKeys = newKeys;
         this.selectedTileKey = newKeys.size === 1 ? Array.from(newKeys)[0] : null;
         this.callbacks.onInspectBuilding?.(null);
-        this.callbacks.onSelectionChange?.(this.selectedKeys.size);
+        this.callbacks.onSelectionMenu?.(
+          newKeys.size > 1 ? { clientX: e.clientX, clientY: e.clientY, count: newKeys.size } : null
+        );
         this.callbacks.onStateChange?.();
       } else if (!d.moved && d.clickedMain) {
         const k = keyOf(d.clickedMain.tx, d.clickedMain.ty);
         this.selectedTileKey = k;
         this.selectedKeys = new Set([k]);
         const pos = this.getBuildingClientPos(d.clickedMain);
+        this.callbacks.onSelectionMenu?.(null);
         this.callbacks.onInspectBuilding?.({ building: d.clickedMain, ...pos });
-        this.callbacks.onSelectionChange?.(1);
       }
     }
 
     if (this.pointerMode === 'select' && this.selectStart) {
       if (this.selectStart.moved && this.selectionBox) {
+        this.clearClipboard();
         const tilePx = BASE_TILE_PX * this.zoom;
         const halfW = this.width / 2;
         const halfH = this.height / 2;
@@ -1498,12 +1519,20 @@ export class ShapezEngine {
           const b = this.buildings.get(onlyKey);
           this.selectedTileKey = onlyKey;
           const pos = this.getBuildingClientPos(b);
+          this.callbacks.onSelectionMenu?.(null);
           this.callbacks.onInspectBuilding?.(b ? { building: b, ...pos } : null);
-          this.callbacks.onSelectionChange?.(1);
+        } else if (this.selectedKeys.size > 1) {
+          this.selectedTileKey = null;
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionMenu?.({
+            clientX: e.clientX,
+            clientY: e.clientY,
+            count: this.selectedKeys.size
+          });
         } else {
           this.selectedTileKey = null;
           this.callbacks.onInspectBuilding?.(null);
-          this.callbacks.onSelectionChange?.(this.selectedKeys.size);
+          this.callbacks.onSelectionMenu?.(null);
         }
       } else {
         const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
@@ -1513,8 +1542,22 @@ export class ShapezEngine {
           this.selectedKeys.clear();
           this.selectedTileKey = null;
           this.callbacks.onInspectBuilding?.(null);
-          this.callbacks.onSelectionChange?.(0);
+          this.callbacks.onSelectionMenu?.(null);
+          this.callbacks.onPasteMenu?.(null);
           this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+        } else if (this.clipboard?.items?.length) {
+          // 복사된 상태: 다른 위치를 클릭하면 그 근처에 '붙여넣기' 버튼 표시
+          this.selectedKeys.clear();
+          this.selectedTileKey = null;
+          this.pastePreviewActive = false;
+          this.pasteAnchor = { tx, ty, clientX: e.clientX, clientY: e.clientY };
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionMenu?.(null);
+          this.callbacks.onPasteMenu?.({
+            clientX: e.clientX,
+            clientY: e.clientY,
+            previewing: false
+          });
         } else {
           const b = this.buildings.get(keyOf(tx, ty));
           if (b) {
@@ -1522,13 +1565,13 @@ export class ShapezEngine {
             this.selectedTileKey = main ? keyOf(main.tx, main.ty) : null;
             this.selectedKeys = this.selectedTileKey ? new Set([this.selectedTileKey]) : new Set();
             const pos = this.getBuildingClientPos(main);
+            this.callbacks.onSelectionMenu?.(null);
             this.callbacks.onInspectBuilding?.(main ? { building: main, ...pos } : null);
-            this.callbacks.onSelectionChange?.(this.selectedKeys.size);
           } else {
             this.selectedTileKey = null;
             this.selectedKeys.clear();
             this.callbacks.onInspectBuilding?.(null);
-            this.callbacks.onSelectionChange?.(0);
+            this.callbacks.onSelectionMenu?.(null);
           }
         }
       }
@@ -1753,6 +1796,38 @@ export class ShapezEngine {
       ctx.restore();
     }
 
+    // 7-1. 엑셀 스타일 복사된 원본 영역 표시 (움직이는 초록 점선)
+    if (this.copiedSourceKeys.size > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.12)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = -(this.animClock * 24);
+      this.copiedSourceKeys.forEach((k) => {
+        const b = this.buildings.get(k);
+        if (!b) return;
+        const sx = toScreenX(b.tx);
+        const sy = toScreenY(b.ty);
+        if (b.type === 'cutter' && b.secX !== undefined) {
+          const minX = Math.min(b.tx, b.secX);
+          const minY = Math.min(b.ty, b.secY);
+          const maxX = Math.max(b.tx, b.secX);
+          const maxY = Math.max(b.ty, b.secY);
+          const rx = toScreenX(minX);
+          const ry = toScreenY(minY);
+          const rw = (maxX - minX + 1) * tilePx;
+          const rh = (maxY - minY + 1) * tilePx;
+          ctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
+          ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+        } else {
+          ctx.fillRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
+          ctx.strokeRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
+        }
+      });
+      ctx.restore();
+    }
+
     // 8. 드래그 박스 선택 영역 (스타크래프트식)
     if (this.selectionBox) {
       const { x1, y1, x2, y2 } = this.selectionBox;
@@ -1793,10 +1868,11 @@ export class ShapezEngine {
       return;
     }
 
-    // 9. 붙여넣기 / 전체 이동 고스트 미리보기
-    if (this.pastePreviewActive && this.clipboard?.items?.length && this.hoverTile) {
-      const baseTx = this.hoverTile.tx;
-      const baseTy = this.hoverTile.ty;
+    // 9. 붙여넣기 고스트 미리보기 (태블릿 anchor 또는 PC hoverTile 기준)
+    const pasteOrigin = this.pasteAnchor || this.hoverTile;
+    if (this.pastePreviewActive && this.clipboard?.items?.length && pasteOrigin) {
+      const baseTx = pasteOrigin.tx;
+      const baseTy = pasteOrigin.ty;
       ctx.save();
       ctx.globalAlpha = 0.65;
       this.clipboard.items.forEach((it) => {
