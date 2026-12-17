@@ -441,7 +441,7 @@ export class ShapezEngine {
     this.zoom = 1.0;
 
     this.activeTool = 'select';
-    this.placeDir = 1; // 기본 오른쪽
+    this.placeDir = 0; // 기본 위쪽 (상단 독 아이콘 정방향과 일치)
 
     this.hubLevel = 1;
     this.hubProgress = 0;
@@ -653,7 +653,11 @@ export class ShapezEngine {
   }
 
   setTool(toolId) {
-    this.activeTool = toolId || 'select';
+    const nextTool = toolId || 'select';
+    if (nextTool !== this.activeTool) {
+      this.placeDir = 0;
+    }
+    this.activeTool = nextTool;
     this.pastePreviewActive = false;
     this.pasteAnchor = null;
     this.selectedTileKey = null;
