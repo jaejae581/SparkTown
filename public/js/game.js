@@ -246,9 +246,8 @@ function updatePasteMenu(info) {
     bar.classList.add('hidden');
     return;
   }
-  const previewing = Boolean(info.previewing);
-  stepBtn.textContent = previewing ? '붙여넣기 확정' : '붙여넣기';
-  if (rotBtn) rotBtn.classList.toggle('hidden', !previewing);
+  stepBtn.textContent = '붙여넣기';
+  if (rotBtn) rotBtn.classList.remove('hidden');
   bar.classList.remove('hidden');
   positionFloatingBar(bar, info.clientX, info.clientY);
 }
@@ -839,19 +838,8 @@ export function initGameEvents() {
 
   document.getElementById('btn-paste-step')?.addEventListener('click', () => {
     if (!shapezEngine || !shapezEngine.pasteAnchor) return;
-    if (!shapezEngine.pastePreviewActive) {
-      // 1단계: 예비 미리보기 표시
-      shapezEngine.pastePreviewActive = true;
-      updatePasteMenu({
-        clientX: shapezEngine.pasteAnchor.clientX,
-        clientY: shapezEngine.pasteAnchor.clientY,
-        previewing: true
-      });
-    } else {
-      // 2단계: 실제 붙여넣기 확정
-      shapezEngine.placeClipboardAt(shapezEngine.pasteAnchor.tx, shapezEngine.pasteAnchor.ty);
-      shapezEngine.clearClipboard();
-    }
+    shapezEngine.placeClipboardAt(shapezEngine.pasteAnchor.tx, shapezEngine.pasteAnchor.ty);
+    shapezEngine.clearClipboard();
   });
 
   document.getElementById('btn-paste-rotate')?.addEventListener('click', () => {

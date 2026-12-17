@@ -1577,17 +1577,17 @@ export class ShapezEngine {
           this.callbacks.onPasteMenu?.(null);
           this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
         } else if (this.clipboard?.items?.length) {
-          // 복사된 상태: 다른 위치를 클릭하면 그 근처에 '붙여넣기' 버튼 표시
+          // 복사된 상태: 다른 위치를 클릭하면 그 자리에 바로 고스트 미리보기 + '붙여넣기' 버튼 표시
           this.selectedKeys.clear();
           this.selectedTileKey = null;
-          this.pastePreviewActive = false;
+          this.pastePreviewActive = true;
           this.pasteAnchor = { tx, ty, clientX: e.clientX, clientY: e.clientY };
           this.callbacks.onInspectBuilding?.(null);
           this.callbacks.onSelectionMenu?.(null);
           this.callbacks.onPasteMenu?.({
             clientX: e.clientX,
             clientY: e.clientY,
-            previewing: false
+            previewing: true
           });
         } else {
           const b = this.buildings.get(keyOf(tx, ty));
@@ -1835,36 +1835,55 @@ export class ShapezEngine {
       ctx.restore();
     }
 
-    // 7-1. 엑셀 스타일 복사된 원본 영역 표시 (움직이는 초록 점선)
+    // 7-1. 엑셀 스타일 복사된 원본 영역 표시 (전체 묶음 최외곽만 개미 점선)
     if (this.copiedSourceKeys.size > 0) {
-      ctx.save();
-      ctx.strokeStyle = '#2dd4bf';
-      ctx.fillStyle = 'rgba(45, 212, 191, 0.12)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.lineDashOffset = -(this.animClock * 24);
+      const copiedTiles = new Set();
       this.copiedSourceKeys.forEach((k) => {
         const b = this.buildings.get(k);
         if (!b) return;
-        const sx = toScreenX(b.tx);
-        const sy = toScreenY(b.ty);
+        copiedTiles.add(keyOf(b.tx, b.ty));
         if (b.type === 'cutter' && b.secX !== undefined) {
-          const minX = Math.min(b.tx, b.secX);
-          const minY = Math.min(b.ty, b.secY);
-          const maxX = Math.max(b.tx, b.secX);
-          const maxY = Math.max(b.ty, b.secY);
-          const rx = toScreenX(minX);
-          const ry = toScreenY(minY);
-          const rw = (maxX - minX + 1) * tilePx;
-          const rh = (maxY - minY + 1) * tilePx;
-          ctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
-          ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
-        } else {
-          ctx.fillRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
-          ctx.strokeRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
+          copiedTiles.add(keyOf(b.secX, b.secY));
         }
       });
-      ctx.restore();
+
+      if (copiedTiles.size > 0) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(45, 212, 191, 0.12)';
+        copiedTiles.forEach((tk) => {
+          const [tx, ty] = tk.split(',').map(Number);
+          ctx.fillRect(toScreenX(tx), toScreenY(ty), tilePx, tilePx);
+        });
+
+        ctx.strokeStyle = '#2dd4bf';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.lineDashOffset = -(this.animClock * 24);
+        ctx.beginPath();
+        copiedTiles.forEach((tk) => {
+          const [tx, ty] = tk.split(',').map(Number);
+          const sx = toScreenX(tx);
+          const sy = toScreenY(ty);
+          if (!copiedTiles.has(keyOf(tx, ty - 1))) {
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + tilePx, sy);
+          }
+          if (!copiedTiles.has(keyOf(tx, ty + 1))) {
+            ctx.moveTo(sx, sy + tilePx);
+            ctx.lineTo(sx + tilePx, sy + tilePx);
+          }
+          if (!copiedTiles.has(keyOf(tx - 1, ty))) {
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx, sy + tilePx);
+          }
+          if (!copiedTiles.has(keyOf(tx + 1, ty))) {
+            ctx.moveTo(sx + tilePx, sy);
+            ctx.lineTo(sx + tilePx, sy + tilePx);
+          }
+        });
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     // 8. 드래그 박스 선택 영역 (스타크래프트식)
