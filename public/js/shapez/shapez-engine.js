@@ -433,6 +433,7 @@ export class ShapezEngine {
 
     this.unlockedChunks = new Set(['-1,-1', '0,-1', '-1,0', '0,0']);
     this.buildings = new Map(); // keyOf(tx,ty) -> building object
+    this.enteringItems = []; // 허브/기계 안으로 빨려들어가는 진입 애니메이션 아이템
 
     this.hoverTile = null;
     this.selectedTileKey = null;
@@ -1062,10 +1063,23 @@ export class ShapezEngine {
     return true;
   }
 
+  spawnEnteringItem(tx, ty, fromDir, code) {
+    if (!code) return;
+    if (this.enteringItems.length > 220) this.enteringItems.shift();
+    this.enteringItems.push({
+      tx,
+      ty,
+      fromDir,
+      code,
+      progress: 0
+    });
+  }
+
   // 아이템을 (tx, ty) 건물로 전달 시도
   tryPushItem(tx, ty, fromDir, code) {
     if (!code) return false;
     if (this.isHubTile(tx, ty)) {
+      this.spawnEnteringItem(tx, ty, fromDir, code);
       this.deliverToHub(code);
       return true;
     }
@@ -1073,6 +1087,7 @@ export class ShapezEngine {
     if (!target || target.isSecondary) return false;
 
     if (target.type === 'trash') {
+      this.spawnEnteringItem(tx, ty, fromDir, code);
       return true;
     }
 
@@ -1090,6 +1105,7 @@ export class ShapezEngine {
     if (target.type === 'balancer') {
       if (fromDir === target.dir) return false;
       if (target.item) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
@@ -1099,6 +1115,7 @@ export class ShapezEngine {
     if (target.type === 'tunnel') {
       if (fromDir !== getBackDir(target.dir)) return false;
       if (target.item) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
@@ -1110,6 +1127,7 @@ export class ShapezEngine {
       if (fromDir !== getBackDir(target.dir)) return false;
       const rotated = isColorItem(code) ? code : rotateShapeCW(code);
       if (!rotated) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = rotated;
       target.progress = 0;
       return true;
@@ -1120,6 +1138,7 @@ export class ShapezEngine {
       if (fromDir !== getBackDir(target.dir)) return false;
       if (isColorItem(code)) return false;
       const [rightHalf, leftHalf] = cutShape(code);
+      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = rightHalf;
       target.secItem = leftHalf;
       target.progress = 0;
@@ -1129,10 +1148,12 @@ export class ShapezEngine {
     if (target.type === 'painter') {
       if (isColorItem(code)) {
         if (target.bufferB) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
         target.bufferB = getColorFromItem(code);
         return true;
       } else {
         if (target.bufferA) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
         target.bufferA = code;
         return true;
       }
@@ -1143,10 +1164,12 @@ export class ShapezEngine {
       const c = getColorFromItem(code);
       if (fromDir === getBackDir(target.dir)) {
         if (target.bufferA) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
         target.bufferA = c;
         return true;
       } else {
         if (target.bufferB) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
         target.bufferB = c;
         return true;
       }
@@ -1156,10 +1179,12 @@ export class ShapezEngine {
       if (isColorItem(code)) return false;
       if (fromDir === getBackDir(target.dir)) {
         if (target.bufferA) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
         target.bufferA = code;
         return true;
       } else {
         if (target.bufferB) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
         target.bufferB = code;
         return true;
       }
@@ -1195,6 +1220,14 @@ export class ShapezEngine {
     const paintMult = getUpgradeMultiplier('painter', this.upgrades.painter);
     const painterSpeed = 0.5 * paintMult;
     const mixerSpeed = 1.0 * paintMult;
+
+    for (let i = this.enteringItems.length - 1; i >= 0; i--) {
+      const ent = this.enteringItems[i];
+      ent.progress += dt * beltSpeed;
+      if (ent.progress >= 0.55) {
+        this.enteringItems.splice(i, 1);
+      }
+    }
 
     this.buildings.forEach((b) => {
       if (b.isSecondary) return;
@@ -2057,6 +2090,21 @@ export class ShapezEngine {
         drawItemOnTile(b, b.item, b.progress, 'straight');
       }
     });
+
+    // 허브/기계 본체 안으로 빨려들어가는 진입 슬라이드 아이템 렌더링
+    for (let i = 0; i < this.enteringItems.length; i++) {
+      const ent = this.enteringItems[i];
+      if (ent.tx < minTx - 1 || ent.tx > maxTx + 1 || ent.ty < minTy - 1 || ent.ty > maxTy + 1) continue;
+      const sx = toScreenX(ent.tx);
+      const sy = toScreenY(ent.ty);
+      const cx = sx + tilePx / 2;
+      const cy = sy + tilePx / 2;
+      const moveDir = getBackDir(ent.fromDir);
+      const offset = (ent.progress - 0.5) * tilePx;
+      const ix = cx + DIR_DX[moveDir] * offset;
+      const iy = cy + DIR_DY[moveDir] * offset;
+      drawItemCached(ctx, ent.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO);
+    }
 
     // 벨트 외 건물 렌더링
     this.buildings.forEach((b) => {
