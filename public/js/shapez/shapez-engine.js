@@ -773,6 +773,7 @@ export class ShapezEngine {
     const def = getBuildingDef(type);
     if (!def || type === 'pan' || type === 'erase' || type === 'select') return false;
     if (this.hubLevel < def.unlockLevel) return false;
+    if (type === 'extractor' && !this.getResourceAt(tx, ty)) return false;
 
     const existing = this.buildings.get(keyOf(tx, ty));
     if (existing) {
