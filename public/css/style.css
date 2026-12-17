@@ -2740,12 +2740,12 @@ button:disabled {
   touch-action: none;
 }
 
-.infinitode-canvas[data-tool="pan"] {
-  cursor: grab;
+.infinitode-canvas[data-tool="select"] {
+  cursor: default;
 }
 
-.infinitode-canvas[data-tool="pan"]:active {
-  cursor: grabbing;
+.infinitode-canvas[data-tool="pan"] {
+  cursor: move;
 }
 
 .infinitode-canvas[data-tool="build"],
