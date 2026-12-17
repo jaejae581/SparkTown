@@ -627,14 +627,43 @@ export class ShapezEngine {
   }
 
   restoreBuildingsSnapshot(snapshot) {
+    // 기존 벨트·기계에 담겨 있던 도형/진행도 백업 (Undo/Redo 시 생산물 증발 방지)
+    const prevPayloads = new Map();
+    this.buildings.forEach((b) => {
+      if (b.isSecondary) return;
+      prevPayloads.set(`${b.tx},${b.ty},${b.type}`, {
+        item: b.item,
+        items: b.items ? b.items.map((it) => ({ ...it })) : null,
+        progress: b.progress,
+        secItem: b.secItem,
+        bufferA: b.bufferA,
+        bufferB: b.bufferB,
+        toggle: b.toggle,
+        cooldown: b.cooldown
+      });
+    });
+
     this.buildings.clear();
     snapshot.forEach((item) => {
-      this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true);
+      if (this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true)) {
+        const restored = this.buildings.get(keyOf(item.tx, item.ty));
+        const saved = prevPayloads.get(`${item.tx},${item.ty},${item.type}`);
+        if (restored && saved) {
+          restored.item = saved.item;
+          restored.items = saved.items;
+          restored.progress = saved.progress;
+          restored.secItem = saved.secItem;
+          restored.bufferA = saved.bufferA;
+          restored.bufferB = saved.bufferB;
+          restored.toggle = saved.toggle;
+          restored.cooldown = saved.cooldown;
+        }
+      }
     });
     this.selectedTileKey = null;
     this.selectedKeys.clear();
     this.callbacks.onInspectBuilding?.(null);
-    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onSelectionMenu?.(null);
     this.callbacks.onStateChange?.();
   }
 
@@ -2311,14 +2340,16 @@ export class ShapezEngine {
     return false;
   }
 
-  // 벨트 뒤쪽 타일이 실제로 이 벨트로 출력하는 기계(비-벨트)인지 검사
-  hasConnectedOutputMachineBack(tx, ty, beltDir) {
+  // 벨트 뒤쪽 타일이 실제로 이 벨트로 출력하는 기계(비-벨트)인지 검사하고 연장 폭 반환
+  getBackMachineExtension(tx, ty, beltDir, tilePx) {
     const backDir = getBackDir(beltDir);
     const nx = tx + DIR_DX[backDir];
     const ny = ty + DIR_DY[backDir];
     const nb = this.buildings.get(keyOf(nx, ny));
-    if (!nb || nb.type === 'belt') return false;
-    return this.hasFeederFrom(tx, ty, backDir);
+    if (!nb || nb.type === 'belt') return 0;
+    if (!this.hasFeederFrom(tx, ty, backDir)) return 0;
+    // 추출기는 내부가 투명해 과도하게 들어가면 광석을 가리므로 테두리까지만(0.06) 연장
+    return nb.type === 'extractor' ? tilePx * 0.06 : tilePx * 0.16;
   }
 
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
@@ -2330,12 +2361,10 @@ export class ShapezEngine {
     const railColor = opts.railColor || '#a4acb8';
     const chevronColor = opts.chevronColor || '#8c96a8';
 
-    // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 살짝 연장
-    const extFront = !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir) ? tilePx * 0.26 : 0;
+    // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 알맞게 연장
+    const extFront = !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir) ? tilePx * 0.16 : 0;
     const extBack =
-      !opts.turn && turn === 'straight' && this.hasConnectedOutputMachineBack(b.tx, b.ty, b.dir)
-        ? tilePx * 0.26
-        : 0;
+      !opts.turn && turn === 'straight' ? this.getBackMachineExtension(b.tx, b.ty, b.dir, tilePx) : 0;
 
     // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개, 끊김 없는 무한 스크롤)
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
