@@ -803,7 +803,10 @@ export class ShapezEngine {
     const before = this.snapshotBuildings();
     let placedAny = false;
     this.clipboard.items.forEach((it) => {
-      if (this.placeBuildingInternal(baseTx + it.dx, baseTy + it.dy, it.type, it.dir, true)) {
+      const tx = baseTx + it.dx;
+      const ty = baseTy + it.dy;
+      if (!this.canPlaceAt(tx, ty, it.type, it.dir, null, false)) return;
+      if (this.placeBuildingInternal(tx, ty, it.type, it.dir, true)) {
         placedAny = true;
       }
     });
@@ -899,16 +902,17 @@ export class ShapezEngine {
     };
   }
 
-  canPlaceAt(tx, ty, type, dir) {
+  canPlaceAt(tx, ty, type, dir, ignoreKeys = null, allowSameBelt = true) {
     if (this.isHubTile(tx, ty) || !this.isTileUnlocked(tx, ty)) return false;
     const def = getBuildingDef(type);
     if (!def || type === 'pan' || type === 'erase' || type === 'select') return false;
     if (this.hubLevel < def.unlockLevel) return false;
     if (type === 'extractor' && !this.getResourceAt(tx, ty)) return false;
 
-    const existing = this.buildings.get(keyOf(tx, ty));
+    const k = keyOf(tx, ty);
+    const existing = ignoreKeys?.has(k) ? null : this.buildings.get(k);
     if (existing) {
-      if (type === 'belt' && existing.type === 'belt') return true;
+      if (allowSameBelt && type === 'belt' && existing.type === 'belt') return true;
       return false;
     }
 
@@ -917,7 +921,8 @@ export class ShapezEngine {
       const sx = tx + DIR_DX[rDir];
       const sy = ty + DIR_DY[rDir];
       if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
-      if (this.buildings.has(keyOf(sx, sy))) return false;
+      const sk = keyOf(sx, sy);
+      if (!ignoreKeys?.has(sk) && this.buildings.has(sk)) return false;
     }
     return true;
   }
@@ -1706,26 +1711,39 @@ export class ShapezEngine {
       const d = this.dragMoveData;
       this.dragMoveData = null;
       if (d.moved && (d.dx !== 0 || d.dy !== 0)) {
-        const before = this.snapshotBuildings();
+        const ignoreKeys = new Set();
         d.items.forEach((it) => {
-          this.removeBuildingAt(it.tx, it.ty, true);
-        });
-        const newKeys = new Set();
-        d.items.forEach((it) => {
-          const ntx = it.tx + d.dx;
-          const nty = it.ty + d.dy;
-          if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true)) {
-            newKeys.add(keyOf(ntx, nty));
+          ignoreKeys.add(keyOf(it.tx, it.ty));
+          if (it.type === 'cutter') {
+            const rDir = getRightDir(it.dir);
+            ignoreKeys.add(keyOf(it.tx + DIR_DX[rDir], it.ty + DIR_DY[rDir]));
           }
         });
-        this.pushUndo(before);
-        this.selectedKeys = newKeys;
-        this.selectedTileKey = newKeys.size === 1 ? Array.from(newKeys)[0] : null;
-        this.callbacks.onInspectBuilding?.(null);
-        this.callbacks.onSelectionMenu?.(
-          newKeys.size > 1 ? { clientX: e.clientX, clientY: e.clientY, count: newKeys.size } : null
+        const allValid = d.items.every((it) =>
+          this.canPlaceAt(it.tx + d.dx, it.ty + d.dy, it.type, it.dir, ignoreKeys, false)
         );
-        this.callbacks.onStateChange?.();
+        if (allValid) {
+          const before = this.snapshotBuildings();
+          d.items.forEach((it) => {
+            this.removeBuildingAt(it.tx, it.ty, true);
+          });
+          const newKeys = new Set();
+          d.items.forEach((it) => {
+            const ntx = it.tx + d.dx;
+            const nty = it.ty + d.dy;
+            if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true)) {
+              newKeys.add(keyOf(ntx, nty));
+            }
+          });
+          this.pushUndo(before);
+          this.selectedKeys = newKeys;
+          this.selectedTileKey = newKeys.size === 1 ? Array.from(newKeys)[0] : null;
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionMenu?.(
+            newKeys.size > 1 ? { clientX: e.clientX, clientY: e.clientY, count: newKeys.size } : null
+          );
+          this.callbacks.onStateChange?.();
+        }
       } else if (!d.moved && d.clickedMain) {
         const k = keyOf(d.clickedMain.tx, d.clickedMain.ty);
         this.selectedTileKey = k;
@@ -1904,7 +1922,7 @@ export class ShapezEngine {
   }
 
   // 붙여넣기/이동 고스트 묶음을 실제 연결/90도 커브/동적 벨트 화살표로 렌더링
-  drawGhostCluster(ctx, items, baseDx, baseDy, tilePx, toScreenX, toScreenY, validColor) {
+  drawGhostCluster(ctx, items, baseDx, baseDy, tilePx, toScreenX, toScreenY, validColor, ignoreKeys = null) {
     const ghostMap = new Map();
     items.forEach((it) => {
       const tx = (it.tx !== undefined ? it.tx : it.dx) + baseDx;
@@ -1938,7 +1956,7 @@ export class ShapezEngine {
     ghostMap.forEach((it) => {
       const sx = toScreenX(it.tx);
       const sy = toScreenY(it.ty);
-      const valid = this.isTileUnlocked(it.tx, it.ty) && !this.isHubTile(it.tx, it.ty);
+      const valid = this.canPlaceAt(it.tx, it.ty, it.type, it.dir, ignoreKeys, false);
       const ghostColor = valid ? validColor : '#ef476f';
 
       if (it.type === 'belt') {
@@ -2179,7 +2197,15 @@ export class ShapezEngine {
     // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기 (연결·동적 벨트 포함)
     if (this.pointerMode === 'drag-move' && this.dragMoveData?.moved) {
       const { dx, dy, items } = this.dragMoveData;
-      this.drawGhostCluster(ctx, items, dx, dy, tilePx, toScreenX, toScreenY, '#ffd166');
+      const ignoreKeys = new Set();
+      items.forEach((it) => {
+        ignoreKeys.add(keyOf(it.tx, it.ty));
+        if (it.type === 'cutter') {
+          const rDir = getRightDir(it.dir);
+          ignoreKeys.add(keyOf(it.tx + DIR_DX[rDir], it.ty + DIR_DY[rDir]));
+        }
+      });
+      this.drawGhostCluster(ctx, items, dx, dy, tilePx, toScreenX, toScreenY, '#ffd166', ignoreKeys);
       return;
     }
 
