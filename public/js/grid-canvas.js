@@ -57,8 +57,17 @@ export class InfiniteGridEngine {
     this.selectedKey = null;
     this.hoverTile = null;
 
-    this.activePointers = new Map();
-    this.pinchState = null;
+    this.touchState = {
+      mode: 'none', // 'none' | 'pan' | 'pinch'
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      moved: false,
+      pinchDist: 0,
+      pinchMidX: 0,
+      pinchMidY: 0
+    };
 
     this.pointer = {
       down: false,
@@ -79,6 +88,9 @@ export class InfiniteGridEngine {
     this.boundPointerDown = (e) => this.onPointerDown(e);
     this.boundPointerMove = (e) => this.onPointerMove(e);
     this.boundPointerUp = (e) => this.onPointerUp(e);
+    this.boundTouchStart = (e) => this.onTouchStart(e);
+    this.boundTouchMove = (e) => this.onTouchMove(e);
+    this.boundTouchEnd = (e) => this.onTouchEnd(e);
     this.boundWheel = (e) => this.onWheel(e);
     this.boundContextMenu = (e) => {
       e.preventDefault();
@@ -162,6 +174,10 @@ export class InfiniteGridEngine {
     window.addEventListener('pointermove', this.boundPointerMove);
     window.addEventListener('pointerup', this.boundPointerUp);
     window.addEventListener('pointercancel', this.boundPointerUp);
+    this.canvas.addEventListener('touchstart', this.boundTouchStart, { passive: false });
+    this.canvas.addEventListener('touchmove', this.boundTouchMove, { passive: false });
+    this.canvas.addEventListener('touchend', this.boundTouchEnd, { passive: false });
+    this.canvas.addEventListener('touchcancel', this.boundTouchEnd, { passive: false });
     this.canvas.addEventListener('wheel', this.boundWheel, { passive: false });
     this.canvas.addEventListener('contextmenu', this.boundContextMenu);
   }
@@ -173,6 +189,10 @@ export class InfiniteGridEngine {
     window.removeEventListener('pointermove', this.boundPointerMove);
     window.removeEventListener('pointerup', this.boundPointerUp);
     window.removeEventListener('pointercancel', this.boundPointerUp);
+    this.canvas.removeEventListener('touchstart', this.boundTouchStart);
+    this.canvas.removeEventListener('touchmove', this.boundTouchMove);
+    this.canvas.removeEventListener('touchend', this.boundTouchEnd);
+    this.canvas.removeEventListener('touchcancel', this.boundTouchEnd);
     this.canvas.removeEventListener('wheel', this.boundWheel);
     this.canvas.removeEventListener('contextmenu', this.boundContextMenu);
   }
@@ -379,66 +399,28 @@ export class InfiniteGridEngine {
     }
   }
 
-  onPointerDown(e) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    try { this.canvas.setPointerCapture(e.pointerId); } catch {}
+  getCanvasPoint(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
+    const z = parseFloat(document.documentElement.style.zoom);
+    const cssZoom = Number.isFinite(z) && z > 0 ? z : 1;
+    return {
+      sx: (clientX - rect.left) / cssZoom,
+      sy: (clientY - rect.top) / cssZoom
+    };
+  }
 
-    this.activePointers.set(e.pointerId, { x: sx, y: sy });
-
-    if (this.activePointers.size === 1) {
-      this.pointer = { down: true, startX: sx, startY: sy, lastX: sx, lastY: sy, moved: false };
-      this.pinchState = null;
-    } else if (this.activePointers.size === 2) {
-      this.pointer.moved = true;
-      const [p1, p2] = Array.from(this.activePointers.values());
-      this.pinchState = {
-        dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
-        midX: (p1.x + p2.x) / 2,
-        midY: (p1.y + p2.y) / 2
-      };
-    } else {
-      this.pinchState = null;
-    }
+  onPointerDown(e) {
+    if (e.pointerType === 'touch') return;
+    if (e.button !== 0) return;
+    const { sx, sy } = this.getCanvasPoint(e.clientX, e.clientY);
+    this.pointer = { down: true, startX: sx, startY: sy, lastX: sx, lastY: sy, moved: false };
   }
 
   onPointerMove(e) {
-    const rect = this.canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
+    if (e.pointerType === 'touch') return;
+    const { sx, sy } = this.getCanvasPoint(e.clientX, e.clientY);
 
-    if (this.activePointers.has(e.pointerId)) {
-      this.activePointers.set(e.pointerId, { x: sx, y: sy });
-    }
-
-    if (this.activePointers.size === 2 && this.pinchState) {
-      const [p1, p2] = Array.from(this.activePointers.values());
-      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-      const midX = (p1.x + p2.x) / 2;
-      const midY = (p1.y + p2.y) / 2;
-
-      const dx = midX - this.pinchState.midX;
-      const dy = midY - this.pinchState.midY;
-      this.camX -= dx / this.zoom;
-      this.camY -= dy / this.zoom;
-
-      if (this.pinchState.dist > 10 && dist > 10) {
-        const before = this.screenToWorld(midX, midY);
-        const rawFactor = dist / this.pinchState.dist;
-        const factor = Math.max(0.85, Math.min(1.18, rawFactor));
-        this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * factor));
-        const after = this.screenToWorld(midX, midY);
-        this.camX += before.wx - after.wx;
-        this.camY += before.wy - after.wy;
-      }
-
-      this.pinchState = { dist, midX, midY };
-      return;
-    }
-
-    if (this.pointer.down && this.activePointers.size === 1) {
+    if (this.pointer.down) {
       const dx = sx - this.pointer.lastX;
       const dy = sy - this.pointer.lastY;
       if (Math.hypot(sx - this.pointer.startX, sy - this.pointer.startY) > 5) {
@@ -460,33 +442,109 @@ export class InfiniteGridEngine {
   }
 
   onPointerUp(e) {
-    const hadPointer = this.activePointers.has(e.pointerId);
-    this.activePointers.delete(e.pointerId);
-
-    if (this.activePointers.size < 2) {
-      this.pinchState = null;
-      if (this.activePointers.size === 1) {
-        const [remaining] = Array.from(this.activePointers.values());
-        this.pointer.down = true;
-        this.pointer.lastX = remaining.x;
-        this.pointer.lastY = remaining.y;
-        this.pointer.moved = true;
-        return;
-      }
-    }
-
-    if (!hadPointer || !this.pointer.down) return;
+    if (e.pointerType === 'touch') return;
+    if (!this.pointer.down) return;
     const wasMoved = this.pointer.moved;
     this.pointer.down = false;
     if (wasMoved) return;
 
-    const rect = this.canvas.getBoundingClientRect();
-    const sx = e.clientX - rect.left;
-    const sy = e.clientY - rect.top;
+    const { sx, sy } = this.getCanvasPoint(e.clientX, e.clientY);
     if (sx < 0 || sy < 0 || sx > this.width || sy > this.height) return;
 
     const { gx, gy } = this.screenToGrid(sx, sy);
     this.handleTileClick(gx, gy);
+  }
+
+  onTouchStart(e) {
+    e.preventDefault();
+    if (e.touches.length === 1) {
+      const { sx, sy } = this.getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
+      this.touchState.mode = 'pan';
+      this.touchState.startX = sx;
+      this.touchState.startY = sy;
+      this.touchState.lastX = sx;
+      this.touchState.lastY = sy;
+      this.touchState.moved = false;
+    } else if (e.touches.length >= 2) {
+      const p1 = this.getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
+      const p2 = this.getCanvasPoint(e.touches[1].clientX, e.touches[1].clientY);
+      this.touchState.mode = 'pinch';
+      this.touchState.moved = true;
+      this.touchState.pinchDist = Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy);
+      this.touchState.pinchMidX = (p1.sx + p2.sx) / 2;
+      this.touchState.pinchMidY = (p1.sy + p2.sy) / 2;
+    }
+  }
+
+  onTouchMove(e) {
+    e.preventDefault();
+    if (e.touches.length >= 2) {
+      const p1 = this.getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
+      const p2 = this.getCanvasPoint(e.touches[1].clientX, e.touches[1].clientY);
+      const dist = Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy);
+      const midX = (p1.sx + p2.sx) / 2;
+      const midY = (p1.sy + p2.sy) / 2;
+
+      if (this.touchState.mode !== 'pinch') {
+        this.touchState.mode = 'pinch';
+        this.touchState.moved = true;
+        this.touchState.pinchDist = dist;
+        this.touchState.pinchMidX = midX;
+        this.touchState.pinchMidY = midY;
+        return;
+      }
+
+      const dx = midX - this.touchState.pinchMidX;
+      const dy = midY - this.touchState.pinchMidY;
+      this.camX -= dx / this.zoom;
+      this.camY -= dy / this.zoom;
+
+      if (this.touchState.pinchDist > 10 && dist > 10) {
+        const before = this.screenToWorld(midX, midY);
+        const rawFactor = dist / this.touchState.pinchDist;
+        const factor = Math.max(0.85, Math.min(1.18, rawFactor));
+        this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * factor));
+        const after = this.screenToWorld(midX, midY);
+        this.camX += before.wx - after.wx;
+        this.camY += before.wy - after.wy;
+      }
+
+      this.touchState.pinchDist = dist;
+      this.touchState.pinchMidX = midX;
+      this.touchState.pinchMidY = midY;
+    } else if (e.touches.length === 1 && this.touchState.mode === 'pan') {
+      const { sx, sy } = this.getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
+      const dx = sx - this.touchState.lastX;
+      const dy = sy - this.touchState.lastY;
+      if (Math.hypot(sx - this.touchState.startX, sy - this.touchState.startY) > 6) {
+        this.touchState.moved = true;
+      }
+      if (this.touchState.moved) {
+        this.camX -= dx / this.zoom;
+        this.camY -= dy / this.zoom;
+      }
+      this.touchState.lastX = sx;
+      this.touchState.lastY = sy;
+    }
+  }
+
+  onTouchEnd(e) {
+    if (e.touches.length === 0) {
+      if (this.touchState.mode === 'pan' && !this.touchState.moved && e.changedTouches.length > 0) {
+        const { sx, sy } = this.getCanvasPoint(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        if (sx >= 0 && sy >= 0 && sx <= this.width && sy <= this.height) {
+          const { gx, gy } = this.screenToGrid(sx, sy);
+          this.handleTileClick(gx, gy);
+        }
+      }
+      this.touchState.mode = 'none';
+    } else if (e.touches.length === 1) {
+      const { sx, sy } = this.getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
+      this.touchState.mode = 'pan';
+      this.touchState.lastX = sx;
+      this.touchState.lastY = sy;
+      this.touchState.moved = true;
+    }
   }
 
   onWheel(e) {
