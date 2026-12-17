@@ -54,6 +54,233 @@ function getLeftDir(dir) {
   return (dir + 3) % 4;
 }
 
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+const buildingIconCache = new Map();
+
+export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
+  const s = size;
+  const half = s / 2;
+  const selected = Boolean(opts.selected);
+  const ghostColor = opts.ghostColor || null;
+  const borderCol = selected ? '#ffd166' : ghostColor || '#64748b';
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (opts.dir) {
+    ctx.rotate((opts.dir * Math.PI) / 2);
+  }
+
+  if (type === 'extractor') {
+    // Shapez 1 스타일: 중앙이 비어 있어 아래 광석(원/사각/별/색상)이 그대로 보임
+    const box = s * 0.76;
+    const hb = box / 2;
+    roundRectPath(ctx, -hb, -hb, box, box, s * 0.14);
+    ctx.fillStyle = 'rgba(17, 21, 40, 0.12)';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2.5, s * 0.11);
+    ctx.strokeStyle = ghostColor || (selected ? '#ffd166' : '#8b9bb4');
+    ctx.stroke();
+
+    // 앞쪽(위) 출력 삼각형 탭
+    ctx.beginPath();
+    ctx.moveTo(0, -hb - s * 0.1);
+    ctx.lineTo(s * 0.16, -hb + s * 0.09);
+    ctx.lineTo(-s * 0.16, -hb + s * 0.09);
+    ctx.closePath();
+    ctx.fillStyle = ghostColor || '#38bdf8';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.2, s * 0.04);
+    ctx.strokeStyle = '#0c1020';
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'belt') {
+    const tw = s * 0.62;
+    ctx.fillStyle = '#252f4f';
+    ctx.fillRect(-tw / 2, -half * 0.88, tw, s * 0.88);
+    ctx.strokeStyle = borderCol;
+    ctx.lineWidth = Math.max(1.5, s * 0.05);
+    ctx.strokeRect(-tw / 2, -half * 0.88, tw, s * 0.88);
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = Math.max(1.8, s * 0.065);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    [-0.22, 0.04, 0.28].forEach((yy) => {
+      const py = s * yy;
+      ctx.beginPath();
+      ctx.moveTo(-tw * 0.26, py + s * 0.07);
+      ctx.lineTo(0, py - s * 0.06);
+      ctx.lineTo(tw * 0.26, py + s * 0.07);
+      ctx.stroke();
+    });
+    ctx.restore();
+    return;
+  }
+
+  // 일반 기계 공통 둥근 사각형 외곽
+  const w = type === 'cutter' && !opts.squareIcon ? s * 1.82 : s * 0.82;
+  const h = s * 0.82;
+  roundRectPath(ctx, -w / 2, -h / 2, w, h, s * 0.14);
+  ctx.fillStyle = '#1e2745';
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, s * 0.07);
+  ctx.strokeStyle = selected ? '#ffd166' : ghostColor || '#0c1020';
+  ctx.stroke();
+
+  // 내부 심볼
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.lineWidth = Math.max(1.8, s * 0.065);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (type === 'cutter') {
+    if (opts.squareIcon) {
+      // 도크 아이콘용 1x1 가위/절단 심볼
+      ctx.beginPath();
+      ctx.moveTo(0, -h * 0.3);
+      ctx.lineTo(0, h * 0.3);
+      ctx.stroke();
+      ctx.strokeStyle = '#ef476f';
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.22, -h * 0.16);
+      ctx.lineTo(w * 0.22, h * 0.16);
+      ctx.moveTo(w * 0.22, -h * 0.16);
+      ctx.lineTo(-w * 0.22, h * 0.16);
+      ctx.stroke();
+    } else {
+      // 2x1 실제 배치용 절단기: 중앙 절단선 + 2개 출력 화살표
+      ctx.strokeStyle = '#ef476f';
+      ctx.beginPath();
+      ctx.moveTo(0, -h * 0.32);
+      ctx.lineTo(0, h * 0.32);
+      ctx.stroke();
+      ctx.strokeStyle = '#38bdf8';
+      [-w * 0.25, w * 0.25].forEach((ox) => {
+        ctx.beginPath();
+        ctx.moveTo(ox, h * 0.18);
+        ctx.lineTo(ox, -h * 0.26);
+        ctx.moveTo(ox - s * 0.1, -h * 0.14);
+        ctx.lineTo(ox, -h * 0.26);
+        ctx.lineTo(ox + s * 0.1, -h * 0.14);
+        ctx.stroke();
+      });
+    }
+  } else if (type === 'rotator') {
+    ctx.strokeStyle = '#2dd4bf';
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.22, -Math.PI * 0.65, Math.PI * 0.85);
+    ctx.stroke();
+    const ax = s * 0.22 * Math.cos(Math.PI * 0.85);
+    const ay = s * 0.22 * Math.sin(Math.PI * 0.85);
+    ctx.beginPath();
+    ctx.moveTo(ax - s * 0.08, ay - s * 0.08);
+    ctx.lineTo(ax, ay);
+    ctx.lineTo(ax + s * 0.09, ay - s * 0.05);
+    ctx.stroke();
+  } else if (type === 'balancer') {
+    ctx.strokeStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.28);
+    ctx.lineTo(0, -h * 0.26);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w * 0.26, 0);
+    ctx.stroke();
+  } else if (type === 'tunnel') {
+    ctx.fillStyle = '#0c1020';
+    ctx.beginPath();
+    ctx.arc(0, h * 0.1, s * 0.24, Math.PI, 0);
+    ctx.lineTo(s * 0.24, h * 0.28);
+    ctx.lineTo(-s * 0.24, h * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.12);
+    ctx.lineTo(0, -h * 0.34);
+    ctx.stroke();
+  } else if (type === 'trash') {
+    ctx.strokeStyle = '#ef476f';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.18, -s * 0.18);
+    ctx.lineTo(s * 0.18, s * 0.18);
+    ctx.moveTo(s * 0.18, -s * 0.18);
+    ctx.lineTo(-s * 0.18, s * 0.18);
+    ctx.stroke();
+  } else if (type === 'painter') {
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.arc(0, s * 0.04, s * 0.17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.16);
+    ctx.lineTo(0, -h * 0.32);
+    ctx.stroke();
+  } else if (type === 'mixer') {
+    ctx.fillStyle = '#ff4b5c';
+    ctx.beginPath();
+    ctx.arc(-s * 0.1, 0, s * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(s * 0.1, 0, s * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'stacker') {
+    ctx.strokeStyle = '#4ade80';
+    ctx.strokeRect(-s * 0.2, -s * 0.16, s * 0.26, s * 0.26);
+    ctx.fillStyle = '#2dd4bf';
+    ctx.fillRect(-s * 0.06, -s * 0.04, s * 0.26, s * 0.26);
+  } else if (type === 'pan') {
+    ctx.strokeStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.2, 0);
+    ctx.lineTo(s * 0.2, 0);
+    ctx.moveTo(0, -s * 0.2);
+    ctx.lineTo(0, s * 0.2);
+    ctx.stroke();
+  } else if (type === 'erase') {
+    ctx.strokeStyle = '#ef476f';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.2, -s * 0.2);
+    ctx.lineTo(s * 0.2, s * 0.2);
+    ctx.moveTo(s * 0.2, -s * 0.2);
+    ctx.lineTo(-s * 0.2, s * 0.2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+export function getBuildingIconUrl(type, size = 28) {
+  const key = `${type}@${size}`;
+  if (buildingIconCache.has(key)) return buildingIconCache.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  drawBuildingGraphic(ctx, type, size / 2, size / 2, size * 0.9, { dir: 0, squareIcon: true });
+  const url = canvas.toDataURL('image/png');
+  buildingIconCache.set(key, url);
+  return url;
+}
+
 export class ShapezEngine {
   constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
@@ -1021,23 +1248,59 @@ export class ShapezEngine {
       }
     }
 
-    // 7. 호버 배치 미리보기
+    // 7. 호버 배치 미리보기 (Shapez 1 스타일 고스트 + 방향 화살표)
     if (this.hoverTile && this.activeTool !== 'pan') {
       const { tx, ty } = this.hoverTile;
       if (this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty)) {
         const sx = toScreenX(tx);
         const sy = toScreenY(ty);
+        const cx = sx + tilePx / 2;
+        const cy = sy + tilePx / 2;
+        const hasOre = Boolean(this.getResourceAt(tx, ty));
+        const ghostColor =
+          this.activeTool === 'erase'
+            ? '#ef476f'
+            : this.activeTool === 'extractor'
+              ? hasOre
+                ? '#4ade80'
+                : '#ef476f'
+              : '#38bdf8';
+
         ctx.save();
-        ctx.globalAlpha = 0.6;
-        ctx.strokeStyle = this.activeTool === 'erase' ? '#ef476f' : '#ffd166';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
-        ctx.fillStyle = this.activeTool === 'erase' ? '#ef476f' : '#ffd166';
-        ctx.font = `900 ${Math.round(tilePx * 0.42)}px Pretendard, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        const label = this.activeTool === 'erase' ? '×' : DIR_ARROWS[this.placeDir];
-        ctx.fillText(label, sx + tilePx / 2, sy + tilePx / 2);
+        ctx.globalAlpha = 0.78;
+        if (this.activeTool === 'cutter') {
+          const rDir = getRightDir(this.placeDir);
+          const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+          const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+          drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, {
+            dir: this.placeDir,
+            ghostColor
+          });
+        } else {
+          drawBuildingGraphic(ctx, this.activeTool, cx, cy, tilePx, {
+            dir: this.placeDir,
+            ghostColor
+          });
+        }
+
+        // 앞쪽 초록/파랑 출력 방향 화살표
+        if (this.activeTool !== 'erase' && this.activeTool !== 'trash') {
+          const ax = cx + DIR_DX[this.placeDir] * tilePx * 0.76;
+          const ay = cy + DIR_DY[this.placeDir] * tilePx * 0.76;
+          ctx.translate(ax, ay);
+          ctx.rotate((this.placeDir * Math.PI) / 2);
+          ctx.fillStyle = this.activeTool === 'extractor' && !hasOre ? '#ef476f' : '#4ade80';
+          ctx.beginPath();
+          ctx.moveTo(0, -tilePx * 0.16);
+          ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
+          ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
+          ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
+          ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
+          ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
+          ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.restore();
       }
     }
@@ -1176,63 +1439,22 @@ export class ShapezEngine {
   }
 
   drawMachine(ctx, b, sx, sy, tilePx) {
-    const isCutter = b.type === 'cutter';
-    const rDir = getRightDir(b.dir);
-    let boxX = sx + 3;
-    let boxY = sy + 3;
-    let boxW = tilePx - 6;
-    let boxH = tilePx - 6;
-
-    if (isCutter) {
-      const minX = Math.min(b.tx, b.secX);
-      const minY = Math.min(b.ty, b.secY);
-      boxX = sx + (minX - b.tx) * tilePx + 3;
-      boxY = sy + (minY - b.ty) * tilePx + 3;
-      boxW = (DIR_DX[rDir] !== 0 ? tilePx * 2 : tilePx) - 6;
-      boxH = (DIR_DY[rDir] !== 0 ? tilePx * 2 : tilePx) - 6;
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    if (b.type === 'cutter') {
+      const rDir = getRightDir(b.dir);
+      const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+      const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+      drawBuildingGraphic(ctx, 'cutter', cx, cy, tilePx, {
+        dir: b.dir,
+        selected: isSelected
+      });
+      return;
     }
 
-    const colors = {
-      extractor: '#1e3a5f',
-      balancer: '#28365e',
-      cutter: '#4b2a4a',
-      rotator: '#254a4d',
-      tunnel: '#3a3052',
-      painter: '#4e3824',
-      mixer: '#482850',
-      stacker: '#254d38',
-      trash: '#4d1f2d'
-    };
-
-    const labels = {
-      extractor: '추출',
-      balancer: '분배',
-      cutter: '절단',
-      rotator: '회전',
-      tunnel: '터널',
-      painter: '색칠',
-      mixer: '혼합',
-      stacker: '합성',
-      trash: '폐기'
-    };
-
-    ctx.save();
-    ctx.fillStyle = colors[b.type] || '#1a213b';
-    ctx.fillRect(boxX, boxY, boxW, boxH);
-    ctx.strokeStyle = this.selectedTileKey === keyOf(b.tx, b.ty) ? '#ffd166' : '#000000';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(boxX, boxY, boxW, boxH);
-
-    // 방향 화살표 + 라벨
-    const centerX = boxX + boxW / 2;
-    const centerY = boxY + boxH / 2;
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${Math.max(10, Math.round(tilePx * 0.24))}px Pretendard, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const arrow = b.type === 'trash' ? '×' : DIR_ARROWS[b.dir];
-    ctx.fillText(`${labels[b.type] || b.type} ${arrow}`, centerX, centerY);
-    ctx.restore();
+    drawBuildingGraphic(ctx, b.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+      dir: b.dir,
+      selected: isSelected
+    });
   }
 
   drawHub(ctx, sx, sy, size) {

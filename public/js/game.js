@@ -8,7 +8,7 @@ import {
   getCostCapUpgradePrice,
   createGeometricIconSvg
 } from './shop-items.js';
-import { ShapezEngine } from './shapez/shapez-engine.js';
+import { ShapezEngine, getBuildingIconUrl } from './shapez/shapez-engine.js';
 import {
   BUILDINGS,
   DIR_NAMES,
@@ -132,6 +132,12 @@ function renderShapezDock() {
     if (shapezEngine.activeTool === b.id) btn.classList.add('active');
     if (locked) btn.classList.add('is-locked');
     btn.disabled = locked;
+
+    const iconImg = document.createElement('img');
+    iconImg.className = 'shapez-tool-icon';
+    iconImg.src = getBuildingIconUrl(b.id, 24);
+    iconImg.alt = b.name;
+    btn.appendChild(iconImg);
 
     const nameSpan = document.createElement('span');
     nameSpan.textContent = b.name;

@@ -3086,7 +3086,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 10px;
+  padding: 5px 9px;
   background: var(--surface-dark);
   color: var(--text-main);
   border: 2px solid var(--border-hard);
@@ -3099,6 +3099,13 @@ button:disabled {
   user-select: none;
   outline: none;
   transition: background-color 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+}
+
+.shapez-tool-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  flex-shrink: 0;
 }
 
 .shapez-tool-btn:hover:not(:disabled) {
