@@ -226,12 +226,21 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(0, -h * 0.34);
     ctx.stroke();
   } else if (type === 'trash') {
+    // Shapez 폐기통(소각로) 아이콘: 철거 도구(X)와 구분되는 휴지통 형태
     ctx.strokeStyle = '#ef476f';
+    ctx.lineWidth = Math.max(1.6, s * 0.055);
     ctx.beginPath();
-    ctx.moveTo(-s * 0.18, -s * 0.18);
-    ctx.lineTo(s * 0.18, s * 0.18);
-    ctx.moveTo(s * 0.18, -s * 0.18);
-    ctx.lineTo(-s * 0.18, s * 0.18);
+    ctx.moveTo(-s * 0.2, -s * 0.14);
+    ctx.lineTo(s * 0.2, -s * 0.14);
+    ctx.moveTo(-s * 0.08, -s * 0.22);
+    ctx.lineTo(s * 0.08, -s * 0.22);
+    ctx.stroke();
+    ctx.strokeRect(-s * 0.14, -s * 0.14, s * 0.28, s * 0.34);
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.05, -s * 0.04);
+    ctx.lineTo(-s * 0.05, s * 0.12);
+    ctx.moveTo(s * 0.05, -s * 0.04);
+    ctx.lineTo(s * 0.05, s * 0.12);
     ctx.stroke();
   } else if (type === 'painter') {
     ctx.fillStyle = '#ffd166';
