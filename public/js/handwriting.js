@@ -499,7 +499,7 @@ export class AnswerPad {
     const h = this.canvas.height;
     const fontSize = Math.max(24, Math.min(46, Math.floor(h * 0.62)));
     ctx.save();
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = '#111827';
     ctx.font = `900 ${fontSize}px 'Pretendard', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -639,7 +639,7 @@ export class AnswerPad {
     } else {
       ctx.globalCompositeOperation = 'source-over';
       ctx.lineWidth = 4.2;
-      ctx.strokeStyle = '#ffd166';
+      ctx.strokeStyle = '#111827';
     }
     ctx.beginPath();
     ctx.moveTo(p1.x, p1.y);

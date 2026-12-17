@@ -88,72 +88,14 @@ const SPRITE_BUILDINGS = new Set([
   'trash'
 ]);
 const buildingSprites = new Map();
-const tintedSprites = new Map();
-
-function buildDarkMetalCanvas(img) {
-  const w = img.naturalWidth;
-  const h = img.naturalHeight;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const octx = c.getContext('2d');
-  octx.drawImage(img, 0, 0);
-  try {
-    const imgData = octx.getImageData(0, 0, w, h);
-    const d = imgData.data;
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] < 10) continue;
-      const r = d[i];
-      const g = d[i + 1];
-      const b = d[i + 2];
-      const max = Math.max(r, g, b);
-      const min = Math.min(r, g, b);
-      const sat = max - min;
-      const lum = (r + g + b) / 3;
-
-      if (sat < 28) {
-        if (lum > 185) {
-          // 원작 밝은 회색 몸체 -> 어두운 네이비 메탈
-          const t = (lum - 185) / 70;
-          d[i] = Math.round(52 + t * 20);
-          d[i + 1] = Math.round(64 + t * 24);
-          d[i + 2] = Math.round(98 + t * 34);
-        } else if (lum > 95) {
-          // 심볼·화살표 -> 선명한 실버 슬레이트
-          const t = (lum - 95) / 90;
-          d[i] = Math.round(115 + t * 45);
-          d[i + 1] = Math.round(132 + t * 48);
-          d[i + 2] = Math.round(168 + t * 48);
-        } else {
-          // 짙은 외곽선 -> 깊은 네이비 블랙
-          d[i] = Math.round(12 + (lum / 95) * 16);
-          d[i + 1] = Math.round(16 + (lum / 95) * 20);
-          d[i + 2] = Math.round(32 + (lum / 95) * 32);
-        }
-      } else {
-        d[i] = Math.round(r * 0.92);
-        d[i + 1] = Math.round(g * 0.92);
-        d[i + 2] = Math.round(b * 0.92);
-      }
-    }
-    octx.putImageData(imgData, 0, 0);
-  } catch (_) {}
-  return c;
-}
 
 function getBuildingSprite(type) {
   if (!SPRITE_BUILDINGS.has(type)) return null;
-  if (tintedSprites.has(type)) return tintedSprites.get(type);
   let img = buildingSprites.get(type);
   if (!img) {
     img = new Image();
     img.src = `/assets/shapez/buildings/${type}.png`;
     buildingSprites.set(type, img);
-  }
-  if (img.complete && img.naturalWidth > 0) {
-    const tinted = buildDarkMetalCanvas(img);
-    tintedSprites.set(type, tinted);
-    return tinted;
   }
   return img;
 }
@@ -1961,7 +1903,7 @@ export class ShapezEngine {
   render() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
-    ctx.fillStyle = '#0c1020';
+    ctx.fillStyle = '#f4f7fb';
     ctx.fillRect(0, 0, this.width, this.height);
 
     const tilePx = BASE_TILE_PX * this.zoom;
@@ -1981,7 +1923,7 @@ export class ShapezEngine {
     const toScreenX = (tx) => halfW + (tx * tilePx - this.camX * this.zoom);
     const toScreenY = (ty) => halfH + (ty * tilePx - this.camY * this.zoom);
 
-    // 1. 청크 배경 및 잠긴 구역 표시
+    // 1. 청크 배경 및 잠긴 구역 표시 (원작 Shapez 1 화이트 톤)
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
         const sx = toScreenX(cx * CHUNK_SIZE);
@@ -1991,24 +1933,24 @@ export class ShapezEngine {
         const adj = !unlocked && this.isChunkAdjacentToUnlocked(cx, cy);
 
         if (unlocked) {
-          ctx.fillStyle = '#12182d';
+          ctx.fillStyle = '#ffffff';
           ctx.fillRect(sx, sy, cw, cw);
         } else if (adj) {
-          ctx.fillStyle = 'rgba(26, 33, 59, 0.55)';
+          ctx.fillStyle = '#e7edf5';
           ctx.fillRect(sx, sy, cw, cw);
-          ctx.strokeStyle = 'rgba(255, 209, 102, 0.35)';
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.45)';
           ctx.lineWidth = 2;
           ctx.strokeRect(sx + 2, sy + 2, cw - 4, cw - 4);
         } else {
-          ctx.fillStyle = '#090c18';
+          ctx.fillStyle = '#dce3ee';
           ctx.fillRect(sx, sy, cw, cw);
         }
       }
     }
 
-    // 2. 격자 선 (해금된 청크만 선명히)
+    // 2. 격자 선 (원작 스타일 연한 회색선)
     ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
     ctx.beginPath();
     for (let tx = minTx; tx <= maxTx + 1; tx++) {
       const sx = Math.round(toScreenX(tx)) + 0.5;
@@ -2031,8 +1973,8 @@ export class ShapezEngine {
         const sx = toScreenX(tx);
         const sy = toScreenY(ty);
         ctx.save();
-        if (!unlocked) ctx.globalAlpha = 0.25;
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+        if (!unlocked) ctx.globalAlpha = 0.35;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.035)';
         ctx.fillRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
         drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.7);
         ctx.restore();
@@ -2110,14 +2052,14 @@ export class ShapezEngine {
         const badgeH = 34;
         const bx = sx + cw / 2 - badgeW / 2;
         const by = sy + cw / 2 - badgeH / 2;
-        ctx.fillStyle = canAfford ? '#1a213b' : '#12172a';
+        ctx.fillStyle = canAfford ? '#ffffff' : '#f1f5f9';
         ctx.fillRect(bx, by, badgeW, badgeH);
-        ctx.strokeStyle = canAfford ? '#ffd166' : '#334166';
+        ctx.strokeStyle = canAfford ? '#d97706' : '#94a3b8';
         ctx.lineWidth = 2;
         ctx.strokeRect(bx, by, badgeW, badgeH);
 
         drawItemCached(ctx, cost.shape, bx + 18, by + 17, 20);
-        ctx.fillStyle = canAfford ? '#ffd166' : '#94a3b8';
+        ctx.fillStyle = canAfford ? '#b45309' : '#475569';
         ctx.font = '800 12px Pretendard, sans-serif';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
@@ -2353,12 +2295,12 @@ export class ShapezEngine {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
-    const trackW = tilePx * 0.56;
+    const trackW = tilePx * 0.58;
     const turn = opts.turn || this.getBeltTurn(b);
-    const railColor = opts.railColor || '#0c1020';
-    const chevronColor = opts.chevronColor || '#7588bd';
+    const railColor = opts.railColor || '#a4acb8';
+    const chevronColor = opts.chevronColor || '#8c96a8';
 
-    // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개)
+    // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개, 끊김 없는 무한 스크롤)
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
     const phaseFrac = (this.animClock * beltSpeed) % 1;
     const chevW = trackW * 0.19;
@@ -2373,26 +2315,11 @@ export class ShapezEngine {
     ctx.clip();
 
     if (turn === 'straight') {
-      const beltSprite = getBuildingSprite('belt');
-      const sw = beltSprite?.naturalWidth || beltSprite?.width || 0;
-      if (beltSprite && sw > 0) {
-        const offset = phaseFrac * tilePx;
-        ctx.drawImage(beltSprite, -half, -half - offset, tilePx, tilePx);
-        ctx.drawImage(beltSprite, -half, half - offset, tilePx, tilePx);
-        if (opts.railColor) {
-          ctx.strokeStyle = railColor;
-          ctx.lineWidth = 1.8;
-          ctx.strokeRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
-        }
-        ctx.restore();
-        return;
-      }
-
-      ctx.fillStyle = '#252f4f';
+      ctx.fillStyle = '#d2d6de';
       ctx.fillRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
 
       ctx.strokeStyle = railColor;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(-trackW / 2, -half - 1);
       ctx.lineTo(-trackW / 2, half + 1);
@@ -2417,21 +2344,13 @@ export class ShapezEngine {
       }
     } else {
       const isLeft = turn === 'left';
-      const curveSprite = getBuildingSprite(isLeft ? 'belt_left' : 'belt_right');
-      const cw = curveSprite?.naturalWidth || curveSprite?.width || 0;
-      if (curveSprite && cw > 0) {
-        ctx.drawImage(curveSprite, -half, -half, tilePx, tilePx);
-        ctx.restore();
-        return;
-      }
-
       const px = isLeft ? -half : half;
       const py = -half;
       const startAng = Math.PI / 2;
       const endAng = isLeft ? 0 : Math.PI;
       const ccw = isLeft;
 
-      ctx.strokeStyle = '#252f4f';
+      ctx.strokeStyle = '#d2d6de';
       ctx.lineWidth = trackW;
       ctx.lineCap = 'butt';
       ctx.beginPath();
@@ -2439,7 +2358,7 @@ export class ShapezEngine {
       ctx.stroke();
 
       ctx.strokeStyle = railColor;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(px, py, half + trackW / 2, startAng, endAng, ccw);
       ctx.stroke();
@@ -2498,16 +2417,16 @@ export class ShapezEngine {
     const goal = getHubGoal(this.hubLevel);
 
     ctx.save();
-    ctx.fillStyle = '#1a213b';
+    ctx.fillStyle = '#dfe5ef';
     ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
-    ctx.strokeStyle = '#000000';
+    ctx.strokeStyle = '#475569';
     ctx.lineWidth = 3;
     ctx.strokeRect(sx + 2, sy + 2, size - 4, size - 4);
 
-    // 내부 액자
-    ctx.fillStyle = '#101424';
+    // 내부 액자 (화이트 톤)
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(sx + 14, sy + 14, size - 28, size - 28);
-    ctx.strokeStyle = '#334166';
+    ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 2;
     ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
 
@@ -2515,13 +2434,13 @@ export class ShapezEngine {
     renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size * 0.43, size * 0.38);
 
     // 레벨 및 진행도 텍스트
-    ctx.fillStyle = '#2dd4bf';
+    ctx.fillStyle = '#0d9488';
     ctx.font = `900 ${Math.max(11, Math.round(size * 0.085))}px Pretendard, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`HUB LV.${this.hubLevel}`, sx + size / 2, sy + size * 0.16);
 
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = '#111827';
     ctx.font = `900 ${Math.max(12, Math.round(size * 0.1))}px Pretendard, sans-serif`;
     ctx.fillText(`${this.hubProgress} / ${goal.count}`, sx + size / 2, sy + size * 0.78);
     ctx.restore();

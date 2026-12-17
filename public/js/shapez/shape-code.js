@@ -198,7 +198,7 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
     ctx.fillStyle = col;
     ctx.fill();
     ctx.lineWidth = Math.max(1.5, size * 0.08);
-    ctx.strokeStyle = '#111528';
+    ctx.strokeStyle = '#334155';
     ctx.stroke();
     ctx.restore();
     return;
@@ -214,7 +214,7 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
   const baseR = size * 0.44;
   ctx.beginPath();
   ctx.arc(0, 0, baseR, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(12, 16, 32, 0.55)';
+  ctx.fillStyle = 'rgba(203, 213, 225, 0.42)';
   ctx.fill();
 
   const layerScales = [0.42, 0.31, 0.22, 0.14];
@@ -228,7 +228,7 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
       ctx.fillStyle = SHAPE_COLORS[colorCode] || SHAPE_COLORS.u;
       ctx.fill();
       ctx.lineWidth = Math.max(1.2, size * 0.065);
-      ctx.strokeStyle = '#181c2c';
+      ctx.strokeStyle = '#334155';
       ctx.stroke();
     });
   });

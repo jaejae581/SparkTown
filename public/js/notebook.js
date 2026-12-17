@@ -96,7 +96,7 @@ export class NotebookCanvas {
     } else {
       ctx.globalCompositeOperation = 'source-over';
       ctx.lineWidth = 2.6;
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = '#111827';
     }
 
     ctx.beginPath();
