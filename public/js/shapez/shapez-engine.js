@@ -458,6 +458,7 @@ export class ShapezEngine {
     this.enteringItems = []; // 허브/기계 안으로 빨려들어가는 진입 애니메이션 아이템
 
     this.hoverTile = null;
+    this.penHoverPos = null;
     this.selectedTileKey = null;
     this.selectedKeys = new Set();
     this.copiedSourceKeys = new Set();
@@ -477,6 +478,7 @@ export class ShapezEngine {
     this.dragMoveData = null;
     this.lastDragTile = null;
     this.activePenPointerId = null;
+    this.penHoverPos = null;
     this.touchPinch = null;
     this.touchTapStart = null;
     this.pinchCooldown = false;
@@ -1631,6 +1633,7 @@ export class ShapezEngine {
     this.lastDragTile = null;
     this.strokeBeforeSnapshot = null;
     this.activePenPointerId = null;
+    this.penHoverPos = null;
     this.touchPinch = null;
     this.touchTapStart = null;
     this.pinchCooldown = false;
@@ -1821,6 +1824,11 @@ export class ShapezEngine {
 
   handlePointerHover(e) {
     if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'pen') {
+      this.penHoverPos = this.getCanvasLocalPos(e.clientX, e.clientY);
+    } else {
+      this.penHoverPos = null;
+    }
     if (this.isPointerDown) return;
     const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
     this.hoverTile = { tx, ty };
@@ -1828,6 +1836,7 @@ export class ShapezEngine {
 
   handlePointerLeave(e) {
     if (e.pointerType === 'touch') return;
+    this.penHoverPos = null;
     if (!this.isPointerDown) {
       this.hoverTile = null;
     }
@@ -1835,6 +1844,11 @@ export class ShapezEngine {
 
   handlePointerMove(e) {
     if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'pen' && e.target === this.canvas) {
+      this.penHoverPos = this.getCanvasLocalPos(e.clientX, e.clientY);
+    } else if (!this.isPointerDown) {
+      this.penHoverPos = null;
+    }
     if (!this.isPointerDown && e.target !== this.canvas) {
       this.hoverTile = null;
       return;
@@ -2569,6 +2583,7 @@ export class ShapezEngine {
         }
       });
       this.drawGhostCluster(ctx, items, dx, dy, tilePx, toScreenX, toScreenY, '#ffd166', ignoreKeys);
+      this.drawPenHoverCursor(ctx);
       return;
     }
 
@@ -2678,6 +2693,64 @@ export class ShapezEngine {
         ctx.restore();
       }
     }
+
+    this.drawPenHoverCursor(ctx);
+  }
+
+  drawPenHoverCursor(ctx) {
+    if (!this.penHoverPos) return;
+    if (this.activeTool !== 'select' && this.activeTool !== 'pan') return;
+    const { sx, sy } = this.penHoverPos;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.lineCap = 'square';
+    ctx.lineJoin = 'miter';
+
+    if (this.activeTool === 'select') {
+      ctx.translate(-4, -3);
+      ctx.beginPath();
+      ctx.moveTo(4, 3);
+      ctx.lineTo(11, 20);
+      ctx.lineTo(13.5, 13.5);
+      ctx.lineTo(20, 11);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#111827';
+      ctx.stroke();
+    } else {
+      ctx.translate(-12, -12);
+      const tracePan = () => {
+        ctx.beginPath();
+        ctx.moveTo(5, 9);
+        ctx.lineTo(2, 12);
+        ctx.lineTo(5, 15);
+        ctx.moveTo(9, 5);
+        ctx.lineTo(12, 2);
+        ctx.lineTo(15, 5);
+        ctx.moveTo(15, 19);
+        ctx.lineTo(12, 22);
+        ctx.lineTo(9, 19);
+        ctx.moveTo(19, 9);
+        ctx.lineTo(22, 12);
+        ctx.lineTo(19, 15);
+        ctx.moveTo(2, 12);
+        ctx.lineTo(22, 12);
+        ctx.moveTo(12, 2);
+        ctx.lineTo(12, 22);
+      };
+      ctx.lineWidth = 4.2;
+      ctx.strokeStyle = '#ffffff';
+      tracePan();
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#111827';
+      tracePan();
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   // 벨트가 해당 방향(fromDir)의 입력과 실제로 연결되어 있는지 판별 (T자 옆구리 합류 및 역방향 차단)

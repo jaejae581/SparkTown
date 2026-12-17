@@ -949,6 +949,38 @@ export function initGameEvents() {
     });
   });
 
+  (function initNotebookPenHover() {
+    const cursorEl = document.createElement('div');
+    cursorEl.className = 'pen-hover-cursor hidden';
+    document.body.appendChild(cursorEl);
+
+    const hideCursor = () => cursorEl.classList.add('hidden');
+    const bindCanvasHover = (canvasId, isAnswer) => {
+      const el = document.getElementById(canvasId);
+      if (!el) return;
+      const updatePos = (e) => {
+        if (e.pointerType !== 'pen') return;
+        const tool = isAnswer ? answerPad?.tool : notebook?.tool;
+        const z = parseFloat(document.documentElement.style.zoom);
+        const zoom = Number.isFinite(z) && z > 0 ? z : 1;
+        cursorEl.classList.remove('hidden', 'is-pen', 'is-eraser', 'is-answer');
+        cursorEl.classList.add(tool === 'eraser' ? 'is-eraser' : 'is-pen');
+        if (isAnswer) cursorEl.classList.add('is-answer');
+        cursorEl.style.left = `${e.clientX / zoom}px`;
+        cursorEl.style.top = `${e.clientY / zoom}px`;
+      };
+      el.addEventListener('pointerenter', updatePos);
+      el.addEventListener('pointerover', updatePos);
+      el.addEventListener('pointermove', updatePos);
+      el.addEventListener('pointerleave', hideCursor);
+      el.addEventListener('pointerout', hideCursor);
+      el.addEventListener('pointercancel', hideCursor);
+      el.addEventListener('mouseout', hideCursor);
+    };
+    bindCanvasHover('notebook-canvas', false);
+    bindCanvasHover('answer-canvas', true);
+  })();
+
   document.getElementById('btn-nb-clear').addEventListener('click', () => {
     if (notebook) notebook.clear();
     if (answerPad) answerPad.clear();
