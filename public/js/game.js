@@ -150,7 +150,7 @@ function renderShapezDock() {
       btn.appendChild(lockSpan);
     }
 
-    btn.addEventListener('click', () => {
+    const selectBuilding = () => {
       if (locked) return;
       if (shapezEngine.activeTool === b.id) {
         if (b.rotatable) {
@@ -160,6 +160,13 @@ function renderShapezDock() {
         shapezEngine.setTool(b.id);
       }
       renderShapezDock();
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      selectBuilding();
+    });
+    btn.addEventListener('click', (e) => {
+      if (e.detail === 0) selectBuilding();
     });
     listEl.appendChild(btn);
   });
@@ -775,10 +782,17 @@ export function stopGameSession() {
 
 export function initGameEvents() {
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
-    btn.addEventListener('click', () => {
+    const selectQuick = () => {
       if (!shapezEngine) return;
       shapezEngine.setTool(btn.dataset.quickTool);
       renderShapezDock();
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      selectQuick();
+    });
+    btn.addEventListener('click', (e) => {
+      if (e.detail === 0) selectQuick();
     });
   });
 

@@ -520,7 +520,9 @@ export class ShapezEngine {
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     this.canvas.addEventListener('pointerenter', this._onPointerHover);
     this.canvas.addEventListener('pointerover', this._onPointerHover);
+    this.canvas.addEventListener('pointerout', this._onPointerLeave);
     this.canvas.addEventListener('pointerleave', this._onPointerLeave);
+    this.canvas.addEventListener('pointercancel', this._onPointerLeave);
     this.canvas.addEventListener('contextmenu', this._onContextMenu);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
@@ -556,7 +558,9 @@ export class ShapezEngine {
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     this.canvas.removeEventListener('pointerenter', this._onPointerHover);
     this.canvas.removeEventListener('pointerover', this._onPointerHover);
+    this.canvas.removeEventListener('pointerout', this._onPointerLeave);
     this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
+    this.canvas.removeEventListener('pointercancel', this._onPointerLeave);
     this.canvas.removeEventListener('contextmenu', this._onContextMenu);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
