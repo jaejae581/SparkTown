@@ -73,6 +73,30 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 const buildingIconCache = new Map();
+const SPRITE_BUILDINGS = new Set([
+  'belt',
+  'extractor',
+  'balancer',
+  'cutter',
+  'rotator',
+  'tunnel',
+  'painter',
+  'mixer',
+  'stacker',
+  'trash'
+]);
+const buildingSprites = new Map();
+
+function getBuildingSprite(type) {
+  if (!SPRITE_BUILDINGS.has(type)) return null;
+  let img = buildingSprites.get(type);
+  if (!img) {
+    img = new Image();
+    img.src = `/assets/shapez/buildings/${type}.png`;
+    buildingSprites.set(type, img);
+  }
+  return img;
+}
 
 export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   const s = size;
@@ -85,6 +109,34 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   ctx.translate(cx, cy);
   if (opts.dir && type !== 'trash' && type !== 'erase') {
     ctx.rotate((opts.dir * Math.PI) / 2);
+  }
+
+  // GitHub shapez.io 공식 건물 스프라이트 우선 렌더링 (belt 캔버스 연결 제외)
+  if (type !== 'belt' && SPRITE_BUILDINGS.has(type)) {
+    const img = getBuildingSprite(type);
+    if (img && img.complete && img.naturalWidth > 0) {
+      let dw = s;
+      let dh = s;
+      if (type === 'cutter' && !opts.squareIcon) {
+        dw = s * 2;
+        dh = dw * (img.naturalHeight / img.naturalWidth);
+      } else {
+        const ratio = img.naturalHeight / img.naturalWidth;
+        if (ratio < 1) {
+          dh = dw * ratio;
+        } else if (ratio > 1) {
+          dw = dh / ratio;
+        }
+      }
+      ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      if (ghostColor === '#ef476f') {
+        ctx.strokeStyle = '#ef476f';
+        ctx.lineWidth = Math.max(2, s * 0.06);
+        ctx.strokeRect(-dw / 2 + 1, -dh / 2 + 1, dw - 2, dh - 2);
+      }
+      ctx.restore();
+      return;
+    }
   }
 
   if (type === 'extractor') {
@@ -333,6 +385,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 }
 
 export function getBuildingIconUrl(type, size = 28) {
+  if (SPRITE_BUILDINGS.has(type)) {
+    return `/assets/shapez/buildings/${type}.png`;
+  }
   const key = `${type}@${size}`;
   if (buildingIconCache.has(key)) return buildingIconCache.get(key);
   const canvas = document.createElement('canvas');
