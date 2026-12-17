@@ -1310,12 +1310,8 @@ export class ShapezEngine {
       return;
     }
 
-    // 붙여넣기/이동 배치 미리보기 중 클릭 -> 해당 위치에 배치
-    if (this.pastePreviewActive && this.clipboard?.items?.length) {
-      this.placeClipboardAt(tx, ty);
-      this.isPointerDown = false;
-      return;
-    }
+    // 복사된 상태: 캔버스 클릭 시 바로 확정하지 않고 클릭한 위치로 미리보기(pasteAnchor)만 이동
+    // (실제 붙여넣기는 플로팅 '붙여넣기' 버튼 클릭 시 실행)
 
     // 기본 선택 커서: 선택된 노란 영역 클릭->드래그 시 단체 이동 / 그 외 클릭=단일 선택 또는 드래그 박스
     if (this.activeTool === 'select') {
@@ -1638,6 +1634,117 @@ export class ShapezEngine {
     this.lastDragTile = null;
   }
 
+  // 타일 키 Set의 최외곽 경계선만 그리는 공통 헬퍼 (선택 영역 & 복사 영역 공용)
+  drawTileSetPerimeter(ctx, keysSet, tilePx, toScreenX, toScreenY, opts) {
+    const tiles = new Set();
+    keysSet.forEach((k) => {
+      const b = this.buildings.get(k);
+      if (!b) return;
+      tiles.add(keyOf(b.tx, b.ty));
+      if (b.type === 'cutter' && b.secX !== undefined) {
+        tiles.add(keyOf(b.secX, b.secY));
+      }
+    });
+    if (tiles.size === 0) return;
+
+    ctx.save();
+    ctx.fillStyle = opts.fillStyle;
+    tiles.forEach((tk) => {
+      const [tx, ty] = tk.split(',').map(Number);
+      ctx.fillRect(toScreenX(tx), toScreenY(ty), tilePx, tilePx);
+    });
+
+    ctx.strokeStyle = opts.strokeStyle;
+    ctx.lineWidth = opts.lineWidth || 2;
+    if (opts.lineDash) {
+      ctx.setLineDash(opts.lineDash);
+      ctx.lineDashOffset = opts.lineDashOffset || 0;
+    }
+    ctx.beginPath();
+    tiles.forEach((tk) => {
+      const [tx, ty] = tk.split(',').map(Number);
+      const sx = toScreenX(tx);
+      const sy = toScreenY(ty);
+      if (!tiles.has(keyOf(tx, ty - 1))) {
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + tilePx, sy);
+      }
+      if (!tiles.has(keyOf(tx, ty + 1))) {
+        ctx.moveTo(sx, sy + tilePx);
+        ctx.lineTo(sx + tilePx, sy + tilePx);
+      }
+      if (!tiles.has(keyOf(tx - 1, ty))) {
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx, sy + tilePx);
+      }
+      if (!tiles.has(keyOf(tx + 1, ty))) {
+        ctx.moveTo(sx + tilePx, sy);
+        ctx.lineTo(sx + tilePx, sy + tilePx);
+      }
+    });
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 붙여넣기/이동 고스트 묶음을 실제 연결/90도 커브/동적 벨트 화살표로 렌더링
+  drawGhostCluster(ctx, items, baseDx, baseDy, tilePx, toScreenX, toScreenY, validColor) {
+    const ghostMap = new Map();
+    items.forEach((it) => {
+      const tx = (it.tx !== undefined ? it.tx : it.dx) + baseDx;
+      const ty = (it.ty !== undefined ? it.ty : it.dy) + baseDy;
+      ghostMap.set(keyOf(tx, ty), { ...it, tx, ty });
+    });
+
+    const hasGhostFeeder = (tx, ty, fromDir) => {
+      const nx = tx + DIR_DX[fromDir];
+      const ny = ty + DIR_DY[fromDir];
+      const nb = ghostMap.get(keyOf(nx, ny));
+      if (!nb || nb.type === 'trash') return false;
+      const towardDir = getBackDir(fromDir);
+      if (nb.type === 'balancer') {
+        return nb.dir === towardDir || getRightDir(nb.dir) === towardDir;
+      }
+      return nb.dir === towardDir;
+    };
+
+    const getGhostBeltTurn = (b) => {
+      if (hasGhostFeeder(b.tx, b.ty, getBackDir(b.dir))) return 'straight';
+      const fromLeft = hasGhostFeeder(b.tx, b.ty, getLeftDir(b.dir));
+      const fromRight = hasGhostFeeder(b.tx, b.ty, getRightDir(b.dir));
+      if (fromLeft && !fromRight) return 'left';
+      if (fromRight && !fromLeft) return 'right';
+      return 'straight';
+    };
+
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ghostMap.forEach((it) => {
+      const sx = toScreenX(it.tx);
+      const sy = toScreenY(it.ty);
+      const valid = this.isTileUnlocked(it.tx, it.ty) && !this.isHubTile(it.tx, it.ty);
+      const ghostColor = valid ? validColor : '#ef476f';
+
+      if (it.type === 'belt') {
+        this.drawBelt(ctx, it, sx, sy, tilePx, {
+          turn: getGhostBeltTurn(it),
+          railColor: ghostColor,
+          chevronColor: ghostColor
+        });
+      } else if (it.type === 'cutter') {
+        const rDir = getRightDir(it.dir);
+        const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+        const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+        drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, { dir: it.dir, ghostColor });
+      } else {
+        drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+          dir: it.dir,
+          ghostColor
+        });
+      }
+    });
+    ctx.restore();
+  }
+
   render() {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
@@ -1805,85 +1912,24 @@ export class ShapezEngine {
       }
     }
 
-    // 7. 선택된 건물 하이라이트
+    // 7. 선택된 건물 하이라이트 (전체 묶음 최외곽만 노란 실선)
     if (this.selectedKeys.size > 0) {
-      ctx.save();
-      ctx.strokeStyle = '#ffd166';
-      ctx.fillStyle = 'rgba(255, 209, 102, 0.14)';
-      ctx.lineWidth = 2;
-      this.selectedKeys.forEach((k) => {
-        const b = this.buildings.get(k);
-        if (!b) return;
-        const sx = toScreenX(b.tx);
-        const sy = toScreenY(b.ty);
-        if (b.type === 'cutter' && b.secX !== undefined) {
-          const minX = Math.min(b.tx, b.secX);
-          const minY = Math.min(b.ty, b.secY);
-          const maxX = Math.max(b.tx, b.secX);
-          const maxY = Math.max(b.ty, b.secY);
-          const rx = toScreenX(minX);
-          const ry = toScreenY(minY);
-          const rw = (maxX - minX + 1) * tilePx;
-          const rh = (maxY - minY + 1) * tilePx;
-          ctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
-          ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
-        } else {
-          ctx.fillRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
-          ctx.strokeRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
-        }
+      this.drawTileSetPerimeter(ctx, this.selectedKeys, tilePx, toScreenX, toScreenY, {
+        fillStyle: 'rgba(255, 209, 102, 0.14)',
+        strokeStyle: '#ffd166',
+        lineWidth: 2
       });
-      ctx.restore();
     }
 
     // 7-1. 엑셀 스타일 복사된 원본 영역 표시 (전체 묶음 최외곽만 개미 점선)
     if (this.copiedSourceKeys.size > 0) {
-      const copiedTiles = new Set();
-      this.copiedSourceKeys.forEach((k) => {
-        const b = this.buildings.get(k);
-        if (!b) return;
-        copiedTiles.add(keyOf(b.tx, b.ty));
-        if (b.type === 'cutter' && b.secX !== undefined) {
-          copiedTiles.add(keyOf(b.secX, b.secY));
-        }
+      this.drawTileSetPerimeter(ctx, this.copiedSourceKeys, tilePx, toScreenX, toScreenY, {
+        fillStyle: 'rgba(45, 212, 191, 0.12)',
+        strokeStyle: '#2dd4bf',
+        lineWidth: 2,
+        lineDash: [6, 4],
+        lineDashOffset: -(this.animClock * 24)
       });
-
-      if (copiedTiles.size > 0) {
-        ctx.save();
-        ctx.fillStyle = 'rgba(45, 212, 191, 0.12)';
-        copiedTiles.forEach((tk) => {
-          const [tx, ty] = tk.split(',').map(Number);
-          ctx.fillRect(toScreenX(tx), toScreenY(ty), tilePx, tilePx);
-        });
-
-        ctx.strokeStyle = '#2dd4bf';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([6, 4]);
-        ctx.lineDashOffset = -(this.animClock * 24);
-        ctx.beginPath();
-        copiedTiles.forEach((tk) => {
-          const [tx, ty] = tk.split(',').map(Number);
-          const sx = toScreenX(tx);
-          const sy = toScreenY(ty);
-          if (!copiedTiles.has(keyOf(tx, ty - 1))) {
-            ctx.moveTo(sx, sy);
-            ctx.lineTo(sx + tilePx, sy);
-          }
-          if (!copiedTiles.has(keyOf(tx, ty + 1))) {
-            ctx.moveTo(sx, sy + tilePx);
-            ctx.lineTo(sx + tilePx, sy + tilePx);
-          }
-          if (!copiedTiles.has(keyOf(tx - 1, ty))) {
-            ctx.moveTo(sx, sy);
-            ctx.lineTo(sx, sy + tilePx);
-          }
-          if (!copiedTiles.has(keyOf(tx + 1, ty))) {
-            ctx.moveTo(sx + tilePx, sy);
-            ctx.lineTo(sx + tilePx, sy + tilePx);
-          }
-        });
-        ctx.stroke();
-        ctx.restore();
-      }
     }
 
     // 8. 드래그 박스 선택 영역 (스타크래프트식)
@@ -1898,61 +1944,26 @@ export class ShapezEngine {
       ctx.restore();
     }
 
-    // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기
+    // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기 (연결·동적 벨트 포함)
     if (this.pointerMode === 'drag-move' && this.dragMoveData?.moved) {
       const { dx, dy, items } = this.dragMoveData;
-      ctx.save();
-      ctx.globalAlpha = 0.68;
-      items.forEach((it) => {
-        const tx = it.tx + dx;
-        const ty = it.ty + dy;
-        const sx = toScreenX(tx);
-        const sy = toScreenY(ty);
-        const valid = this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty);
-        const ghostColor = valid ? '#ffd166' : '#ef476f';
-        if (it.type === 'cutter') {
-          const rDir = getRightDir(it.dir);
-          const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
-          const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-          drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, { dir: it.dir, ghostColor });
-        } else {
-          drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
-            dir: it.dir,
-            ghostColor
-          });
-        }
-      });
-      ctx.restore();
+      this.drawGhostCluster(ctx, items, dx, dy, tilePx, toScreenX, toScreenY, '#ffd166');
       return;
     }
 
-    // 9. 붙여넣기 고스트 미리보기 (태블릿 anchor 또는 PC hoverTile 기준)
+    // 9. 붙여넣기 고스트 미리보기 (태블릿 anchor 또는 PC hoverTile 기준, 연결·동적 벨트 포함)
     const pasteOrigin = this.pasteAnchor || this.hoverTile;
     if (this.pastePreviewActive && this.clipboard?.items?.length && pasteOrigin) {
-      const baseTx = pasteOrigin.tx;
-      const baseTy = pasteOrigin.ty;
-      ctx.save();
-      ctx.globalAlpha = 0.65;
-      this.clipboard.items.forEach((it) => {
-        const tx = baseTx + it.dx;
-        const ty = baseTy + it.dy;
-        const sx = toScreenX(tx);
-        const sy = toScreenY(ty);
-        const valid = this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty);
-        const ghostColor = valid ? '#38bdf8' : '#ef476f';
-        if (it.type === 'cutter') {
-          const rDir = getRightDir(it.dir);
-          const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
-          const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-          drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, { dir: it.dir, ghostColor });
-        } else {
-          drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
-            dir: it.dir,
-            ghostColor
-          });
-        }
-      });
-      ctx.restore();
+      this.drawGhostCluster(
+        ctx,
+        this.clipboard.items,
+        pasteOrigin.tx,
+        pasteOrigin.ty,
+        tilePx,
+        toScreenX,
+        toScreenY,
+        '#38bdf8'
+      );
       return;
     }
 
@@ -2076,12 +2087,14 @@ export class ShapezEngine {
     return 'straight';
   }
 
-  drawBelt(ctx, b, sx, sy, tilePx) {
+  drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
     const trackW = tilePx * 0.56;
-    const turn = this.getBeltTurn(b);
+    const turn = opts.turn || this.getBeltTurn(b);
+    const railColor = opts.railColor || '#0c1020';
+    const chevronColor = opts.chevronColor || '#7588bd';
 
     // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개)
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
@@ -2101,7 +2114,7 @@ export class ShapezEngine {
       ctx.fillStyle = '#252f4f';
       ctx.fillRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
 
-      ctx.strokeStyle = '#0c1020';
+      ctx.strokeStyle = railColor;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(-trackW / 2, -half - 1);
@@ -2113,7 +2126,7 @@ export class ShapezEngine {
       // 1칸당 작고 얇은 화살표 1개 간격으로 부드럽게 흐름
       const step = tilePx;
       const offset = phaseFrac * step;
-      ctx.strokeStyle = '#7588bd';
+      ctx.strokeStyle = chevronColor;
       ctx.lineWidth = Math.max(1.5, tilePx * 0.045);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -2140,7 +2153,7 @@ export class ShapezEngine {
       ctx.arc(px, py, half, startAng, endAng, ccw);
       ctx.stroke();
 
-      ctx.strokeStyle = '#0c1020';
+      ctx.strokeStyle = railColor;
       ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(px, py, half + trackW / 2, startAng, endAng, ccw);
@@ -2151,7 +2164,7 @@ export class ShapezEngine {
         ctx.stroke();
       }
 
-      ctx.strokeStyle = '#7588bd';
+      ctx.strokeStyle = chevronColor;
       ctx.lineWidth = Math.max(1.5, tilePx * 0.045);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
