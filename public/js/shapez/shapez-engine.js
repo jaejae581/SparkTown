@@ -131,11 +131,14 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineWidth = Math.max(1.5, s * 0.045);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-chevW, chevH);
-    ctx.lineTo(0, -chevH);
-    ctx.lineTo(chevW, chevH);
-    ctx.stroke();
+    [-0.25, 0, 0.25].forEach((yy) => {
+      const py = h * yy;
+      ctx.beginPath();
+      ctx.moveTo(-chevW, py + chevH);
+      ctx.lineTo(0, py - chevH);
+      ctx.lineTo(chevW, py + chevH);
+      ctx.stroke();
+    });
     ctx.restore();
     return;
   }
