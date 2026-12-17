@@ -80,7 +80,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (opts.dir) {
+  if (opts.dir && type !== 'trash' && type !== 'erase') {
     ctx.rotate((opts.dir * Math.PI) / 2);
   }
 
@@ -1733,7 +1733,7 @@ export class ShapezEngine {
         const sin = Math.sin(rad);
         const ix = cx + lx * cos - ly * sin;
         const iy = cy + lx * sin + ly * cos;
-        drawItemCached(ctx, b.item, ix, iy, tilePx * 0.56);
+        drawItemCached(ctx, b.item, ix, iy, tilePx * 0.76);
       }
     });
 
@@ -1997,7 +1997,7 @@ export class ShapezEngine {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
-    const trackW = tilePx * 0.56;
+    const trackW = tilePx * 0.64;
     const turn = this.getBeltTurn(b);
 
     // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개)
