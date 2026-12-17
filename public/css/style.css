@@ -2712,12 +2712,21 @@ button:disabled {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: grab;
+  cursor: default;
   touch-action: none;
 }
 
-.infinitode-canvas:active {
+.infinitode-canvas[data-tool="pan"] {
+  cursor: grab;
+}
+
+.infinitode-canvas[data-tool="pan"]:active {
   cursor: grabbing;
+}
+
+.infinitode-canvas[data-tool="build"],
+.infinitode-canvas[data-tool="erase"] {
+  cursor: crosshair;
 }
 
 .grid-placement-bar {

@@ -111,24 +111,31 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   }
 
   if (type === 'belt') {
-    const tw = s * 0.62;
+    const tw = s * 0.56;
+    const h = opts.squareIcon ? s * 0.88 : s;
+    const hh = h / 2;
     ctx.fillStyle = '#252f4f';
-    ctx.fillRect(-tw / 2, -half * 0.88, tw, s * 0.88);
-    ctx.strokeStyle = borderCol;
-    ctx.lineWidth = Math.max(1.5, s * 0.05);
-    ctx.strokeRect(-tw / 2, -half * 0.88, tw, s * 0.88);
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = Math.max(1.8, s * 0.065);
+    ctx.fillRect(-tw / 2, -hh, tw, h);
+    ctx.strokeStyle = ghostColor || (selected ? '#ffd166' : '#0c1020');
+    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    ctx.beginPath();
+    ctx.moveTo(-tw / 2, -hh);
+    ctx.lineTo(-tw / 2, hh);
+    ctx.moveTo(tw / 2, -hh);
+    ctx.lineTo(tw / 2, hh);
+    ctx.stroke();
+
+    const chevW = tw * 0.19;
+    const chevH = Math.max(2, s * 0.055);
+    ctx.strokeStyle = ghostColor || '#7588bd';
+    ctx.lineWidth = Math.max(1.5, s * 0.045);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    [-0.22, 0.04, 0.28].forEach((yy) => {
-      const py = s * yy;
-      ctx.beginPath();
-      ctx.moveTo(-tw * 0.26, py + s * 0.07);
-      ctx.lineTo(0, py - s * 0.06);
-      ctx.lineTo(tw * 0.26, py + s * 0.07);
-      ctx.stroke();
-    });
+    ctx.beginPath();
+    ctx.moveTo(-chevW, chevH);
+    ctx.lineTo(0, -chevH);
+    ctx.lineTo(chevW, chevH);
+    ctx.stroke();
     ctx.restore();
     return;
   }
@@ -323,9 +330,10 @@ export class ShapezEngine {
     this.strokeBeforeSnapshot = null;
 
     this.isPointerDown = false;
-    this.pointerMode = null; // 'pan' | 'build' | 'erase' | 'select'
+    this.pointerMode = null; // 'pan' | 'build' | 'erase' | 'select' | 'drag-move'
     this.panStart = null;
     this.selectStart = null;
+    this.dragMoveData = null;
     this.lastDragTile = null;
 
     this.rafId = null;
@@ -350,6 +358,7 @@ export class ShapezEngine {
     }
     this.resize();
     this.centerCamera();
+    this.syncCanvasCursor();
 
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
@@ -465,12 +474,23 @@ export class ShapezEngine {
     this.zoom = Math.max(0.45, Math.min(2.2, Number((this.zoom + delta).toFixed(2))));
   }
 
+  syncCanvasCursor() {
+    if (!this.canvas) return;
+    if (this.activeTool === 'select' || this.activeTool === 'pan' || this.activeTool === 'erase') {
+      this.canvas.dataset.tool = this.activeTool;
+    } else {
+      this.canvas.dataset.tool = 'build';
+    }
+  }
+
   setTool(toolId) {
     this.activeTool = toolId || 'select';
     this.pastePreviewActive = false;
     this.selectedTileKey = null;
     this.selectedKeys.clear();
     this.selectionBox = null;
+    this.dragMoveData = null;
+    this.syncCanvasCursor();
     this.callbacks.onInspectBuilding?.(null);
     this.callbacks.onSelectionChange?.(0);
     this.callbacks.onSelectLockedChunk?.(null);
@@ -1245,8 +1265,39 @@ export class ShapezEngine {
       return;
     }
 
-    // 기본 선택 커서: 클릭=건물 설명+회전 / 드래그=스타크래프트식 박스 선택
+    // 기본 선택 커서: 선택된 노란 영역 클릭->드래그 시 단체 이동 / 그 외 클릭=단일 선택 또는 드래그 박스
     if (this.activeTool === 'select') {
+      const clickedB = this.buildings.get(keyOf(tx, ty));
+      const clickedMain = clickedB
+        ? clickedB.isSecondary
+          ? this.buildings.get(keyOf(clickedB.mainX, clickedB.mainY))
+          : clickedB
+        : null;
+      const clickedKey = clickedMain ? keyOf(clickedMain.tx, clickedMain.ty) : null;
+
+      if (clickedKey && this.selectedKeys.has(clickedKey) && !e.shiftKey) {
+        const items = [];
+        this.selectedKeys.forEach((k) => {
+          const b = this.buildings.get(k);
+          if (b && !b.isSecondary) {
+            items.push({ tx: b.tx, ty: b.ty, type: b.type, dir: b.dir });
+          }
+        });
+        this.pointerMode = 'drag-move';
+        this.dragMoveData = {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          originTx: tx,
+          originTy: ty,
+          dx: 0,
+          dy: 0,
+          moved: false,
+          items,
+          clickedMain
+        };
+        return;
+      }
+
       const { sx, sy } = this.getCanvasLocalPos(e.clientX, e.clientY);
       this.pointerMode = 'select';
       this.selectStart = {
@@ -1302,6 +1353,19 @@ export class ShapezEngine {
     this.hoverTile = { tx, ty };
 
     if (!this.isPointerDown) return;
+
+    if (this.pointerMode === 'drag-move' && this.dragMoveData) {
+      const dxPx = e.clientX - this.dragMoveData.clientX;
+      const dyPx = e.clientY - this.dragMoveData.clientY;
+      if (Math.abs(dxPx) > 6 || Math.abs(dyPx) > 6) {
+        this.dragMoveData.moved = true;
+      }
+      if (this.dragMoveData.moved) {
+        this.dragMoveData.dx = tx - this.dragMoveData.originTx;
+        this.dragMoveData.dy = ty - this.dragMoveData.originTy;
+      }
+      return;
+    }
 
     if (this.pointerMode === 'select' && this.selectStart) {
       const { sx, sy } = this.getCanvasLocalPos(e.clientX, e.clientY);
@@ -1370,6 +1434,38 @@ export class ShapezEngine {
       if (this.strokeBeforeSnapshot) {
         this.pushUndo(this.strokeBeforeSnapshot);
         this.strokeBeforeSnapshot = null;
+      }
+    }
+
+    if (this.pointerMode === 'drag-move' && this.dragMoveData) {
+      const d = this.dragMoveData;
+      this.dragMoveData = null;
+      if (d.moved && (d.dx !== 0 || d.dy !== 0)) {
+        const before = this.snapshotBuildings();
+        d.items.forEach((it) => {
+          this.removeBuildingAt(it.tx, it.ty, true);
+        });
+        const newKeys = new Set();
+        d.items.forEach((it) => {
+          const ntx = it.tx + d.dx;
+          const nty = it.ty + d.dy;
+          if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true)) {
+            newKeys.add(keyOf(ntx, nty));
+          }
+        });
+        this.pushUndo(before);
+        this.selectedKeys = newKeys;
+        this.selectedTileKey = newKeys.size === 1 ? Array.from(newKeys)[0] : null;
+        this.callbacks.onInspectBuilding?.(null);
+        this.callbacks.onSelectionChange?.(this.selectedKeys.size);
+        this.callbacks.onStateChange?.();
+      } else if (!d.moved && d.clickedMain) {
+        const k = keyOf(d.clickedMain.tx, d.clickedMain.ty);
+        this.selectedTileKey = k;
+        this.selectedKeys = new Set([k]);
+        const pos = this.getBuildingClientPos(d.clickedMain);
+        this.callbacks.onInspectBuilding?.({ building: d.clickedMain, ...pos });
+        this.callbacks.onSelectionChange?.(1);
       }
     }
 
@@ -1461,6 +1557,7 @@ export class ShapezEngine {
     this.pointerMode = null;
     this.panStart = null;
     this.selectStart = null;
+    this.dragMoveData = null;
     this.lastDragTile = null;
   }
 
@@ -1663,6 +1760,34 @@ export class ShapezEngine {
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
       ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
       ctx.restore();
+    }
+
+    // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기
+    if (this.pointerMode === 'drag-move' && this.dragMoveData?.moved) {
+      const { dx, dy, items } = this.dragMoveData;
+      ctx.save();
+      ctx.globalAlpha = 0.68;
+      items.forEach((it) => {
+        const tx = it.tx + dx;
+        const ty = it.ty + dy;
+        const sx = toScreenX(tx);
+        const sy = toScreenY(ty);
+        const valid = this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty);
+        const ghostColor = valid ? '#ffd166' : '#ef476f';
+        if (it.type === 'cutter') {
+          const rDir = getRightDir(it.dir);
+          const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+          const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+          drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, { dir: it.dir, ghostColor });
+        } else {
+          drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+            dir: it.dir,
+            ghostColor
+          });
+        }
+      });
+      ctx.restore();
+      return;
     }
 
     // 9. 붙여넣기 / 전체 이동 고스트 미리보기

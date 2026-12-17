@@ -792,13 +792,6 @@ export function initGameEvents() {
     shapezEngine?.redo();
   });
 
-  document.getElementById('btn-sel-move')?.addEventListener('click', () => {
-    if (shapezEngine?.moveSelection()) {
-      showToast('원하는 위치를 클릭해 이동 배치 (우클릭 취소)', 'info');
-      updateSelectionBar(0);
-    }
-  });
-
   document.getElementById('btn-sel-copy')?.addEventListener('click', () => {
     if (shapezEngine?.copySelection()) {
       showToast('복사 완료 · 원하는 위치를 클릭해 붙여넣기 (R 회전)', 'info');
@@ -815,15 +808,6 @@ export function initGameEvents() {
 
   document.getElementById('btn-sel-delete')?.addEventListener('click', () => {
     shapezEngine?.deleteSelection();
-  });
-
-  document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
-    if (!shapezEngine) return;
-    shapezEngine.pastePreviewActive = false;
-    shapezEngine.selectedKeys.clear();
-    shapezEngine.selectedTileKey = null;
-    updateSelectionBar(0);
-    updateInspectorBar(null);
   });
 
   document.getElementById('btn-inspector-demolish')?.addEventListener('click', () => {
