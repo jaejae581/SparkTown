@@ -146,8 +146,82 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     return;
   }
 
+  if (type === 'cutter') {
+    const cw = opts.squareIcon ? s * 0.84 : s * 1.84;
+    const ch = s * 0.78;
+    const leftX = opts.squareIcon ? 0 : -s * 0.5;
+    const rightX = opts.squareIcon ? 0 : s * 0.5;
+
+    // 1) 뒤쪽 입력 포트 (메인 칸 하단: 안으로 들어오는 화살표 탭)
+    ctx.fillStyle = '#334166';
+    ctx.strokeStyle = '#0c1020';
+    ctx.lineWidth = Math.max(1.5, s * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(leftX - s * 0.14, ch / 2 + s * 0.06);
+    ctx.lineTo(leftX + s * 0.14, ch / 2 + s * 0.06);
+    ctx.lineTo(leftX, ch / 2 - s * 0.09);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 2) 앞쪽 출력 포트 2개 (양쪽 칸 상단: 바깥으로 나가는 화살표 탭)
+    const outPositions = opts.squareIcon ? [-s * 0.22, s * 0.22] : [leftX, rightX];
+    outPositions.forEach((ox) => {
+      ctx.fillStyle = ghostColor || '#38bdf8';
+      ctx.beginPath();
+      ctx.moveTo(ox - s * 0.13, -ch / 2 + s * 0.03);
+      ctx.lineTo(ox + s * 0.13, -ch / 2 + s * 0.03);
+      ctx.lineTo(ox, -ch / 2 - s * 0.11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // 3) 원작 Shapez 1 스타일 본체 (밝은 메탈 슬레이트 바디)
+    roundRectPath(ctx, -cw / 2, -ch / 2, cw, ch, s * 0.14);
+    ctx.fillStyle = '#3a4668';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, s * 0.065);
+    ctx.strokeStyle = selected ? '#ffd166' : ghostColor || '#0c1020';
+    ctx.stroke();
+
+    // 내부 패널 홈
+    roundRectPath(ctx, -cw / 2 + s * 0.08, -ch / 2 + s * 0.08, cw - s * 0.16, ch - s * 0.16, s * 0.08);
+    ctx.fillStyle = '#252f4f';
+    ctx.fill();
+
+    // 4) 중앙 절단 톱날 & 반갈라진 도형 심볼
+    const discR = s * 0.21;
+    ctx.fillStyle = '#111528';
+    ctx.beginPath();
+    ctx.arc(0, 0, discR + s * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 왼쪽 반원 / 오른쪽 반원 (살짝 벌어진 형태)
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.arc(-s * 0.03, 0, discR * 0.72, Math.PI / 2, (Math.PI * 3) / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(s * 0.03, 0, discR * 0.72, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 중앙 빨간 절단 레이저선
+    ctx.strokeStyle = '#ef476f';
+    ctx.lineWidth = Math.max(2, s * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(0, -ch * 0.38);
+    ctx.lineTo(0, ch * 0.38);
+    ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
+
   // 일반 기계 공통 둥근 사각형 외곽
-  const w = type === 'cutter' && !opts.squareIcon ? s * 1.82 : s * 0.82;
+  const w = s * 0.82;
   const h = s * 0.82;
   roundRectPath(ctx, -w / 2, -h / 2, w, h, s * 0.14);
   ctx.fillStyle = '#1e2745';
@@ -163,39 +237,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  if (type === 'cutter') {
-    if (opts.squareIcon) {
-      // 도크 아이콘용 1x1 가위/절단 심볼
-      ctx.beginPath();
-      ctx.moveTo(0, -h * 0.3);
-      ctx.lineTo(0, h * 0.3);
-      ctx.stroke();
-      ctx.strokeStyle = '#ef476f';
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.22, -h * 0.16);
-      ctx.lineTo(w * 0.22, h * 0.16);
-      ctx.moveTo(w * 0.22, -h * 0.16);
-      ctx.lineTo(-w * 0.22, h * 0.16);
-      ctx.stroke();
-    } else {
-      // 2x1 실제 배치용 절단기: 중앙 절단선 + 2개 출력 화살표
-      ctx.strokeStyle = '#ef476f';
-      ctx.beginPath();
-      ctx.moveTo(0, -h * 0.32);
-      ctx.lineTo(0, h * 0.32);
-      ctx.stroke();
-      ctx.strokeStyle = '#38bdf8';
-      [-w * 0.25, w * 0.25].forEach((ox) => {
-        ctx.beginPath();
-        ctx.moveTo(ox, h * 0.18);
-        ctx.lineTo(ox, -h * 0.26);
-        ctx.moveTo(ox - s * 0.1, -h * 0.14);
-        ctx.lineTo(ox, -h * 0.26);
-        ctx.lineTo(ox + s * 0.1, -h * 0.14);
-        ctx.stroke();
-      });
-    }
-  } else if (type === 'rotator') {
+  if (type === 'rotator') {
     ctx.strokeStyle = '#2dd4bf';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.22, -Math.PI * 0.65, Math.PI * 0.85);
