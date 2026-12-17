@@ -1003,7 +1003,14 @@ export class ShapezEngine {
     const before = this.snapshotBuildings();
     const nextDir = (b.dir + 1) % 4;
     if (b.type === 'cutter') {
-      const ok = this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, false);
+      const rDir = getRightDir(nextDir);
+      const sx = b.tx + DIR_DX[rDir];
+      const sy = b.ty + DIR_DY[rDir];
+      if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
+      const blocker = this.buildings.get(keyOf(sx, sy));
+      if (blocker && !(sx === b.secX && sy === b.secY)) return false;
+
+      const ok = this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, true);
       if (ok) {
         this.pushUndo(before);
         const updated = this.buildings.get(keyOf(b.tx, b.ty));
@@ -1011,6 +1018,7 @@ export class ShapezEngine {
           this.selectedTileKey = keyOf(updated.tx, updated.ty);
           this.selectedKeys = new Set([this.selectedTileKey]);
         }
+        this.callbacks.onStateChange?.();
       }
       return ok;
     }
