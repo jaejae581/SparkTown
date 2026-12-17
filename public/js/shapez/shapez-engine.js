@@ -24,6 +24,7 @@ export const CHUNK_SIZE = 8;
 const BASE_TILE_PX = 48;
 const HUB_MIN = -2;
 const HUB_MAX = 1; // 4x4: -2, -1, 0, 1
+const BELT_ITEM_SPACING = 0.5; // 원작 Shapez 1 기준 벨트 위 아이템 최소 간격 (타일당 2슬롯)
 
 function keyOf(tx, ty) {
   return `${tx},${ty}`;
@@ -816,6 +817,7 @@ export class ShapezEngine {
         type,
         dir,
         item: null,
+        items: type === 'belt' ? [] : null,
         progress: 0,
         fromDir: getBackDir(dir),
         bufferA: null,
@@ -899,7 +901,16 @@ export class ShapezEngine {
       return true;
     }
 
-    if (target.type === 'belt' || target.type === 'balancer' || target.type === 'tunnel') {
+    if (target.type === 'belt') {
+      if (!target.items) target.items = [];
+      const last = target.items[target.items.length - 1];
+      if (last && last.progress < BELT_ITEM_SPACING) return false;
+      target.items.push({ code, progress: 0 });
+      target.fromDir = fromDir;
+      return true;
+    }
+
+    if (target.type === 'balancer' || target.type === 'tunnel') {
       if (target.item) return false;
       target.item = code;
       target.progress = 0;
@@ -1018,14 +1029,18 @@ export class ShapezEngine {
       }
 
       if (b.type === 'belt') {
-        if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * beltSpeed);
-        if (b.progress >= 1) {
+        if (!b.items || b.items.length === 0) return;
+        for (let i = 0; i < b.items.length; i++) {
+          const it = b.items[i];
+          const maxProg = i === 0 ? 1.0 : Math.max(0, b.items[i - 1].progress - BELT_ITEM_SPACING);
+          it.progress = Math.min(maxProg, it.progress + dt * beltSpeed);
+        }
+        const front = b.items[0];
+        if (front && front.progress >= 1.0) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
-            b.item = null;
-            b.progress = 0;
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), front.code)) {
+            b.items.shift();
           }
         }
         return;
@@ -1705,35 +1720,43 @@ export class ShapezEngine {
       }
     });
 
-    // 벨트 위 아이템 렌더링 (90도 커브 궤적 포함)
+    // 벨트 위 아이템 렌더링 (원작 0.5칸 간격 다중 아이템 + 90도 커브 궤적)
+    const drawItemOnTile = (b, code, progress, turn) => {
+      const sx = toScreenX(b.tx);
+      const sy = toScreenY(b.ty);
+      const cx = sx + tilePx / 2;
+      const cy = sy + tilePx / 2;
+      let lx = 0;
+      let ly = (0.5 - progress) * tilePx;
+      if (turn === 'left') {
+        const half = tilePx / 2;
+        const ang = (Math.PI / 2) * (1 - progress);
+        lx = -half + half * Math.cos(ang);
+        ly = -half + half * Math.sin(ang);
+      } else if (turn === 'right') {
+        const half = tilePx / 2;
+        const ang = (Math.PI / 2) * (1 + progress);
+        lx = half + half * Math.cos(ang);
+        ly = -half + half * Math.sin(ang);
+      }
+      const rad = (b.dir * Math.PI) / 2;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const ix = cx + lx * cos - ly * sin;
+      const iy = cy + lx * sin + ly * cos;
+      drawItemCached(ctx, code, ix, iy, tilePx * 0.58);
+    };
+
     this.buildings.forEach((b) => {
-      if (b.isSecondary || !b.item) return;
+      if (b.isSecondary) return;
       if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
-      if (b.type === 'belt' || b.type === 'balancer' || b.type === 'tunnel') {
-        const sx = toScreenX(b.tx);
-        const sy = toScreenY(b.ty);
-        const cx = sx + tilePx / 2;
-        const cy = sy + tilePx / 2;
-        const turn = b.type === 'belt' ? this.getBeltTurn(b) : 'straight';
-        let lx = 0;
-        let ly = (0.5 - b.progress) * tilePx;
-        if (turn === 'left') {
-          const half = tilePx / 2;
-          const ang = (Math.PI / 2) * (1 - b.progress);
-          lx = -half + half * Math.cos(ang);
-          ly = -half + half * Math.sin(ang);
-        } else if (turn === 'right') {
-          const half = tilePx / 2;
-          const ang = (Math.PI / 2) * (1 + b.progress);
-          lx = half + half * Math.cos(ang);
-          ly = -half + half * Math.sin(ang);
+      if (b.type === 'belt' && b.items && b.items.length > 0) {
+        const turn = this.getBeltTurn(b);
+        for (let i = b.items.length - 1; i >= 0; i--) {
+          drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
         }
-        const rad = (b.dir * Math.PI) / 2;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        const ix = cx + lx * cos - ly * sin;
-        const iy = cy + lx * sin + ly * cos;
-        drawItemCached(ctx, b.item, ix, iy, tilePx * 0.76);
+      } else if ((b.type === 'balancer' || b.type === 'tunnel') && b.item) {
+        drawItemOnTile(b, b.item, b.progress, 'straight');
       }
     });
 
@@ -1997,7 +2020,7 @@ export class ShapezEngine {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
-    const trackW = tilePx * 0.64;
+    const trackW = tilePx * 0.56;
     const turn = this.getBeltTurn(b);
 
     // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개)
