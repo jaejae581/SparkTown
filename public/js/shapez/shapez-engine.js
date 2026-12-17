@@ -1627,10 +1627,13 @@ export class ShapezEngine {
   measurePinch(t0, t1) {
     const p0 = this.getCanvasLocalPos(t0.clientX, t0.clientY);
     const p1 = this.getCanvasLocalPos(t1.clientX, t1.clientY);
+    const dist = Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy);
     return {
       midSx: (p0.sx + p1.sx) / 2,
       midSy: (p0.sy + p1.sy) / 2,
-      dist: Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy)
+      dist,
+      startDist: dist,
+      zoomUnlocked: false
     };
   }
 
@@ -1702,8 +1705,17 @@ export class ShapezEngine {
       const wx = (prev.midSx - this.width / 2) / oldZoom + this.camX;
       const wy = (prev.midSy - this.height / 2) / oldZoom + this.camY;
 
+      let zoomUnlocked = prev.zoomUnlocked;
+      if (!zoomUnlocked && prev.startDist > 12) {
+        const distChange = Math.abs(cur.dist - prev.startDist);
+        const relChange = distChange / prev.startDist;
+        if (distChange >= 24 && relChange >= 0.08) {
+          zoomUnlocked = true;
+        }
+      }
+
       let newZoom = oldZoom;
-      if (prev.dist > 12 && cur.dist > 12) {
+      if (zoomUnlocked && prev.dist > 12 && cur.dist > 12) {
         const rawRatio = cur.dist / prev.dist;
         const ratio = Math.max(0.8, Math.min(1.25, rawRatio));
         newZoom = Math.max(0.45, Math.min(2.2, oldZoom * ratio));
@@ -1712,7 +1724,13 @@ export class ShapezEngine {
       this.zoom = newZoom;
       this.camX = wx - (cur.midSx - this.width / 2) / newZoom;
       this.camY = wy - (cur.midSy - this.height / 2) / newZoom;
-      this.touchPinch = cur;
+      this.touchPinch = {
+        midSx: cur.midSx,
+        midSy: cur.midSy,
+        dist: cur.dist,
+        startDist: prev.startDist,
+        zoomUnlocked
+      };
       return;
     }
 
