@@ -202,6 +202,28 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     return;
   }
 
+  if (type === 'erase') {
+    const pad = s * 0.04;
+    const w = s - pad * 2;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
+    ctx.fillRect(-w / 2, -w / 2, w, w);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = Math.max(2, s * 0.055);
+    ctx.strokeRect(-w / 2, -w / 2, w, w);
+
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+    ctx.lineWidth = Math.max(2, s * 0.065);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.24, -s * 0.24);
+    ctx.lineTo(s * 0.24, s * 0.24);
+    ctx.moveTo(s * 0.24, -s * 0.24);
+    ctx.lineTo(-s * 0.24, s * 0.24);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
   if (type === 'cutter') {
     const cw = opts.squareIcon ? s * 0.84 : s * 1.84;
     const ch = s * 0.78;
@@ -916,7 +938,29 @@ export class ShapezEngine {
       return false;
     }
 
-    if (type === 'cutter') {
+    if (type === 'erase') {
+    const pad = s * 0.04;
+    const w = s - pad * 2;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
+    ctx.fillRect(-w / 2, -w / 2, w, w);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = Math.max(2, s * 0.055);
+    ctx.strokeRect(-w / 2, -w / 2, w, w);
+
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+    ctx.lineWidth = Math.max(2, s * 0.065);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.24, -s * 0.24);
+    ctx.lineTo(s * 0.24, s * 0.24);
+    ctx.moveTo(s * 0.24, -s * 0.24);
+    ctx.lineTo(-s * 0.24, s * 0.24);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'cutter') {
       const rDir = getRightDir(dir);
       const sx = tx + DIR_DX[rDir];
       const sy = ty + DIR_DY[rDir];
@@ -948,7 +992,29 @@ export class ShapezEngine {
       this.removeBuildingAt(tx, ty, true);
     }
 
-    if (type === 'cutter') {
+    if (type === 'erase') {
+    const pad = s * 0.04;
+    const w = s - pad * 2;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
+    ctx.fillRect(-w / 2, -w / 2, w, w);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = Math.max(2, s * 0.055);
+    ctx.strokeRect(-w / 2, -w / 2, w, w);
+
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+    ctx.lineWidth = Math.max(2, s * 0.065);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.24, -s * 0.24);
+    ctx.lineTo(s * 0.24, s * 0.24);
+    ctx.moveTo(s * 0.24, -s * 0.24);
+    ctx.lineTo(-s * 0.24, s * 0.24);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'cutter') {
       const rDir = getRightDir(dir);
       const sx = tx + DIR_DX[rDir];
       const sy = ty + DIR_DY[rDir];
@@ -2061,11 +2127,13 @@ export class ShapezEngine {
       }
     }
 
-    // 4. 건물 렌더링 (벨트 우선, 그 다음 기계)
+    // 4. 건물 렌더링 (벨트 & 쓰레기통 연결 슈트 우선, 그 다음 기계)
     this.buildings.forEach((b) => {
       if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
       if (b.type === 'belt') {
         this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'trash') {
+        this.drawTrashConnectors(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       }
     });
 
@@ -2569,33 +2637,33 @@ export class ShapezEngine {
     ctx.restore();
   }
 
+  drawTrashConnectors(ctx, b, sx, sy, tilePx) {
+    // 인접 기계 출력 포트와 바로 맞닿아 있을 때 기계·쓰레기통 하단에 연결 슈트 표시
+    const trackW = tilePx * 0.54;
+    const half = tilePx / 2;
+    for (let d = 0; d < 4; d++) {
+      if (!this.hasFeederFrom(b.tx, b.ty, d)) continue;
+      const nb = this.buildings.get(keyOf(b.tx + DIR_DX[d], b.ty + DIR_DY[d]));
+      if (!nb || nb.type === 'belt') continue;
+      ctx.save();
+      ctx.translate(sx + half, sy + half);
+      ctx.rotate((d * Math.PI) / 2);
+      ctx.fillStyle = '#d2d6de';
+      ctx.fillRect(-trackW / 2, -half - tilePx * 0.14, trackW, tilePx * 0.36);
+      ctx.strokeStyle = '#a4acb8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-trackW / 2, -half - tilePx * 0.14);
+      ctx.lineTo(-trackW / 2, -half + tilePx * 0.22);
+      ctx.moveTo(trackW / 2, -half - tilePx * 0.14);
+      ctx.lineTo(trackW / 2, -half + tilePx * 0.22);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   drawMachine(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
-    if (b.type === 'trash') {
-      // 인접 기계 출력 포트와 바로 맞닿아 있을 때 연결 슈트 표시
-      const trackW = tilePx * 0.54;
-      const half = tilePx / 2;
-      for (let d = 0; d < 4; d++) {
-        if (!this.hasFeederFrom(b.tx, b.ty, d)) continue;
-        const nb = this.buildings.get(keyOf(b.tx + DIR_DX[d], b.ty + DIR_DY[d]));
-        if (!nb || nb.type === 'belt') continue;
-        ctx.save();
-        ctx.translate(sx + half, sy + half);
-        ctx.rotate((d * Math.PI) / 2);
-        ctx.fillStyle = '#d2d6de';
-        ctx.fillRect(-trackW / 2, -half - tilePx * 0.14, trackW, tilePx * 0.36);
-        ctx.strokeStyle = '#a4acb8';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-trackW / 2, -half - tilePx * 0.14);
-        ctx.lineTo(-trackW / 2, -half + tilePx * 0.22);
-        ctx.moveTo(trackW / 2, -half - tilePx * 0.14);
-        ctx.lineTo(trackW / 2, -half + tilePx * 0.22);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
     if (b.type === 'cutter') {
       const rDir = getRightDir(b.dir);
       const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
