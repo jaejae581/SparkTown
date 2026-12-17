@@ -476,6 +476,10 @@ export class ShapezEngine {
     this.selectStart = null;
     this.dragMoveData = null;
     this.lastDragTile = null;
+    this.activePenPointerId = null;
+    this.touchPinch = null;
+    this.touchTapStart = null;
+    this.pinchCooldown = false;
 
     this.rafId = null;
     this.lastTime = performance.now();
@@ -485,6 +489,11 @@ export class ShapezEngine {
     this._onPointerDown = (e) => this.handlePointerDown(e);
     this._onPointerMove = (e) => this.handlePointerMove(e);
     this._onPointerUp = (e) => this.handlePointerUp(e);
+    this._onTouchStart = (e) => this.handleTouchStart(e);
+    this._onTouchMove = (e) => this.handleTouchMove(e);
+    this._onTouchEnd = (e) => this.handleTouchEnd(e);
+    this._onGesturePrevent = (e) => e.preventDefault();
+    this._onWindowBlur = () => this.resetInputState();
     this._onWheel = (e) => this.handleWheel(e);
     this._onKeyDown = (e) => this.handleKeyDown(e);
     this._onContextMenu = (e) => e.preventDefault();
@@ -500,14 +509,23 @@ export class ShapezEngine {
     this.resize();
     this.centerCamera();
     this.syncCanvasCursor();
+    this.canvas.style.touchAction = 'none';
 
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('blur', this._onWindowBlur);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     this.canvas.addEventListener('contextmenu', this._onContextMenu);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
+    this.canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
+    this.canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+    this.canvas.addEventListener('touchcancel', this._onTouchEnd, { passive: false });
+    this.canvas.addEventListener('gesturestart', this._onGesturePrevent, { passive: false });
+    this.canvas.addEventListener('gesturechange', this._onGesturePrevent, { passive: false });
+    this.canvas.addEventListener('gestureend', this._onGesturePrevent, { passive: false });
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
 
     this.lastTime = performance.now();
@@ -528,12 +546,21 @@ export class ShapezEngine {
     }
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('blur', this._onWindowBlur);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     this.canvas.removeEventListener('contextmenu', this._onContextMenu);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('pointercancel', this._onPointerUp);
+    this.canvas.removeEventListener('touchstart', this._onTouchStart);
+    this.canvas.removeEventListener('touchmove', this._onTouchMove);
+    this.canvas.removeEventListener('touchend', this._onTouchEnd);
+    this.canvas.removeEventListener('touchcancel', this._onTouchEnd);
+    this.canvas.removeEventListener('gesturestart', this._onGesturePrevent);
+    this.canvas.removeEventListener('gesturechange', this._onGesturePrevent);
+    this.canvas.removeEventListener('gestureend', this._onGesturePrevent);
     this.canvas.removeEventListener('wheel', this._onWheel);
+    this.resetInputState();
   }
 
   resetToInitial() {
@@ -1575,7 +1602,193 @@ export class ShapezEngine {
     };
   }
 
+  resetInputState() {
+    this.isPointerDown = false;
+    this.pointerMode = null;
+    this.panStart = null;
+    this.selectStart = null;
+    this.selectionBox = null;
+    this.dragMoveData = null;
+    this.lastDragTile = null;
+    this.strokeBeforeSnapshot = null;
+    this.activePenPointerId = null;
+    this.touchPinch = null;
+    this.touchTapStart = null;
+    this.pinchCooldown = false;
+  }
+
+  hasStylusTouch(touchList) {
+    for (let i = 0; i < touchList.length; i++) {
+      if (touchList[i].touchType === 'stylus') return true;
+    }
+    return false;
+  }
+
+  measurePinch(t0, t1) {
+    const p0 = this.getCanvasLocalPos(t0.clientX, t0.clientY);
+    const p1 = this.getCanvasLocalPos(t1.clientX, t1.clientY);
+    return {
+      midSx: (p0.sx + p1.sx) / 2,
+      midSy: (p0.sy + p1.sy) / 2,
+      dist: Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy)
+    };
+  }
+
+  cancelSinglePointerForPinch() {
+    const isQuickTap = !this.touchTapStart?.movedTiles &&
+      (performance.now() - (this.touchTapStart?.time || 0)) < 320;
+
+    if ((this.pointerMode === 'build' || this.pointerMode === 'erase') && this.strokeBeforeSnapshot) {
+      if (isQuickTap) {
+        this.restoreBuildingsSnapshot(this.strokeBeforeSnapshot);
+      } else {
+        this.pushUndo(this.strokeBeforeSnapshot);
+      }
+      this.strokeBeforeSnapshot = null;
+    } else if (isQuickTap) {
+      this.callbacks.onSelectLockedChunk?.(null);
+    }
+
+    this.isPointerDown = false;
+    this.pointerMode = null;
+    this.panStart = null;
+    this.selectStart = null;
+    this.selectionBox = null;
+    this.dragMoveData = null;
+    this.lastDragTile = null;
+    this.touchTapStart = null;
+  }
+
+  handleTouchStart(e) {
+    e.preventDefault();
+    if (this.activePenPointerId !== null || this.hasStylusTouch(e.touches)) return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    if (e.touches.length >= 2) {
+      this.cancelSinglePointerForPinch();
+      this.pinchCooldown = false;
+      this.touchPinch = this.measurePinch(e.touches[0], e.touches[1]);
+      return;
+    }
+
+    if (e.touches.length === 1) {
+      this.touchPinch = null;
+      this.pinchCooldown = false;
+      const t = e.touches[0];
+      const { tx, ty } = this.screenToTile(t.clientX, t.clientY);
+      this.touchTapStart = { time: performance.now(), tx, ty, movedTiles: false };
+      this.beginSinglePointer({ clientX: t.clientX, clientY: t.clientY, button: 0, shiftKey: false });
+    }
+  }
+
+  handleTouchMove(e) {
+    e.preventDefault();
+    if (this.activePenPointerId !== null || this.hasStylusTouch(e.touches)) return;
+    const rect = this.canvas.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    if (e.touches.length >= 2) {
+      if (!this.touchPinch) {
+        this.cancelSinglePointerForPinch();
+        this.pinchCooldown = false;
+        this.touchPinch = this.measurePinch(e.touches[0], e.touches[1]);
+        return;
+      }
+
+      const cur = this.measurePinch(e.touches[0], e.touches[1]);
+      const prev = this.touchPinch;
+      const oldZoom = this.zoom;
+      const wx = (prev.midSx - this.width / 2) / oldZoom + this.camX;
+      const wy = (prev.midSy - this.height / 2) / oldZoom + this.camY;
+
+      let newZoom = oldZoom;
+      if (prev.dist > 12 && cur.dist > 12) {
+        const rawRatio = cur.dist / prev.dist;
+        const ratio = Math.max(0.8, Math.min(1.25, rawRatio));
+        newZoom = Math.max(0.45, Math.min(2.2, oldZoom * ratio));
+      }
+
+      this.zoom = newZoom;
+      this.camX = wx - (cur.midSx - this.width / 2) / newZoom;
+      this.camY = wy - (cur.midSy - this.height / 2) / newZoom;
+      this.touchPinch = cur;
+      return;
+    }
+
+    if (e.touches.length === 1) {
+      if (this.touchPinch || this.pinchCooldown) return;
+      const t = e.touches[0];
+      this.moveSinglePointer({ clientX: t.clientX, clientY: t.clientY, shiftKey: false });
+      if (
+        this.touchTapStart &&
+        this.hoverTile &&
+        (this.hoverTile.tx !== this.touchTapStart.tx || this.hoverTile.ty !== this.touchTapStart.ty)
+      ) {
+        this.touchTapStart.movedTiles = true;
+      }
+    }
+  }
+
+  handleTouchEnd(e) {
+    e.preventDefault();
+    if (this.activePenPointerId !== null) return;
+
+    if (this.touchPinch) {
+      if (e.touches.length >= 2) {
+        this.touchPinch = this.measurePinch(e.touches[0], e.touches[1]);
+        return;
+      }
+      this.touchPinch = null;
+      if (e.touches.length === 1) {
+        this.pinchCooldown = true;
+        return;
+      }
+      this.pinchCooldown = false;
+      this.hoverTile = null;
+      return;
+    }
+
+    if (this.pinchCooldown) {
+      if (e.touches.length === 0) {
+        this.pinchCooldown = false;
+        this.hoverTile = null;
+      }
+      return;
+    }
+
+    if (e.touches.length === 0) {
+      const t = e.changedTouches[0];
+      if (t && this.isPointerDown) {
+        this.endSinglePointer({ clientX: t.clientX, clientY: t.clientY, button: 0 });
+      }
+      this.touchTapStart = null;
+      this.hoverTile = null;
+    }
+  }
+
   handlePointerDown(e) {
+    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'pen') {
+      this.activePenPointerId = e.pointerId;
+    }
+    this.beginSinglePointer(e);
+  }
+
+  handlePointerMove(e) {
+    if (e.pointerType === 'touch') return;
+    this.moveSinglePointer(e);
+  }
+
+  handlePointerUp(e) {
+    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'pen' && e.pointerId === this.activePenPointerId) {
+      this.activePenPointerId = null;
+    }
+    this.endSinglePointer(e);
+  }
+
+  beginSinglePointer(e) {
     this.isPointerDown = true;
     const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
     this.hoverTile = { tx, ty };
@@ -1684,7 +1897,7 @@ export class ShapezEngine {
     this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
   }
 
-  handlePointerMove(e) {
+  moveSinglePointer(e) {
     const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
     this.hoverTile = { tx, ty };
 
@@ -1763,7 +1976,7 @@ export class ShapezEngine {
     }
   }
 
-  handlePointerUp(e) {
+  endSinglePointer(e) {
     if (!this.isPointerDown) return;
 
     if (this.pointerMode === 'build' || this.pointerMode === 'erase') {
