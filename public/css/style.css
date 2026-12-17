@@ -3057,15 +3057,14 @@ button:disabled {
 
 .shapez-dock {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 50%;
+  transform: translateX(-50%);
   bottom: 12px;
+  max-width: calc(100% - 170px);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  background: var(--surface-panel);
+  padding: 6px 8px;
+  background: rgba(26, 33, 59, 0.94);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow);
@@ -3075,26 +3074,25 @@ button:disabled {
 .shapez-tool-list {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
-  flex: 1;
   min-width: 0;
-  padding-bottom: 2px;
 }
 
 .shapez-tool-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 9px;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  flex-shrink: 0;
   background: var(--surface-dark);
   color: var(--text-main);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  font-size: 0.78rem;
-  font-weight: 800;
-  white-space: nowrap;
   cursor: pointer;
   user-select: none;
   outline: none;
@@ -3102,8 +3100,8 @@ button:disabled {
 }
 
 .shapez-tool-icon {
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   display: block;
   flex-shrink: 0;
 }
@@ -3119,32 +3117,91 @@ button:disabled {
 
 .shapez-tool-btn.active {
   background: var(--primary-color);
+  border-color: #000000;
+}
+
+.shapez-tool-btn.is-locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.shapez-tool-lock {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  font-size: 0.58rem;
+  font-weight: 900;
+  color: var(--accent-mint);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.shapez-quick-bar {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: rgba(26, 33, 59, 0.94);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  z-index: 14;
+}
+
+.shapez-quick-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--surface-dark);
+  color: var(--text-main);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.shapez-quick-btn:hover {
+  background: #222c4f;
+}
+
+.shapez-quick-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--border-hard);
+}
+
+.shapez-quick-btn.active {
+  background: var(--primary-color);
   color: var(--text-dark);
 }
 
-.shapez-tool-btn.is-danger.active {
+.shapez-quick-btn.is-danger.active {
   background: var(--danger-color);
   color: var(--text-main);
 }
 
-.shapez-tool-btn.is-locked {
-  opacity: 0.5;
-  cursor: not-allowed;
-  color: var(--text-muted);
+.shapez-quick-btn.is-accent {
+  background: #1d3557;
+  color: var(--accent-cyan);
 }
 
-.shapez-tool-lock {
+.shapez-dir-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
   font-size: 0.68rem;
-  color: var(--accent-mint);
-  font-variant-numeric: tabular-nums;
-}
-
-.shapez-rotate-btn {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+  font-weight: 900;
+  color: var(--primary-color);
+  line-height: 1;
 }
 
 .upgrades-box {

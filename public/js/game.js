@@ -10,7 +10,7 @@ import {
 } from './shop-items.js';
 import { ShapezEngine, getBuildingIconUrl } from './shapez/shapez-engine.js';
 import {
-  BUILDINGS,
+  DOCK_BUILDINGS,
   DIR_NAMES,
   DIR_ARROWS,
   UPGRADE_TRACKS,
@@ -122,31 +122,32 @@ function renderShapezDock() {
     dirBadge.textContent = DIR_ARROWS[shapezEngine.placeDir] || '→';
   }
 
+  document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
+    btn.classList.toggle('active', shapezEngine.activeTool === btn.dataset.quickTool);
+  });
+
   listEl.innerHTML = '';
-  BUILDINGS.forEach((b) => {
+  DOCK_BUILDINGS.forEach((b) => {
     const locked = shapezEngine.hubLevel < b.unlockLevel;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'shapez-tool-btn';
-    if (b.id === 'erase') btn.classList.add('is-danger');
+    btn.title = locked ? `${b.name} (LV.${b.unlockLevel} 해금)` : b.name;
+    btn.setAttribute('aria-label', b.name);
     if (shapezEngine.activeTool === b.id) btn.classList.add('active');
     if (locked) btn.classList.add('is-locked');
     btn.disabled = locked;
 
     const iconImg = document.createElement('img');
     iconImg.className = 'shapez-tool-icon';
-    iconImg.src = getBuildingIconUrl(b.id, 24);
+    iconImg.src = getBuildingIconUrl(b.id, 32);
     iconImg.alt = b.name;
     btn.appendChild(iconImg);
-
-    const nameSpan = document.createElement('span');
-    nameSpan.textContent = b.name;
-    btn.appendChild(nameSpan);
 
     if (locked) {
       const lockSpan = document.createElement('span');
       lockSpan.className = 'shapez-tool-lock';
-      lockSpan.textContent = `LV.${b.unlockLevel}`;
+      lockSpan.textContent = b.unlockLevel;
       btn.appendChild(lockSpan);
     }
 
@@ -699,6 +700,14 @@ export function initGameEvents() {
     if (!shapezEngine) return;
     shapezEngine.rotatePlaceDir();
     renderShapezDock();
+  });
+
+  document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!shapezEngine) return;
+      shapezEngine.setTool(btn.dataset.quickTool);
+      renderShapezDock();
+    });
   });
 
   document.getElementById('btn-enter-dungeon')?.addEventListener('click', () => {

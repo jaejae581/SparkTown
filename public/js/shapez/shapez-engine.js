@@ -757,10 +757,15 @@ export class ShapezEngine {
 
   update(dt) {
     this.animClock += dt;
-    const beltSpeed = 1.65 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const extSpeed = 0.75 * getUpgradeMultiplier('extractor', this.upgrades.extractor);
-    const procSpeed = 1.0 * getUpgradeMultiplier('processor', this.upgrades.processor);
-    const paintSpeed = 0.9 * getUpgradeMultiplier('painter', this.upgrades.painter);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const extSpeed = 0.4 * getUpgradeMultiplier('extractor', this.upgrades.extractor);
+    const procMult = getUpgradeMultiplier('processor', this.upgrades.processor);
+    const cutterSpeed = 1.0 * procMult;
+    const rotatorSpeed = 2.0 * procMult;
+    const stackerSpeed = 0.5 * procMult;
+    const paintMult = getUpgradeMultiplier('painter', this.upgrades.painter);
+    const painterSpeed = 0.5 * paintMult;
+    const mixerSpeed = 1.0 * paintMult;
 
     this.buildings.forEach((b) => {
       if (b.isSecondary) return;
@@ -849,7 +854,7 @@ export class ShapezEngine {
 
       if (b.type === 'rotator') {
         if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * procSpeed);
+        b.progress = Math.min(1, b.progress + dt * rotatorSpeed);
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
@@ -863,7 +868,7 @@ export class ShapezEngine {
 
       if (b.type === 'cutter') {
         if (!b.item && !b.secItem) return;
-        b.progress = Math.min(1, b.progress + dt * procSpeed);
+        b.progress = Math.min(1, b.progress + dt * cutterSpeed);
         if (b.progress >= 1) {
           if (b.item) {
             const nx1 = b.tx + DIR_DX[b.dir];
@@ -894,7 +899,7 @@ export class ShapezEngine {
           b.progress = 0;
         }
         if (b.item) {
-          b.progress = Math.min(1, b.progress + dt * paintSpeed);
+          b.progress = Math.min(1, b.progress + dt * painterSpeed);
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
@@ -915,7 +920,7 @@ export class ShapezEngine {
           b.progress = 0;
         }
         if (b.item) {
-          b.progress = Math.min(1, b.progress + dt * paintSpeed);
+          b.progress = Math.min(1, b.progress + dt * mixerSpeed);
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
@@ -936,7 +941,7 @@ export class ShapezEngine {
           b.progress = 0;
         }
         if (b.item) {
-          b.progress = Math.min(1, b.progress + dt * procSpeed);
+          b.progress = Math.min(1, b.progress + dt * stackerSpeed);
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
@@ -1338,17 +1343,19 @@ export class ShapezEngine {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
-    const trackW = tilePx * 0.62;
+    const trackW = tilePx * 0.56;
     const turn = this.getBeltTurn(b);
 
-    const beltMult = getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * 2.2 * beltMult) % 1; // 0..1, 1칸당 2개 쉐브론(0.5 간격)과 정확히 동기화
+    // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개)
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed) % 1;
+    const chevW = trackW * 0.19;
+    const chevH = Math.max(2, tilePx * 0.055);
 
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate((b.dir * Math.PI) / 2);
 
-    // 타일 경계 클리핑 (인접 벨트와 틈 없이 딱 맞물리게)
     ctx.beginPath();
     ctx.rect(-half - 0.5, -half - 0.5, tilePx + 1, tilePx + 1);
     ctx.clip();
@@ -1357,9 +1364,8 @@ export class ShapezEngine {
       ctx.fillStyle = '#252f4f';
       ctx.fillRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
 
-      // 양옆 레일만 그려서 앞뒤 타일과 자연스럽게 이어짐
       ctx.strokeStyle = '#0c1020';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(-trackW / 2, -half - 1);
       ctx.lineTo(-trackW / 2, half + 1);
@@ -1367,19 +1373,19 @@ export class ShapezEngine {
       ctx.lineTo(trackW / 2, half + 1);
       ctx.stroke();
 
-      // 끊김 없는 무한 스크롤 쉐브론 (간격 step = tilePx * 0.5)
-      const step = tilePx * 0.5;
+      // 1칸당 작고 얇은 화살표 1개 간격으로 부드럽게 흐름
+      const step = tilePx;
       const offset = phaseFrac * step;
-      ctx.strokeStyle = '#6f84bd';
-      ctx.lineWidth = Math.max(2, tilePx * 0.065);
+      ctx.strokeStyle = '#7588bd';
+      ctx.lineWidth = Math.max(1.5, tilePx * 0.045);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (let y = half + step; y >= -half - step; y -= step) {
         const py = y - offset;
         ctx.beginPath();
-        ctx.moveTo(-trackW * 0.28, py + 4);
-        ctx.lineTo(0, py - 4);
-        ctx.lineTo(trackW * 0.28, py + 4);
+        ctx.moveTo(-chevW, py + chevH);
+        ctx.lineTo(0, py - chevH);
+        ctx.lineTo(chevW, py + chevH);
         ctx.stroke();
       }
     } else {
@@ -1390,7 +1396,6 @@ export class ShapezEngine {
       const endAng = isLeft ? 0 : Math.PI;
       const ccw = isLeft;
 
-      // 곡선 트랙 바탕
       ctx.strokeStyle = '#252f4f';
       ctx.lineWidth = trackW;
       ctx.lineCap = 'butt';
@@ -1398,9 +1403,8 @@ export class ShapezEngine {
       ctx.arc(px, py, half, startAng, endAng, ccw);
       ctx.stroke();
 
-      // 곡선 안쪽/바깥쪽 레일
       ctx.strokeStyle = '#0c1020';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.arc(px, py, half + trackW / 2, startAng, endAng, ccw);
       ctx.stroke();
@@ -1410,26 +1414,24 @@ export class ShapezEngine {
         ctx.stroke();
       }
 
-      // 곡선 위를 따라 흐르는 연속 쉐브론 (t: 0..1)
-      ctx.strokeStyle = '#6f84bd';
-      ctx.lineWidth = Math.max(2, tilePx * 0.065);
+      ctx.strokeStyle = '#7588bd';
+      ctx.lineWidth = Math.max(1.5, tilePx * 0.045);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      for (let k = -1; k <= 2; k++) {
-        const t = k * 0.5 + phaseFrac * 0.5;
-        if (t < -0.15 || t > 1.15) continue;
+      for (let k = -1; k <= 1; k++) {
+        const t = k + phaseFrac;
+        if (t < -0.25 || t > 1.25) continue;
         const ang = isLeft ? (Math.PI / 2) * (1 - t) : (Math.PI / 2) * (1 + t);
         const ax = px + half * Math.cos(ang);
         const ay = py + half * Math.sin(ang);
-        // 진행 방향 탄젠트 각도
         const tanAng = isLeft ? ang - Math.PI / 2 : ang + Math.PI / 2;
         ctx.save();
         ctx.translate(ax, ay);
         ctx.rotate(tanAng + Math.PI / 2);
         ctx.beginPath();
-        ctx.moveTo(-trackW * 0.28, 4);
-        ctx.lineTo(0, -4);
-        ctx.lineTo(trackW * 0.28, 4);
+        ctx.moveTo(-chevW, chevH);
+        ctx.lineTo(0, -chevH);
+        ctx.lineTo(chevW, chevH);
         ctx.stroke();
         ctx.restore();
       }
