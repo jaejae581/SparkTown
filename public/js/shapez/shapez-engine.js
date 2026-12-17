@@ -2291,12 +2291,34 @@ export class ShapezEngine {
     return 'straight';
   }
 
-  hasMachineAtDir(tx, ty, d) {
-    const nx = tx + DIR_DX[d];
-    const ny = ty + DIR_DY[d];
+  // 벨트 앞쪽 타일의 기계가 실제로 이 벨트의 출력을 받는 입력 포트인지 검사
+  hasConnectedInputMachineAt(tx, ty, beltDir) {
+    const nx = tx + DIR_DX[beltDir];
+    const ny = ty + DIR_DY[beltDir];
     if (this.isHubTile(nx, ny)) return true;
     const nb = this.buildings.get(keyOf(nx, ny));
-    return Boolean(nb && nb.type !== 'belt');
+    if (!nb || nb.type === 'belt' || nb.type === 'extractor') return false;
+    if (nb.type === 'trash') return true;
+    if (nb.type === 'cutter') {
+      return !nb.isSecondary && beltDir === nb.dir;
+    }
+    if (nb.type === 'rotator' || nb.type === 'tunnel') {
+      return beltDir === nb.dir;
+    }
+    if (nb.type === 'balancer' || nb.type === 'painter' || nb.type === 'mixer' || nb.type === 'stacker') {
+      return beltDir !== getBackDir(nb.dir);
+    }
+    return false;
+  }
+
+  // 벨트 뒤쪽 타일이 실제로 이 벨트로 출력하는 기계(비-벨트)인지 검사
+  hasConnectedOutputMachineBack(tx, ty, beltDir) {
+    const backDir = getBackDir(beltDir);
+    const nx = tx + DIR_DX[backDir];
+    const ny = ty + DIR_DY[backDir];
+    const nb = this.buildings.get(keyOf(nx, ny));
+    if (!nb || nb.type === 'belt') return false;
+    return this.hasFeederFrom(tx, ty, backDir);
   }
 
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
@@ -2308,10 +2330,10 @@ export class ShapezEngine {
     const railColor = opts.railColor || '#a4acb8';
     const chevronColor = opts.chevronColor || '#8c96a8';
 
-    // 인접 기계(절단기·추출기·회전기 등)와 맞닿은 경우 타일 경계 안쪽으로 살짝 연장해 틈 없이 연결
-    const extFront = !opts.turn && this.hasMachineAtDir(b.tx, b.ty, b.dir) ? tilePx * 0.26 : 0;
+    // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 살짝 연장
+    const extFront = !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir) ? tilePx * 0.26 : 0;
     const extBack =
-      !opts.turn && turn === 'straight' && this.hasMachineAtDir(b.tx, b.ty, getBackDir(b.dir))
+      !opts.turn && turn === 'straight' && this.hasConnectedOutputMachineBack(b.tx, b.ty, b.dir)
         ? tilePx * 0.26
         : 0;
 
