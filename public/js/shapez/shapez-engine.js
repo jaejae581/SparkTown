@@ -2603,16 +2603,46 @@ export class ShapezEngine {
       return;
     }
 
-    // 10. 호버 배치 미리보기 (Shapez 1 스타일 고스트 + 방향 화살표)
+    // 10. 호버 배치 미리보기 (Shapez 1 스타일 고스트 + 방향 화살표 / 같은 건물 위면 회전 후 모습 미리보기)
     if (this.hoverTile && this.activeTool !== 'pan' && this.activeTool !== 'select') {
       const { tx, ty } = this.hoverTile;
       if (this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty)) {
-        const sx = toScreenX(tx);
-        const sy = toScreenY(ty);
+        const hoverB = this.buildings.get(keyOf(tx, ty));
+        const hoverMain = hoverB
+          ? hoverB.isSecondary
+            ? this.buildings.get(keyOf(hoverB.mainX, hoverB.mainY))
+            : hoverB
+          : null;
+        const activeDef = getBuildingDef(this.activeTool);
+        const isSameRotateHover = Boolean(
+          hoverMain && hoverMain.type === this.activeTool && activeDef?.rotatable
+        );
+
+        const pTx = isSameRotateHover ? hoverMain.tx : tx;
+        const pTy = isSameRotateHover ? hoverMain.ty : ty;
+        const pDir = isSameRotateHover ? (hoverMain.dir + 1) % 4 : this.placeDir;
+        const sx = toScreenX(pTx);
+        const sy = toScreenY(pTy);
         const cx = sx + tilePx / 2;
         const cy = sy + tilePx / 2;
-        const hasOre = Boolean(this.getResourceAt(tx, ty));
-        const canPlace = this.activeTool === 'erase' ? true : this.canPlaceAt(tx, ty, this.activeTool, this.placeDir);
+        const hasOre = Boolean(this.getResourceAt(pTx, pTy));
+
+        let canPlace = true;
+        if (isSameRotateHover) {
+          if (this.activeTool === 'cutter') {
+            const nrDir = getRightDir(pDir);
+            const nsx = pTx + DIR_DX[nrDir];
+            const nsy = pTy + DIR_DY[nrDir];
+            const blocker = this.buildings.get(keyOf(nsx, nsy));
+            canPlace =
+              !this.isHubTile(nsx, nsy) &&
+              this.isTileUnlocked(nsx, nsy) &&
+              (!blocker || (nsx === hoverMain.secX && nsy === hoverMain.secY));
+          }
+        } else if (this.activeTool !== 'erase') {
+          canPlace = this.canPlaceAt(pTx, pTy, this.activeTool, pDir);
+        }
+
         const ghostColor =
           this.activeTool === 'erase'
             ? '#ef476f'
@@ -2625,18 +2655,18 @@ export class ShapezEngine {
                 : '#38bdf8';
 
         ctx.save();
-        ctx.globalAlpha = 0.78;
+        ctx.globalAlpha = isSameRotateHover ? 0.45 : 0.78;
         if (this.activeTool === 'cutter') {
-          const rDir = getRightDir(this.placeDir);
+          const rDir = getRightDir(pDir);
           const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
           const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
           drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, {
-            dir: this.placeDir,
+            dir: pDir,
             ghostColor
           });
         } else {
           drawBuildingGraphic(ctx, this.activeTool, cx, cy, tilePx, {
-            dir: this.placeDir,
+            dir: pDir,
             ghostColor
           });
         }
@@ -2646,7 +2676,7 @@ export class ShapezEngine {
           const drawDirArrow = (ax, ay, fillCol) => {
             ctx.save();
             ctx.translate(ax, ay);
-            ctx.rotate((this.placeDir * Math.PI) / 2);
+            ctx.rotate((pDir * Math.PI) / 2);
             ctx.fillStyle = fillCol;
             ctx.beginPath();
             ctx.moveTo(0, -tilePx * 0.16);
@@ -2662,30 +2692,30 @@ export class ShapezEngine {
           };
 
           if (this.activeTool === 'cutter') {
-            const rDir = getRightDir(this.placeDir);
+            const rDir = getRightDir(pDir);
             const sx2 = cx + DIR_DX[rDir] * tilePx;
             const sy2 = cy + DIR_DY[rDir] * tilePx;
             // 입력 1개 (메인 칸 뒤쪽에서 들어오는 방향)
             drawDirArrow(
-              cx - DIR_DX[this.placeDir] * tilePx * 0.68,
-              cy - DIR_DY[this.placeDir] * tilePx * 0.68,
+              cx - DIR_DX[pDir] * tilePx * 0.68,
+              cy - DIR_DY[pDir] * tilePx * 0.68,
               '#38bdf8'
             );
             // 출력 2개 (양쪽 칸 앞쪽으로 나가는 방향)
             drawDirArrow(
-              cx + DIR_DX[this.placeDir] * tilePx * 0.68,
-              cy + DIR_DY[this.placeDir] * tilePx * 0.68,
+              cx + DIR_DX[pDir] * tilePx * 0.68,
+              cy + DIR_DY[pDir] * tilePx * 0.68,
               '#4ade80'
             );
             drawDirArrow(
-              sx2 + DIR_DX[this.placeDir] * tilePx * 0.68,
-              sy2 + DIR_DY[this.placeDir] * tilePx * 0.68,
+              sx2 + DIR_DX[pDir] * tilePx * 0.68,
+              sy2 + DIR_DY[pDir] * tilePx * 0.68,
               '#4ade80'
             );
           } else {
             drawDirArrow(
-              cx + DIR_DX[this.placeDir] * tilePx * 0.76,
-              cy + DIR_DY[this.placeDir] * tilePx * 0.76,
+              cx + DIR_DX[pDir] * tilePx * 0.76,
+              cy + DIR_DY[pDir] * tilePx * 0.76,
               this.activeTool === 'extractor' && !hasOre ? '#ef476f' : '#4ade80'
             );
           }
