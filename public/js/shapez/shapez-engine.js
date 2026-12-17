@@ -24,7 +24,9 @@ export const CHUNK_SIZE = 8;
 const BASE_TILE_PX = 48;
 const HUB_MIN = -2;
 const HUB_MAX = 1; // 4x4: -2, -1, 0, 1
-const BELT_ITEM_SPACING = 0.5; // 원작 Shapez 1 기준 벨트 위 아이템 최소 간격 (타일당 2슬롯)
+const BELT_ITEM_SIZE_RATIO = 0.48; // 벨트 위 도형 지름 비율
+const BELT_ITEM_SPACING = 0.54; // 직선 벨트 최소 간격 (> 0.48, 겹침 방지)
+const BELT_CURVE_SPACING = 0.64; // 90도 커브 호 길이 보정 간격 (0.64 * pi/4 = 0.50 > 0.48)
 
 function keyOf(tx, ty) {
   return `${tx},${ty}`;
@@ -903,8 +905,9 @@ export class ShapezEngine {
 
     if (target.type === 'belt') {
       if (!target.items) target.items = [];
+      const spacing = this.getBeltSpacing(target);
       const last = target.items[target.items.length - 1];
-      if (last && last.progress < BELT_ITEM_SPACING) return false;
+      if (last && last.progress < spacing) return false;
       target.items.push({ code, progress: 0 });
       target.fromDir = fromDir;
       return true;
@@ -1030,15 +1033,19 @@ export class ShapezEngine {
 
       if (b.type === 'belt') {
         if (!b.items || b.items.length === 0) return;
+        const spacing = this.getBeltSpacing(b);
+        const nx = b.tx + DIR_DX[b.dir];
+        const ny = b.ty + DIR_DY[b.dir];
+        const frontLimit = this.getBeltFrontLimit(nx, ny, getBackDir(b.dir));
+
         for (let i = 0; i < b.items.length; i++) {
           const it = b.items[i];
-          const maxProg = i === 0 ? 1.0 : Math.max(0, b.items[i - 1].progress - BELT_ITEM_SPACING);
+          const maxProg =
+            i === 0 ? frontLimit : Math.max(0, b.items[i - 1].progress - spacing);
           it.progress = Math.min(maxProg, it.progress + dt * beltSpeed);
         }
         const front = b.items[0];
         if (front && front.progress >= 1.0) {
-          const nx = b.tx + DIR_DX[b.dir];
-          const ny = b.ty + DIR_DY[b.dir];
           if (this.tryPushItem(nx, ny, getBackDir(b.dir), front.code)) {
             b.items.shift();
           }
@@ -1744,7 +1751,7 @@ export class ShapezEngine {
       const sin = Math.sin(rad);
       const ix = cx + lx * cos - ly * sin;
       const iy = cy + lx * sin + ly * cos;
-      drawItemCached(ctx, code, ix, iy, tilePx * 0.58);
+      drawItemCached(ctx, code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO);
     };
 
     this.buildings.forEach((b) => {
@@ -1986,6 +1993,40 @@ export class ShapezEngine {
         ctx.restore();
       }
     }
+  }
+
+  getBeltSpacing(b) {
+    return this.getBeltTurn(b) === 'straight' ? BELT_ITEM_SPACING : BELT_CURVE_SPACING;
+  }
+
+  // 앞 타일 상태에 따라 벨트 맨 앞 아이템이 멈춰야 하는 최대 진행도(0..1) 계산
+  getBeltFrontLimit(nx, ny, fromDir) {
+    if (this.isHubTile(nx, ny)) return 1.0;
+    const next = this.buildings.get(keyOf(nx, ny));
+    // 막다른 끝: 도형 반지름이 타일 밖으로 삐져나가지 않도록 0.72에서 정지
+    if (!next || next.isSecondary) return 0.72;
+    if (next.type === 'trash') return 1.0;
+    if (next.type === 'belt') {
+      const nextSpacing = this.getBeltSpacing(next);
+      const nextTail = next.items && next.items.length > 0 ? next.items[next.items.length - 1] : null;
+      if (nextTail && nextTail.progress < nextSpacing) {
+        return Math.max(0, 1.0 - (nextSpacing - nextTail.progress));
+      }
+      return 1.0;
+    }
+    if (next.type === 'balancer' || next.type === 'tunnel') {
+      return next.item ? 0.74 : 1.0;
+    }
+    if (next.type === 'rotator') {
+      return !next.item && fromDir === getBackDir(next.dir) ? 1.0 : 0.74;
+    }
+    if (next.type === 'cutter') {
+      return !next.item && !next.secItem && fromDir === getBackDir(next.dir) ? 1.0 : 0.74;
+    }
+    if (next.type === 'painter' || next.type === 'mixer' || next.type === 'stacker') {
+      return 1.0;
+    }
+    return 0.74;
   }
 
   hasFeederFrom(tx, ty, fromDir) {
