@@ -1,6 +1,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -41,6 +42,24 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`SparkTown server running at http://localhost:${PORT}`);
+function getLanUrls(port) {
+  const nets = os.networkInterfaces();
+  const urls = [];
+  Object.values(nets).forEach((ifaceList) => {
+    if (!ifaceList) return;
+    ifaceList.forEach((net) => {
+      if (net.family === 'IPv4' && !net.internal) {
+        urls.push(`http://${net.address}:${port}`);
+      }
+    });
+  });
+  return urls;
+}
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`SparkTown server running:`);
+  console.log(`  - Local: http://localhost:${PORT}`);
+  getLanUrls(PORT).forEach((u) => {
+    console.log(`  - Wi-Fi/LAN: ${u}`);
+  });
 });
