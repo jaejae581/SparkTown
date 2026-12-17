@@ -260,7 +260,7 @@ button:disabled {
   height: var(--app-h, 100dvh);
   max-height: var(--app-h, 100dvh);
   overflow: hidden;
-  padding: 12px;
+  padding: 0;
 }
 
 .window-header {
@@ -699,8 +699,18 @@ button:disabled {
   flex: 1;
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 14px;
+  gap: 0;
   min-height: 0;
+}
+
+#view-game .panel-box.retro-window {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+#view-game .math-panel.panel-box {
+  border-left: 2px solid var(--border-hard);
 }
 
 .pixel-stage-wrap {
