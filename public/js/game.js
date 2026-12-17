@@ -160,24 +160,73 @@ function renderShapezDock() {
   });
 }
 
-function updateInspectorBar(building) {
-  inspectedBuilding = building || null;
-  const bar = document.getElementById('grid-inspector-bar');
-  if (!bar) return;
+function updateInspectorBar(info) {
+  inspectedBuilding = info?.building || null;
+  const pop = document.getElementById('grid-inspector-bar');
+  const wrap = document.getElementById('town-stage-wrap');
+  if (!pop || !wrap) return;
 
-  if (!building) {
-    bar.classList.add('hidden');
+  if (!inspectedBuilding) {
+    pop.classList.add('hidden');
     return;
   }
 
-  const def = getBuildingDef(building.type);
-  document.getElementById('inspector-name').textContent = def ? def.name : building.type;
+  const def = getBuildingDef(inspectedBuilding.type);
+  document.getElementById('inspector-name').textContent = def ? def.name : inspectedBuilding.type;
   document.getElementById('inspector-dir').textContent = def?.rotatable
-    ? `방향: ${DIR_NAMES[building.dir] || '-'}`
+    ? `${DIR_NAMES[inspectedBuilding.dir] || '-'} (${DIR_ARROWS[inspectedBuilding.dir] || ''})`
     : '고정';
+  const descEl = document.getElementById('inspector-desc');
+  if (descEl) descEl.textContent = def?.desc || '';
   const rotBtn = document.getElementById('btn-inspector-rotate');
   if (rotBtn) rotBtn.classList.toggle('hidden', !def?.rotatable);
+  pop.classList.remove('hidden');
+
+  // 건물 바로 옆에 팝오버 배치 (zoom 보정)
+  const z = parseFloat(document.documentElement.style.zoom);
+  const zoom = Number.isFinite(z) && z > 0 ? z : 1;
+  const wrapRect = wrap.getBoundingClientRect();
+  const wrapW = wrapRect.width / zoom;
+  const wrapH = wrapRect.height / zoom;
+  const popW = pop.offsetWidth || 224;
+  const popH = pop.offsetHeight || 120;
+
+  const anchorX = typeof info.clientX === 'number' ? (info.clientX - wrapRect.left) / zoom : wrapW / 2;
+  const anchorY = typeof info.clientY === 'number' ? (info.clientY - wrapRect.top) / zoom : wrapH / 2;
+
+  let left = anchorX + 32;
+  if (left + popW > wrapW - 12) {
+    left = anchorX - popW - 32;
+  }
+  left = Math.max(12, Math.min(wrapW - popW - 12, left));
+  const top = Math.max(12, Math.min(wrapH - popH - 68, anchorY - popH / 2));
+
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+function updateSelectionBar(count) {
+  const bar = document.getElementById('selection-action-bar');
+  const badge = document.getElementById('selection-count-badge');
+  const pasteBtn = document.getElementById('btn-sel-paste');
+  if (!bar || !badge) return;
+
+  const hasClipboard = Boolean(shapezEngine?.clipboard?.items?.length);
+  if (pasteBtn) pasteBtn.classList.toggle('hidden', !hasClipboard);
+
+  if (count <= 1 && !hasClipboard) {
+    bar.classList.add('hidden');
+    return;
+  }
+  badge.textContent = count > 0 ? `${count}개 선택` : '클립보드 준비';
   bar.classList.remove('hidden');
+}
+
+function updateHistoryButtons(canUndo, canRedo) {
+  const uBtn = document.getElementById('btn-shapez-undo');
+  const rBtn = document.getElementById('btn-shapez-redo');
+  if (uBtn) uBtn.disabled = !canUndo;
+  if (rBtn) rBtn.disabled = !canRedo;
 }
 
 function updateChunkUnlockBar(info) {
@@ -558,9 +607,15 @@ export function startGameSession(sessionData, onLogout) {
       onRotateDir: () => {
         renderShapezDock();
       },
-      onInspectBuilding: (building) => {
+      onInspectBuilding: (info) => {
         updateChunkUnlockBar(null);
-        updateInspectorBar(building);
+        updateInspectorBar(info);
+      },
+      onSelectionChange: (count) => {
+        updateSelectionBar(count);
+      },
+      onHistoryChange: (canUndo, canRedo) => {
+        updateHistoryButtons(canUndo, canRedo);
       },
       onSelectLockedChunk: (info) => {
         updateInspectorBar(null);
@@ -645,6 +700,8 @@ export function startGameSession(sessionData, onLogout) {
 
   setLeftMode('town');
   updateInspectorBar(null);
+  updateSelectionBar(0);
+  updateHistoryButtons(false, false);
   updateChunkUnlockBar(null);
   renderShapezDock();
   renderTopStats();
@@ -721,9 +778,52 @@ export function initGameEvents() {
   document.getElementById('btn-inspector-rotate')?.addEventListener('click', () => {
     if (!shapezEngine || !inspectedBuilding) return;
     if (shapezEngine.rotateBuildingAt(inspectedBuilding.tx, inspectedBuilding.ty)) {
-      updateInspectorBar(inspectedBuilding);
+      const pos = shapezEngine.getBuildingClientPos(inspectedBuilding);
+      updateInspectorBar({ building: inspectedBuilding, ...pos });
       markDirty();
     }
+  });
+
+  document.getElementById('btn-shapez-undo')?.addEventListener('click', () => {
+    shapezEngine?.undo();
+  });
+
+  document.getElementById('btn-shapez-redo')?.addEventListener('click', () => {
+    shapezEngine?.redo();
+  });
+
+  document.getElementById('btn-sel-move')?.addEventListener('click', () => {
+    if (shapezEngine?.moveSelection()) {
+      showToast('원하는 위치를 클릭해 이동 배치 (우클릭 취소)', 'info');
+      updateSelectionBar(0);
+    }
+  });
+
+  document.getElementById('btn-sel-copy')?.addEventListener('click', () => {
+    if (shapezEngine?.copySelection()) {
+      showToast('복사 완료 · 원하는 위치를 클릭해 붙여넣기 (R 회전)', 'info');
+      updateSelectionBar(shapezEngine.selectedKeys.size);
+    }
+  });
+
+  document.getElementById('btn-sel-paste')?.addEventListener('click', () => {
+    if (shapezEngine?.clipboard?.items?.length) {
+      shapezEngine.pastePreviewActive = true;
+      showToast('붙여넣을 위치를 클릭하세요', 'info');
+    }
+  });
+
+  document.getElementById('btn-sel-delete')?.addEventListener('click', () => {
+    shapezEngine?.deleteSelection();
+  });
+
+  document.getElementById('btn-sel-clear')?.addEventListener('click', () => {
+    if (!shapezEngine) return;
+    shapezEngine.pastePreviewActive = false;
+    shapezEngine.selectedKeys.clear();
+    shapezEngine.selectedTileKey = null;
+    updateSelectionBar(0);
+    updateInspectorBar(null);
   });
 
   document.getElementById('btn-inspector-demolish')?.addEventListener('click', () => {
@@ -869,7 +969,7 @@ export function initGameEvents() {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && shapezEngine) {
-      shapezEngine.setTool('pan');
+      shapezEngine.setTool('select');
       renderShapezDock();
       return;
     }

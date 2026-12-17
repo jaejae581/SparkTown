@@ -3310,3 +3310,75 @@ button:disabled {
   color: var(--text-main);
   font-variant-numeric: tabular-nums;
 }
+
+/* ====================================================
+   SHAPEZ 건물 근처 팝오버 & 다중 선택 액션 바
+   ==================================================== */
+.building-popover {
+  position: absolute;
+  width: 224px;
+  padding: 10px;
+  background: rgba(26, 33, 59, 0.96);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 16;
+}
+
+.building-popover.hidden {
+  display: none;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.popover-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+.popover-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.popover-actions > button {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.selection-action-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: rgba(26, 33, 59, 0.96);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  z-index: 16;
+  white-space: nowrap;
+}
+
+.selection-action-bar.hidden {
+  display: none;
+}
+
+.shapez-quick-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}

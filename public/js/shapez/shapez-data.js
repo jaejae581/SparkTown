@@ -7,23 +7,24 @@ export const DIR_DY = [-1, 0, 1, 0];
 
 // 하단 독 건물 (원본 Shapez 1 순서 · unlockLevel)
 export const DOCK_BUILDINGS = [
-  { id: 'belt', name: '벨트', unlockLevel: 1, size: [1, 1], rotatable: true },
-  { id: 'balancer', name: '분배기', unlockLevel: 4, size: [1, 1], rotatable: true },
-  { id: 'tunnel', name: '터널', unlockLevel: 5, size: [1, 1], rotatable: true },
-  { id: 'extractor', name: '추출기', unlockLevel: 1, size: [1, 1], rotatable: true },
-  { id: 'cutter', name: '절단기', unlockLevel: 2, size: [2, 1], rotatable: true },
-  { id: 'rotator', name: '회전기', unlockLevel: 3, size: [1, 1], rotatable: true },
-  { id: 'stacker', name: '합성기', unlockLevel: 8, size: [1, 1], rotatable: true },
-  { id: 'mixer', name: '혼합기', unlockLevel: 7, size: [1, 1], rotatable: true },
-  { id: 'painter', name: '색칠기', unlockLevel: 6, size: [1, 1], rotatable: true },
-  { id: 'trash', name: '폐기통', unlockLevel: 2, size: [1, 1], rotatable: false }
+  { id: 'belt', name: '벨트', desc: '도형을 화살표 방향으로 이동', unlockLevel: 1, size: [1, 1], rotatable: true },
+  { id: 'balancer', name: '분배기', desc: '도형을 앞과 오른쪽으로 균등 분배', unlockLevel: 4, size: [1, 1], rotatable: true },
+  { id: 'tunnel', name: '터널', desc: '최대 5칸 앞 같은 방향 터널로 통과', unlockLevel: 5, size: [1, 1], rotatable: true },
+  { id: 'extractor', name: '추출기', desc: '바닥의 광석에서 도형·색상 채굴', unlockLevel: 1, size: [1, 1], rotatable: true },
+  { id: 'cutter', name: '절단기', desc: '도형을 왼쪽·오른쪽 절반으로 절단', unlockLevel: 2, size: [2, 1], rotatable: true },
+  { id: 'rotator', name: '회전기', desc: '도형을 시계 방향 90도 회전', unlockLevel: 3, size: [1, 1], rotatable: true },
+  { id: 'stacker', name: '합성기', desc: '두 도형을 위아래 레이어로 결합', unlockLevel: 8, size: [1, 1], rotatable: true },
+  { id: 'mixer', name: '혼합기', desc: '두 가지 색상을 섞어 새 색상 생성', unlockLevel: 7, size: [1, 1], rotatable: true },
+  { id: 'painter', name: '색칠기', desc: '도형 최상단 레이어에 색상 도색', unlockLevel: 6, size: [1, 1], rotatable: true },
+  { id: 'trash', name: '폐기통', desc: '들어온 도형·색상을 즉시 폐기', unlockLevel: 2, size: [1, 1], rotatable: false }
 ];
 
 // 퀵 도구 포함 전체 정의
 export const BUILDINGS = [
   ...DOCK_BUILDINGS,
-  { id: 'pan', name: '이동', unlockLevel: 1, size: [1, 1], rotatable: false },
-  { id: 'erase', name: '철거', unlockLevel: 1, size: [1, 1], rotatable: false }
+  { id: 'select', name: '선택', desc: '클릭·드래그로 건물 선택 및 편집', unlockLevel: 1, size: [1, 1], rotatable: false },
+  { id: 'pan', name: '이동', desc: '화면을 드래그해 맵 이동', unlockLevel: 1, size: [1, 1], rotatable: false },
+  { id: 'erase', name: '철거', desc: '클릭·드래그로 건물 제거', unlockLevel: 1, size: [1, 1], rotatable: false }
 ];
 
 export function getBuildingDef(id) {

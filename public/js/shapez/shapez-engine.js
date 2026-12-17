@@ -295,7 +295,7 @@ export class ShapezEngine {
     this.camY = 0;
     this.zoom = 1.0;
 
-    this.activeTool = 'belt';
+    this.activeTool = 'select';
     this.placeDir = 1; // 기본 오른쪽
 
     this.hubLevel = 1;
@@ -313,10 +313,19 @@ export class ShapezEngine {
 
     this.hoverTile = null;
     this.selectedTileKey = null;
+    this.selectedKeys = new Set();
+    this.selectionBox = null;
+    this.clipboard = null;
+    this.pastePreviewActive = false;
+
+    this.undoStack = [];
+    this.redoStack = [];
+    this.strokeBeforeSnapshot = null;
 
     this.isPointerDown = false;
-    this.pointerMode = null; // 'pan' | 'build' | 'erase'
+    this.pointerMode = null; // 'pan' | 'build' | 'erase' | 'select'
     this.panStart = null;
+    this.selectStart = null;
     this.lastDragTile = null;
 
     this.rafId = null;
@@ -329,6 +338,7 @@ export class ShapezEngine {
     this._onPointerUp = (e) => this.handlePointerUp(e);
     this._onWheel = (e) => this.handleWheel(e);
     this._onKeyDown = (e) => this.handleKeyDown(e);
+    this._onContextMenu = (e) => e.preventDefault();
   }
 
   start(savedState = null) {
@@ -344,6 +354,7 @@ export class ShapezEngine {
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('contextmenu', this._onContextMenu);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('pointercancel', this._onPointerUp);
@@ -368,6 +379,7 @@ export class ShapezEngine {
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('contextmenu', this._onContextMenu);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('pointercancel', this._onPointerUp);
@@ -454,10 +466,168 @@ export class ShapezEngine {
   }
 
   setTool(toolId) {
-    this.activeTool = toolId || 'pan';
+    this.activeTool = toolId || 'select';
+    this.pastePreviewActive = false;
+    this.selectedTileKey = null;
+    this.selectedKeys.clear();
+    this.selectionBox = null;
+    this.callbacks.onInspectBuilding?.(null);
+    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onSelectLockedChunk?.(null);
+  }
+
+  snapshotBuildings() {
+    const list = [];
+    this.buildings.forEach((b) => {
+      if (b.isSecondary) return;
+      list.push({ tx: b.tx, ty: b.ty, type: b.type, dir: b.dir });
+    });
+    list.sort((a, b) => (a.tx - b.tx) || (a.ty - b.ty));
+    return list;
+  }
+
+  restoreBuildingsSnapshot(snapshot) {
+    this.buildings.clear();
+    snapshot.forEach((item) => {
+      this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true);
+    });
+    this.selectedTileKey = null;
+    this.selectedKeys.clear();
+    this.callbacks.onInspectBuilding?.(null);
+    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onStateChange?.();
+  }
+
+  pushUndo(beforeSnapshot) {
+    const after = this.snapshotBuildings();
+    if (JSON.stringify(beforeSnapshot) === JSON.stringify(after)) return;
+    this.undoStack.push(beforeSnapshot);
+    if (this.undoStack.length > 60) this.undoStack.shift();
+    this.redoStack = [];
+    this.callbacks.onHistoryChange?.(this.undoStack.length > 0, this.redoStack.length > 0);
+  }
+
+  undo() {
+    if (this.undoStack.length === 0) return false;
+    const current = this.snapshotBuildings();
+    const prev = this.undoStack.pop();
+    this.redoStack.push(current);
+    this.restoreBuildingsSnapshot(prev);
+    this.callbacks.onHistoryChange?.(this.undoStack.length > 0, this.redoStack.length > 0);
+    return true;
+  }
+
+  redo() {
+    if (this.redoStack.length === 0) return false;
+    const current = this.snapshotBuildings();
+    const next = this.redoStack.pop();
+    this.undoStack.push(current);
+    this.restoreBuildingsSnapshot(next);
+    this.callbacks.onHistoryChange?.(this.undoStack.length > 0, this.redoStack.length > 0);
+    return true;
+  }
+
+  getBuildingClientPos(b) {
+    if (!b || !this.canvas) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const tilePx = BASE_TILE_PX * this.zoom;
+    const sx = this.width / 2 + ((b.tx + 0.5) * tilePx - this.camX * this.zoom);
+    const sy = this.height / 2 + ((b.ty + 0.5) * tilePx - this.camY * this.zoom);
+    return {
+      clientX: rect.left + (sx / Math.max(1, this.width)) * rect.width,
+      clientY: rect.top + (sy / Math.max(1, this.height)) * rect.height
+    };
+  }
+
+  copySelection() {
+    if (this.selectedKeys.size === 0) return false;
+    const items = [];
+    let minX = Infinity;
+    let minY = Infinity;
+    this.selectedKeys.forEach((k) => {
+      const b = this.buildings.get(k);
+      if (!b || b.isSecondary) return;
+      if (b.tx < minX) minX = b.tx;
+      if (b.ty < minY) minY = b.ty;
+      items.push({ tx: b.tx, ty: b.ty, type: b.type, dir: b.dir });
+    });
+    if (items.length === 0) return false;
+    this.clipboard = {
+      items: items.map((it) => ({
+        dx: it.tx - minX,
+        dy: it.ty - minY,
+        type: it.type,
+        dir: it.dir
+      }))
+    };
+    this.pastePreviewActive = true;
+    this.callbacks.onInspectBuilding?.(null);
+    return true;
+  }
+
+  moveSelection() {
+    if (!this.copySelection()) return false;
+    const before = this.snapshotBuildings();
+    this.selectedKeys.forEach((k) => {
+      const b = this.buildings.get(k);
+      if (b && !b.isSecondary) {
+        this.removeBuildingAt(b.tx, b.ty, true);
+      }
+    });
+    this.pushUndo(before);
+    this.selectedKeys.clear();
+    this.selectedTileKey = null;
+    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onStateChange?.();
+    return true;
+  }
+
+  deleteSelection() {
+    if (this.selectedKeys.size === 0) return false;
+    const before = this.snapshotBuildings();
+    this.selectedKeys.forEach((k) => {
+      const b = this.buildings.get(k);
+      if (b && !b.isSecondary) {
+        this.removeBuildingAt(b.tx, b.ty, true);
+      }
+    });
+    this.pushUndo(before);
+    this.selectedKeys.clear();
     this.selectedTileKey = null;
     this.callbacks.onInspectBuilding?.(null);
-    this.callbacks.onSelectLockedChunk?.(null);
+    this.callbacks.onSelectionChange?.(0);
+    this.callbacks.onStateChange?.();
+    return true;
+  }
+
+  rotateClipboard() {
+    if (!this.clipboard || !this.clipboard.items.length) return;
+    let maxY = 0;
+    this.clipboard.items.forEach((it) => {
+      if (it.dy > maxY) maxY = it.dy;
+    });
+    this.clipboard.items = this.clipboard.items.map((it) => ({
+      dx: maxY - it.dy,
+      dy: it.dx,
+      type: it.type,
+      dir: (it.dir + 1) % 4
+    }));
+  }
+
+  placeClipboardAt(baseTx, baseTy) {
+    if (!this.clipboard || !this.clipboard.items.length) return false;
+    const before = this.snapshotBuildings();
+    let placedAny = false;
+    this.clipboard.items.forEach((it) => {
+      if (this.placeBuildingInternal(baseTx + it.dx, baseTy + it.dy, it.type, it.dir, true)) {
+        placedAny = true;
+      }
+    });
+    if (placedAny) {
+      this.pushUndo(before);
+      this.callbacks.onStateChange?.();
+    }
+    return placedAny;
   }
 
   rotatePlaceDir() {
@@ -644,12 +814,23 @@ export class ShapezEngine {
     if (!b) return false;
     const def = getBuildingDef(b.type);
     if (!def?.rotatable) return false;
+    const before = this.snapshotBuildings();
     const nextDir = (b.dir + 1) % 4;
     if (b.type === 'cutter') {
-      return this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, false);
+      const ok = this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, false);
+      if (ok) {
+        this.pushUndo(before);
+        const updated = this.buildings.get(keyOf(b.tx, b.ty));
+        if (updated) {
+          this.selectedTileKey = keyOf(updated.tx, updated.ty);
+          this.selectedKeys = new Set([this.selectedTileKey]);
+        }
+      }
+      return ok;
     }
     b.dir = nextDir;
     b.fromDir = getBackDir(nextDir);
+    this.pushUndo(before);
     this.callbacks.onStateChange?.();
     return true;
   }
@@ -957,9 +1138,66 @@ export class ShapezEngine {
 
   handleKeyDown(e) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (e.key === 'r' || e.key === 'R') {
-      const next = this.rotatePlaceDir();
-      this.callbacks.onRotateDir?.(next);
+    const isMod = e.ctrlKey || e.metaKey;
+    const keyLower = e.key.toLowerCase();
+
+    if (isMod && keyLower === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        this.redo();
+      } else {
+        this.undo();
+      }
+      return;
+    }
+    if (isMod && keyLower === 'y') {
+      e.preventDefault();
+      this.redo();
+      return;
+    }
+    if (isMod && keyLower === 'c') {
+      if (this.selectedKeys.size > 0) {
+        e.preventDefault();
+        this.copySelection();
+      }
+      return;
+    }
+    if (isMod && keyLower === 'x') {
+      if (this.selectedKeys.size > 0) {
+        e.preventDefault();
+        this.moveSelection();
+      }
+      return;
+    }
+    if (isMod && keyLower === 'v') {
+      if (this.clipboard?.items?.length) {
+        e.preventDefault();
+        this.pastePreviewActive = true;
+      }
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (this.selectedKeys.size > 0) {
+        e.preventDefault();
+        this.deleteSelection();
+      }
+      return;
+    }
+    if (keyLower === 'r') {
+      if (this.pastePreviewActive) {
+        this.rotateClipboard();
+      } else if (this.selectedKeys.size === 1) {
+        const onlyKey = Array.from(this.selectedKeys)[0];
+        const b = this.buildings.get(onlyKey);
+        if (b && this.rotateBuildingAt(b.tx, b.ty)) {
+          const updated = this.buildings.get(onlyKey);
+          const pos = this.getBuildingClientPos(updated || b);
+          this.callbacks.onInspectBuilding?.(updated ? { building: updated, ...pos } : null);
+        }
+      } else {
+        const next = this.rotatePlaceDir();
+        this.callbacks.onRotateDir?.(next);
+      }
     }
   }
 
@@ -969,12 +1207,26 @@ export class ShapezEngine {
     this.adjustZoom(factor);
   }
 
+  getCanvasLocalPos(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      sx: ((clientX - rect.left) / Math.max(1, rect.width)) * this.width,
+      sy: ((clientY - rect.top) / Math.max(1, rect.height)) * this.height
+    };
+  }
+
   handlePointerDown(e) {
     this.isPointerDown = true;
     const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
     this.hoverTile = { tx, ty };
 
-    if (e.button === 2 || this.activeTool === 'pan') {
+    // 우클릭 또는 가운데 버튼: 항상 화면 이동 (붙여넣기 중이면 취소)
+    if (e.button === 2 || e.button === 1 || this.activeTool === 'pan') {
+      if (e.button === 2 && this.pastePreviewActive) {
+        this.pastePreviewActive = false;
+        this.isPointerDown = false;
+        return;
+      }
       this.pointerMode = 'pan';
       this.panStart = {
         x: e.clientX,
@@ -986,7 +1238,33 @@ export class ShapezEngine {
       return;
     }
 
+    // 붙여넣기/이동 배치 미리보기 중 클릭 -> 해당 위치에 배치
+    if (this.pastePreviewActive && this.clipboard?.items?.length) {
+      this.placeClipboardAt(tx, ty);
+      this.isPointerDown = false;
+      return;
+    }
+
+    // 기본 선택 커서: 클릭=건물 설명+회전 / 드래그=스타크래프트식 박스 선택
+    if (this.activeTool === 'select') {
+      const { sx, sy } = this.getCanvasLocalPos(e.clientX, e.clientY);
+      this.pointerMode = 'select';
+      this.selectStart = {
+        sx,
+        sy,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        tx,
+        ty,
+        moved: false,
+        additive: e.shiftKey
+      };
+      this.selectionBox = null;
+      return;
+    }
+
     if (this.activeTool === 'erase') {
+      this.strokeBeforeSnapshot = this.snapshotBuildings();
       this.pointerMode = 'erase';
       this.removeBuildingAt(tx, ty);
       return;
@@ -1013,6 +1291,7 @@ export class ShapezEngine {
       return;
     }
 
+    this.strokeBeforeSnapshot = this.snapshotBuildings();
     this.pointerMode = 'build';
     this.lastDragTile = { tx, ty };
     this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
@@ -1023,6 +1302,22 @@ export class ShapezEngine {
     this.hoverTile = { tx, ty };
 
     if (!this.isPointerDown) return;
+
+    if (this.pointerMode === 'select' && this.selectStart) {
+      const { sx, sy } = this.getCanvasLocalPos(e.clientX, e.clientY);
+      const dx = e.clientX - this.selectStart.clientX;
+      const dy = e.clientY - this.selectStart.clientY;
+      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) {
+        this.selectStart.moved = true;
+        this.selectionBox = {
+          x1: Math.min(this.selectStart.sx, sx),
+          y1: Math.min(this.selectStart.sy, sy),
+          x2: Math.max(this.selectStart.sx, sx),
+          y2: Math.max(this.selectStart.sy, sy)
+        };
+      }
+      return;
+    }
 
     if (this.pointerMode === 'pan' && this.panStart) {
       const dx = e.clientX - this.panStart.x;
@@ -1070,7 +1365,75 @@ export class ShapezEngine {
 
   handlePointerUp(e) {
     if (!this.isPointerDown) return;
-    if (this.pointerMode === 'pan' && this.panStart && !this.panStart.moved) {
+
+    if (this.pointerMode === 'build' || this.pointerMode === 'erase') {
+      if (this.strokeBeforeSnapshot) {
+        this.pushUndo(this.strokeBeforeSnapshot);
+        this.strokeBeforeSnapshot = null;
+      }
+    }
+
+    if (this.pointerMode === 'select' && this.selectStart) {
+      if (this.selectStart.moved && this.selectionBox) {
+        const tilePx = BASE_TILE_PX * this.zoom;
+        const halfW = this.width / 2;
+        const halfH = this.height / 2;
+        const minTx = Math.floor((this.selectionBox.x1 - halfW + this.camX * this.zoom) / tilePx);
+        const maxTx = Math.floor((this.selectionBox.x2 - halfW + this.camX * this.zoom) / tilePx);
+        const minTy = Math.floor((this.selectionBox.y1 - halfH + this.camY * this.zoom) / tilePx);
+        const maxTy = Math.floor((this.selectionBox.y2 - halfH + this.camY * this.zoom) / tilePx);
+
+        if (!this.selectStart.additive) {
+          this.selectedKeys.clear();
+        }
+        this.buildings.forEach((b) => {
+          const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
+          if (!main) return;
+          if (b.tx >= minTx && b.tx <= maxTx && b.ty >= minTy && b.ty <= maxTy) {
+            this.selectedKeys.add(keyOf(main.tx, main.ty));
+          }
+        });
+        this.selectionBox = null;
+        if (this.selectedKeys.size === 1) {
+          const onlyKey = Array.from(this.selectedKeys)[0];
+          const b = this.buildings.get(onlyKey);
+          this.selectedTileKey = onlyKey;
+          const pos = this.getBuildingClientPos(b);
+          this.callbacks.onInspectBuilding?.(b ? { building: b, ...pos } : null);
+          this.callbacks.onSelectionChange?.(1);
+        } else {
+          this.selectedTileKey = null;
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionChange?.(this.selectedKeys.size);
+        }
+      } else {
+        const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
+        const cx = tileToChunk(tx);
+        const cy = tileToChunk(ty);
+        if (this.isChunkAdjacentToUnlocked(cx, cy)) {
+          this.selectedKeys.clear();
+          this.selectedTileKey = null;
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionChange?.(0);
+          this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+        } else {
+          const b = this.buildings.get(keyOf(tx, ty));
+          if (b) {
+            const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
+            this.selectedTileKey = main ? keyOf(main.tx, main.ty) : null;
+            this.selectedKeys = this.selectedTileKey ? new Set([this.selectedTileKey]) : new Set();
+            const pos = this.getBuildingClientPos(main);
+            this.callbacks.onInspectBuilding?.(main ? { building: main, ...pos } : null);
+            this.callbacks.onSelectionChange?.(this.selectedKeys.size);
+          } else {
+            this.selectedTileKey = null;
+            this.selectedKeys.clear();
+            this.callbacks.onInspectBuilding?.(null);
+            this.callbacks.onSelectionChange?.(0);
+          }
+        }
+      }
+    } else if (this.pointerMode === 'pan' && this.panStart && !this.panStart.moved) {
       const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
       const cx = tileToChunk(tx);
       const cy = tileToChunk(ty);
@@ -1081,16 +1444,23 @@ export class ShapezEngine {
         if (b) {
           const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
           this.selectedTileKey = main ? keyOf(main.tx, main.ty) : null;
-          this.callbacks.onInspectBuilding?.(main || null);
+          this.selectedKeys = this.selectedTileKey ? new Set([this.selectedTileKey]) : new Set();
+          const pos = this.getBuildingClientPos(main);
+          this.callbacks.onInspectBuilding?.(main ? { building: main, ...pos } : null);
+          this.callbacks.onSelectionChange?.(this.selectedKeys.size);
         } else {
           this.selectedTileKey = null;
+          this.selectedKeys.clear();
           this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionChange?.(0);
         }
       }
     }
+
     this.isPointerDown = false;
     this.pointerMode = null;
     this.panStart = null;
+    this.selectStart = null;
     this.lastDragTile = null;
   }
 
@@ -1253,8 +1623,79 @@ export class ShapezEngine {
       }
     }
 
-    // 7. 호버 배치 미리보기 (Shapez 1 스타일 고스트 + 방향 화살표)
-    if (this.hoverTile && this.activeTool !== 'pan') {
+    // 7. 선택된 건물 하이라이트
+    if (this.selectedKeys.size > 0) {
+      ctx.save();
+      ctx.strokeStyle = '#ffd166';
+      ctx.fillStyle = 'rgba(255, 209, 102, 0.14)';
+      ctx.lineWidth = 2;
+      this.selectedKeys.forEach((k) => {
+        const b = this.buildings.get(k);
+        if (!b) return;
+        const sx = toScreenX(b.tx);
+        const sy = toScreenY(b.ty);
+        if (b.type === 'cutter' && b.secX !== undefined) {
+          const minX = Math.min(b.tx, b.secX);
+          const minY = Math.min(b.ty, b.secY);
+          const maxX = Math.max(b.tx, b.secX);
+          const maxY = Math.max(b.ty, b.secY);
+          const rx = toScreenX(minX);
+          const ry = toScreenY(minY);
+          const rw = (maxX - minX + 1) * tilePx;
+          const rh = (maxY - minY + 1) * tilePx;
+          ctx.fillRect(rx + 1, ry + 1, rw - 2, rh - 2);
+          ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+        } else {
+          ctx.fillRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
+          ctx.strokeRect(sx + 1, sy + 1, tilePx - 2, tilePx - 2);
+        }
+      });
+      ctx.restore();
+    }
+
+    // 8. 드래그 박스 선택 영역 (스타크래프트식)
+    if (this.selectionBox) {
+      const { x1, y1, x2, y2 } = this.selectionBox;
+      ctx.save();
+      ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+      ctx.strokeStyle = '#2dd4bf';
+      ctx.lineWidth = 2;
+      ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.restore();
+    }
+
+    // 9. 붙여넣기 / 전체 이동 고스트 미리보기
+    if (this.pastePreviewActive && this.clipboard?.items?.length && this.hoverTile) {
+      const baseTx = this.hoverTile.tx;
+      const baseTy = this.hoverTile.ty;
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      this.clipboard.items.forEach((it) => {
+        const tx = baseTx + it.dx;
+        const ty = baseTy + it.dy;
+        const sx = toScreenX(tx);
+        const sy = toScreenY(ty);
+        const valid = this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty);
+        const ghostColor = valid ? '#38bdf8' : '#ef476f';
+        if (it.type === 'cutter') {
+          const rDir = getRightDir(it.dir);
+          const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+          const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+          drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, { dir: it.dir, ghostColor });
+        } else {
+          drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+            dir: it.dir,
+            ghostColor
+          });
+        }
+      });
+      ctx.restore();
+      return;
+    }
+
+    // 10. 호버 배치 미리보기 (Shapez 1 스타일 고스트 + 방향 화살표)
+    if (this.hoverTile && this.activeTool !== 'pan' && this.activeTool !== 'select') {
       const { tx, ty } = this.hoverTile;
       if (this.isTileUnlocked(tx, ty) && !this.isHubTile(tx, ty)) {
         const sx = toScreenX(tx);
