@@ -489,6 +489,8 @@ export class ShapezEngine {
     this._onResize = () => this.resize();
     this._onPointerDown = (e) => this.handlePointerDown(e);
     this._onPointerMove = (e) => this.handlePointerMove(e);
+    this._onPointerHover = (e) => this.handlePointerHover(e);
+    this._onPointerLeave = (e) => this.handlePointerLeave(e);
     this._onPointerUp = (e) => this.handlePointerUp(e);
     this._onTouchStart = (e) => this.handleTouchStart(e);
     this._onTouchMove = (e) => this.handleTouchMove(e);
@@ -516,6 +518,9 @@ export class ShapezEngine {
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('blur', this._onWindowBlur);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerenter', this._onPointerHover);
+    this.canvas.addEventListener('pointerover', this._onPointerHover);
+    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
     this.canvas.addEventListener('contextmenu', this._onContextMenu);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
@@ -549,6 +554,9 @@ export class ShapezEngine {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('blur', this._onWindowBlur);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointerenter', this._onPointerHover);
+    this.canvas.removeEventListener('pointerover', this._onPointerHover);
+    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
     this.canvas.removeEventListener('contextmenu', this._onContextMenu);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
@@ -1805,8 +1813,26 @@ export class ShapezEngine {
     this.beginSinglePointer(e);
   }
 
+  handlePointerHover(e) {
+    if (e.pointerType === 'touch') return;
+    if (this.isPointerDown) return;
+    const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
+    this.hoverTile = { tx, ty };
+  }
+
+  handlePointerLeave(e) {
+    if (e.pointerType === 'touch') return;
+    if (!this.isPointerDown) {
+      this.hoverTile = null;
+    }
+  }
+
   handlePointerMove(e) {
     if (e.pointerType === 'touch') return;
+    if (!this.isPointerDown && e.target !== this.canvas) {
+      this.hoverTile = null;
+      return;
+    }
     this.moveSinglePointer(e);
   }
 
