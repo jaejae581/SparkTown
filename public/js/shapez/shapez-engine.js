@@ -2730,8 +2730,10 @@ export class ShapezEngine {
     const half = tilePx / 2;
     const trackW = tilePx * 0.58;
     const turn = opts.turn || this.getBeltTurn(b);
-    const railColor = opts.railColor || '#a4acb8';
-    const chevronColor = opts.chevronColor || '#8c96a8';
+    const trackFill = opts.trackFill || '#c4c8d0';
+    const railColor = opts.railColor || '#6b707c';
+    const chevronColor = opts.chevronColor || '#7d8390';
+    const railWidth = Math.max(1.8, tilePx * 0.045);
 
     // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 알맞게 연장 (직선 + 90도 커브 모두 지원)
     const extFront = !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir) ? tilePx * 0.16 : 0;
@@ -2764,11 +2766,11 @@ export class ShapezEngine {
     if (turn === 'straight') {
       const topY = -half - 1 - extFront;
       const botY = half + 1 + extBack;
-      ctx.fillStyle = '#d2d6de';
+      ctx.fillStyle = trackFill;
       ctx.fillRect(-trackW / 2, topY, trackW, botY - topY);
 
       ctx.strokeStyle = railColor;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = railWidth;
       ctx.beginPath();
       ctx.moveTo(-trackW / 2, topY);
       ctx.lineTo(-trackW / 2, botY);
@@ -2793,10 +2795,10 @@ export class ShapezEngine {
       }
     } else {
       if (extFront > 0) {
-        ctx.fillStyle = '#d2d6de';
+        ctx.fillStyle = trackFill;
         ctx.fillRect(-trackW / 2, -half - extFront, trackW, extFront + 1);
         ctx.strokeStyle = railColor;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = railWidth;
         ctx.beginPath();
         ctx.moveTo(-trackW / 2, -half - extFront);
         ctx.lineTo(-trackW / 2, -half + 1);
@@ -2807,10 +2809,10 @@ export class ShapezEngine {
       const isLeft = turn === 'left';
       if (extIn > 0) {
         const rx = isLeft ? -half - extIn : half - 1;
-        ctx.fillStyle = '#d2d6de';
+        ctx.fillStyle = trackFill;
         ctx.fillRect(rx, -trackW / 2, extIn + 1, trackW);
         ctx.strokeStyle = railColor;
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = railWidth;
         ctx.beginPath();
         ctx.moveTo(rx, -trackW / 2);
         ctx.lineTo(rx + extIn + 1, -trackW / 2);
@@ -2824,7 +2826,7 @@ export class ShapezEngine {
       const endAng = isLeft ? 0 : Math.PI;
       const ccw = isLeft;
 
-      ctx.strokeStyle = '#d2d6de';
+      ctx.strokeStyle = trackFill;
       ctx.lineWidth = trackW;
       ctx.lineCap = 'butt';
       ctx.beginPath();
@@ -2832,7 +2834,7 @@ export class ShapezEngine {
       ctx.stroke();
 
       ctx.strokeStyle = railColor;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = railWidth;
       ctx.beginPath();
       ctx.arc(px, py, half + trackW / 2, startAng, endAng, ccw);
       ctx.stroke();
