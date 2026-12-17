@@ -3114,6 +3114,7 @@ button:disabled {
   object-fit: contain;
   display: block;
   flex-shrink: 0;
+  filter: brightness(0.75) contrast(1.18) saturate(1.15);
 }
 
 .shapez-tool-btn:hover:not(:disabled) {

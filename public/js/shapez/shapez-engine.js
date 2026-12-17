@@ -75,6 +75,8 @@ function roundRectPath(ctx, x, y, w, h, r) {
 const buildingIconCache = new Map();
 const SPRITE_BUILDINGS = new Set([
   'belt',
+  'belt_left',
+  'belt_right',
   'extractor',
   'balancer',
   'cutter',
@@ -86,14 +88,72 @@ const SPRITE_BUILDINGS = new Set([
   'trash'
 ]);
 const buildingSprites = new Map();
+const tintedSprites = new Map();
+
+function buildDarkMetalCanvas(img) {
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const octx = c.getContext('2d');
+  octx.drawImage(img, 0, 0);
+  try {
+    const imgData = octx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 10) continue;
+      const r = d[i];
+      const g = d[i + 1];
+      const b = d[i + 2];
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const sat = max - min;
+      const lum = (r + g + b) / 3;
+
+      if (sat < 28) {
+        if (lum > 185) {
+          // 원작 밝은 회색 몸체 -> 어두운 네이비 메탈
+          const t = (lum - 185) / 70;
+          d[i] = Math.round(52 + t * 20);
+          d[i + 1] = Math.round(64 + t * 24);
+          d[i + 2] = Math.round(98 + t * 34);
+        } else if (lum > 95) {
+          // 심볼·화살표 -> 선명한 실버 슬레이트
+          const t = (lum - 95) / 90;
+          d[i] = Math.round(115 + t * 45);
+          d[i + 1] = Math.round(132 + t * 48);
+          d[i + 2] = Math.round(168 + t * 48);
+        } else {
+          // 짙은 외곽선 -> 깊은 네이비 블랙
+          d[i] = Math.round(12 + (lum / 95) * 16);
+          d[i + 1] = Math.round(16 + (lum / 95) * 20);
+          d[i + 2] = Math.round(32 + (lum / 95) * 32);
+        }
+      } else {
+        d[i] = Math.round(r * 0.92);
+        d[i + 1] = Math.round(g * 0.92);
+        d[i + 2] = Math.round(b * 0.92);
+      }
+    }
+    octx.putImageData(imgData, 0, 0);
+  } catch (_) {}
+  return c;
+}
 
 function getBuildingSprite(type) {
   if (!SPRITE_BUILDINGS.has(type)) return null;
+  if (tintedSprites.has(type)) return tintedSprites.get(type);
   let img = buildingSprites.get(type);
   if (!img) {
     img = new Image();
     img.src = `/assets/shapez/buildings/${type}.png`;
     buildingSprites.set(type, img);
+  }
+  if (img.complete && img.naturalWidth > 0) {
+    const tinted = buildDarkMetalCanvas(img);
+    tintedSprites.set(type, tinted);
+    return tinted;
   }
   return img;
 }
@@ -111,17 +171,19 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.rotate((opts.dir * Math.PI) / 2);
   }
 
-  // GitHub shapez.io 공식 건물 스프라이트 우선 렌더링 (belt 캔버스 연결 제외)
+  // GitHub shapez.io 공식 건물 스프라이트 우선 렌더링 (다크 메탈 톤 변환)
   if (type !== 'belt' && SPRITE_BUILDINGS.has(type)) {
     const img = getBuildingSprite(type);
-    if (img && img.complete && img.naturalWidth > 0) {
+    const wSrc = img?.naturalWidth || img?.width || 0;
+    const hSrc = img?.naturalHeight || img?.height || 0;
+    if (img && wSrc > 0 && hSrc > 0) {
       let dw = s;
       let dh = s;
       if (type === 'cutter' && !opts.squareIcon) {
         dw = s * 2;
-        dh = dw * (img.naturalHeight / img.naturalWidth);
+        dh = dw * (hSrc / wSrc);
       } else {
-        const ratio = img.naturalHeight / img.naturalWidth;
+        const ratio = hSrc / wSrc;
         if (ratio < 1) {
           dh = dw * ratio;
         } else if (ratio > 1) {
@@ -2156,23 +2218,54 @@ export class ShapezEngine {
           });
         }
 
-        // 앞쪽 초록/파랑 출력 방향 화살표
+        // 입/출력 방향 화살표 (절단기: 뒤쪽 입력 1개 + 앞쪽 출력 2개 / 일반: 앞쪽 출력 1개)
         if (this.activeTool !== 'erase' && this.activeTool !== 'trash') {
-          const ax = cx + DIR_DX[this.placeDir] * tilePx * 0.76;
-          const ay = cy + DIR_DY[this.placeDir] * tilePx * 0.76;
-          ctx.translate(ax, ay);
-          ctx.rotate((this.placeDir * Math.PI) / 2);
-          ctx.fillStyle = this.activeTool === 'extractor' && !hasOre ? '#ef476f' : '#4ade80';
-          ctx.beginPath();
-          ctx.moveTo(0, -tilePx * 0.16);
-          ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
-          ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
-          ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
-          ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
-          ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
-          ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
-          ctx.closePath();
-          ctx.fill();
+          const drawDirArrow = (ax, ay, fillCol) => {
+            ctx.save();
+            ctx.translate(ax, ay);
+            ctx.rotate((this.placeDir * Math.PI) / 2);
+            ctx.fillStyle = fillCol;
+            ctx.beginPath();
+            ctx.moveTo(0, -tilePx * 0.16);
+            ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
+            ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
+            ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
+            ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
+            ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
+            ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          };
+
+          if (this.activeTool === 'cutter') {
+            const rDir = getRightDir(this.placeDir);
+            const sx2 = cx + DIR_DX[rDir] * tilePx;
+            const sy2 = cy + DIR_DY[rDir] * tilePx;
+            // 입력 1개 (메인 칸 뒤쪽에서 들어오는 방향)
+            drawDirArrow(
+              cx - DIR_DX[this.placeDir] * tilePx * 0.68,
+              cy - DIR_DY[this.placeDir] * tilePx * 0.68,
+              '#38bdf8'
+            );
+            // 출력 2개 (양쪽 칸 앞쪽으로 나가는 방향)
+            drawDirArrow(
+              cx + DIR_DX[this.placeDir] * tilePx * 0.68,
+              cy + DIR_DY[this.placeDir] * tilePx * 0.68,
+              '#4ade80'
+            );
+            drawDirArrow(
+              sx2 + DIR_DX[this.placeDir] * tilePx * 0.68,
+              sy2 + DIR_DY[this.placeDir] * tilePx * 0.68,
+              '#4ade80'
+            );
+          } else {
+            drawDirArrow(
+              cx + DIR_DX[this.placeDir] * tilePx * 0.76,
+              cy + DIR_DY[this.placeDir] * tilePx * 0.76,
+              this.activeTool === 'extractor' && !hasOre ? '#ef476f' : '#4ade80'
+            );
+          }
         }
         ctx.restore();
       }
@@ -2280,6 +2373,21 @@ export class ShapezEngine {
     ctx.clip();
 
     if (turn === 'straight') {
+      const beltSprite = getBuildingSprite('belt');
+      const sw = beltSprite?.naturalWidth || beltSprite?.width || 0;
+      if (beltSprite && sw > 0) {
+        const offset = phaseFrac * tilePx;
+        ctx.drawImage(beltSprite, -half, -half - offset, tilePx, tilePx);
+        ctx.drawImage(beltSprite, -half, half - offset, tilePx, tilePx);
+        if (opts.railColor) {
+          ctx.strokeStyle = railColor;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
+        }
+        ctx.restore();
+        return;
+      }
+
       ctx.fillStyle = '#252f4f';
       ctx.fillRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
 
@@ -2309,6 +2417,14 @@ export class ShapezEngine {
       }
     } else {
       const isLeft = turn === 'left';
+      const curveSprite = getBuildingSprite(isLeft ? 'belt_left' : 'belt_right');
+      const cw = curveSprite?.naturalWidth || curveSprite?.width || 0;
+      if (curveSprite && cw > 0) {
+        ctx.drawImage(curveSprite, -half, -half, tilePx, tilePx);
+        ctx.restore();
+        return;
+      }
+
       const px = isLeft ? -half : half;
       const py = -half;
       const startAng = Math.PI / 2;
