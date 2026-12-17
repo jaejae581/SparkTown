@@ -136,7 +136,7 @@ function renderShapezDock() {
 
     const iconImg = document.createElement('img');
     iconImg.className = 'shapez-tool-icon';
-    iconImg.src = getBuildingIconUrl(b.id, 42);
+    iconImg.src = getBuildingIconUrl(b.id, 55);
     iconImg.alt = b.name;
     if (isActive && b.rotatable) {
       iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
@@ -200,11 +200,11 @@ function updateInspectorBar(info) {
   const anchorY = typeof info.clientY === 'number' ? (info.clientY - wrapRect.top) / zoom : wrapH / 2;
 
   let left = anchorX + 32;
-  if (left + popW > wrapW - 84) {
+  if (left + popW > wrapW - 64) {
     left = anchorX - popW - 32;
   }
-  left = Math.max(12, Math.min(wrapW - popW - 84, left));
-  const top = Math.max(88, Math.min(wrapH - popH - 12, anchorY - popH / 2));
+  left = Math.max(12, Math.min(wrapW - popW - 64, left));
+  const top = Math.max(104, Math.min(wrapH - popH - 12, anchorY - popH / 2));
 
   pop.style.left = `${Math.round(left)}px`;
   pop.style.top = `${Math.round(top)}px`;
@@ -224,8 +224,8 @@ function positionFloatingBar(bar, clientX, clientY) {
   const ax = typeof clientX === 'number' ? (clientX - wrapRect.left) / zoom : wrapW / 2;
   const ay = typeof clientY === 'number' ? (clientY - wrapRect.top) / zoom : wrapH / 2;
 
-  const left = Math.max(12, Math.min(wrapW - barW - 84, ax + 12));
-  const top = Math.max(88, Math.min(wrapH - barH - 12, ay + 12));
+  const left = Math.max(12, Math.min(wrapW - barW - 64, ax + 12));
+  const top = Math.max(104, Math.min(wrapH - barH - 12, ay + 12));
   bar.style.left = `${Math.round(left)}px`;
   bar.style.top = `${Math.round(top)}px`;
 }
