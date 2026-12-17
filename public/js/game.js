@@ -140,7 +140,7 @@ function renderShapezDock() {
 
     const iconImg = document.createElement('img');
     iconImg.className = 'shapez-tool-icon';
-    iconImg.src = getBuildingIconUrl(b.id, 36);
+    iconImg.src = getBuildingIconUrl(b.id, 42);
     iconImg.alt = b.name;
     btn.appendChild(iconImg);
 
