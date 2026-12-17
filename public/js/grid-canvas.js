@@ -57,6 +57,9 @@ export class InfiniteGridEngine {
     this.selectedKey = null;
     this.hoverTile = null;
 
+    this.activePointers = new Map();
+    this.pinchState = null;
+
     this.pointer = {
       down: false,
       startX: 0,
@@ -153,10 +156,12 @@ export class InfiniteGridEngine {
   }
 
   bindEvents() {
+    this.canvas.style.touchAction = 'none';
     window.addEventListener('resize', this.boundResize);
     this.canvas.addEventListener('pointerdown', this.boundPointerDown);
     window.addEventListener('pointermove', this.boundPointerMove);
     window.addEventListener('pointerup', this.boundPointerUp);
+    window.addEventListener('pointercancel', this.boundPointerUp);
     this.canvas.addEventListener('wheel', this.boundWheel, { passive: false });
     this.canvas.addEventListener('contextmenu', this.boundContextMenu);
   }
@@ -167,6 +172,7 @@ export class InfiniteGridEngine {
     this.canvas.removeEventListener('pointerdown', this.boundPointerDown);
     window.removeEventListener('pointermove', this.boundPointerMove);
     window.removeEventListener('pointerup', this.boundPointerUp);
+    window.removeEventListener('pointercancel', this.boundPointerUp);
     this.canvas.removeEventListener('wheel', this.boundWheel);
     this.canvas.removeEventListener('contextmenu', this.boundContextMenu);
   }
@@ -374,11 +380,25 @@ export class InfiniteGridEngine {
   }
 
   onPointerDown(e) {
-    if (e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    this.pointer = { down: true, startX: sx, startY: sy, lastX: sx, lastY: sy, moved: false };
+
+    this.activePointers.set(e.pointerId, { x: sx, y: sy });
+
+    if (this.activePointers.size === 1) {
+      this.pointer = { down: true, startX: sx, startY: sy, lastX: sx, lastY: sy, moved: false };
+      this.pinchState = null;
+    } else if (this.activePointers.size === 2) {
+      this.pointer.moved = true;
+      const [p1, p2] = Array.from(this.activePointers.values());
+      this.pinchState = {
+        dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+        midX: (p1.x + p2.x) / 2,
+        midY: (p1.y + p2.y) / 2
+      };
+    }
   }
 
   onPointerMove(e) {
@@ -386,7 +406,35 @@ export class InfiniteGridEngine {
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
-    if (this.pointer.down) {
+    if (this.activePointers.has(e.pointerId)) {
+      this.activePointers.set(e.pointerId, { x: sx, y: sy });
+    }
+
+    if (this.activePointers.size === 2 && this.pinchState) {
+      const [p1, p2] = Array.from(this.activePointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const midX = (p1.x + p2.x) / 2;
+      const midY = (p1.y + p2.y) / 2;
+
+      const dx = midX - this.pinchState.midX;
+      const dy = midY - this.pinchState.midY;
+      this.camX -= dx / this.zoom;
+      this.camY -= dy / this.zoom;
+
+      if (this.pinchState.dist > 0 && dist > 0) {
+        const before = this.screenToWorld(midX, midY);
+        const factor = dist / this.pinchState.dist;
+        this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * factor));
+        const after = this.screenToWorld(midX, midY);
+        this.camX += before.wx - after.wx;
+        this.camY += before.wy - after.wy;
+      }
+
+      this.pinchState = { dist, midX, midY };
+      return;
+    }
+
+    if (this.pointer.down && this.activePointers.size === 1) {
       const dx = sx - this.pointer.lastX;
       const dy = sy - this.pointer.lastY;
       if (Math.hypot(sx - this.pointer.startX, sy - this.pointer.startY) > 5) {
@@ -408,7 +456,22 @@ export class InfiniteGridEngine {
   }
 
   onPointerUp(e) {
-    if (!this.pointer.down) return;
+    const hadPointer = this.activePointers.has(e.pointerId);
+    this.activePointers.delete(e.pointerId);
+
+    if (this.activePointers.size < 2) {
+      this.pinchState = null;
+      if (this.activePointers.size === 1) {
+        const [remaining] = Array.from(this.activePointers.values());
+        this.pointer.down = true;
+        this.pointer.lastX = remaining.x;
+        this.pointer.lastY = remaining.y;
+        this.pointer.moved = true;
+        return;
+      }
+    }
+
+    if (!hadPointer || !this.pointer.down) return;
     const wasMoved = this.pointer.moved;
     this.pointer.down = false;
     if (wasMoved) return;
