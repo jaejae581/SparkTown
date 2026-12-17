@@ -904,6 +904,7 @@ export class ShapezEngine {
     }
 
     if (target.type === 'belt') {
+      if (!this.acceptsBeltFrom(target, fromDir)) return false;
       if (!target.items) target.items = [];
       const spacing = this.getBeltSpacing(target);
       const last = target.items[target.items.length - 1];
@@ -913,7 +914,17 @@ export class ShapezEngine {
       return true;
     }
 
-    if (target.type === 'balancer' || target.type === 'tunnel') {
+    if (target.type === 'balancer') {
+      if (fromDir === target.dir) return false;
+      if (target.item) return false;
+      target.item = code;
+      target.progress = 0;
+      target.fromDir = fromDir;
+      return true;
+    }
+
+    if (target.type === 'tunnel') {
+      if (fromDir !== getBackDir(target.dir)) return false;
       if (target.item) return false;
       target.item = code;
       target.progress = 0;
@@ -2025,6 +2036,15 @@ export class ShapezEngine {
     }
   }
 
+  // 벨트가 해당 방향(fromDir)의 입력과 실제로 연결되어 있는지 판별 (T자 옆구리 합류 및 역방향 차단)
+  acceptsBeltFrom(belt, fromDir) {
+    if (!belt || belt.type !== 'belt') return false;
+    const turn = this.getBeltTurn(belt);
+    if (turn === 'left') return fromDir === getLeftDir(belt.dir);
+    if (turn === 'right') return fromDir === getRightDir(belt.dir);
+    return fromDir === getBackDir(belt.dir);
+  }
+
   getBeltSpacing(b) {
     return this.getBeltTurn(b) === 'straight' ? BELT_ITEM_SPACING : BELT_CURVE_SPACING;
   }
@@ -2037,6 +2057,7 @@ export class ShapezEngine {
     if (!next || next.isSecondary) return 0.72;
     if (next.type === 'trash') return 1.0;
     if (next.type === 'belt') {
+      if (!this.acceptsBeltFrom(next, fromDir)) return 0.72;
       const nextSpacing = this.getBeltSpacing(next);
       const nextTail = next.items && next.items.length > 0 ? next.items[next.items.length - 1] : null;
       if (nextTail && nextTail.progress < nextSpacing) {
@@ -2044,7 +2065,12 @@ export class ShapezEngine {
       }
       return 1.0;
     }
-    if (next.type === 'balancer' || next.type === 'tunnel') {
+    if (next.type === 'balancer') {
+      if (fromDir === next.dir) return 0.72;
+      return next.item ? 0.74 : 1.0;
+    }
+    if (next.type === 'tunnel') {
+      if (fromDir !== getBackDir(next.dir)) return 0.72;
       return next.item ? 0.74 : 1.0;
     }
     if (next.type === 'rotator') {

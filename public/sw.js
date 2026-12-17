@@ -1,5 +1,5 @@
 // SPARKTOWN PWA Service Worker (코드: 네트워크 우선 / 폰트: 캐시 우선)
-const CACHE_NAME = 'sparktown-pwa-v22';
+const CACHE_NAME = 'sparktown-pwa-v23';
 const FONT_CACHE = 'sparktown-fonts-v1';
 const FONT_URL = '/fonts/PretendardVariable.woff2';
 
