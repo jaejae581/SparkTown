@@ -45,6 +45,7 @@ let answerPad = null;
 let wrongBlinkTimer = null;
 let inspectedBuilding = null;
 let pendingChunk = null;
+let lastDockTapAt = 0;
 
 function markDirty() {
   dirty = true;
@@ -138,6 +139,7 @@ function renderShapezDock() {
     iconImg.className = 'shapez-tool-icon';
     iconImg.src = getBuildingIconUrl(b.id, 55);
     iconImg.alt = b.name;
+    iconImg.draggable = false;
     if (isActive && b.rotatable) {
       iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
     }
@@ -152,6 +154,9 @@ function renderShapezDock() {
 
     const selectBuilding = () => {
       if (locked) return;
+      const now = performance.now();
+      if (now - lastDockTapAt < 260) return;
+      lastDockTapAt = now;
       if (shapezEngine.activeTool === b.id) {
         if (b.rotatable) {
           shapezEngine.rotatePlaceDir();
@@ -781,9 +786,15 @@ export function stopGameSession() {
 }
 
 export function initGameEvents() {
+  document.getElementById('shapez-dock')?.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.getElementById('shapez-quick-bar')?.addEventListener('contextmenu', (e) => e.preventDefault());
+
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     const selectQuick = () => {
       if (!shapezEngine) return;
+      const now = performance.now();
+      if (now - lastDockTapAt < 260) return;
+      lastDockTapAt = now;
       shapezEngine.setTool(btn.dataset.quickTool);
       renderShapezDock();
     };

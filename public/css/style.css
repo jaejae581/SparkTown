@@ -3129,6 +3129,9 @@ button:disabled {
   box-shadow: none;
   cursor: pointer;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   outline: none;
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
@@ -3139,6 +3142,9 @@ button:disabled {
   object-fit: contain;
   display: block;
   flex-shrink: 0;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
   transition: transform 0.16s ease;
 }
 
