@@ -2414,14 +2414,13 @@ export class ShapezEngine {
     return false;
   }
 
-  // 벨트 뒤쪽 타일이 실제로 이 벨트로 출력하는 기계(비-벨트)인지 검사하고 연장 폭 반환
-  getBackMachineExtension(tx, ty, beltDir, tilePx) {
-    const backDir = getBackDir(beltDir);
-    const nx = tx + DIR_DX[backDir];
-    const ny = ty + DIR_DY[backDir];
+  // 벨트 입력 방향 타일이 실제로 이 벨트로 출력하는 기계(비-벨트)인지 검사하고 연장 폭 반환
+  getBackMachineExtension(tx, ty, fromDir, tilePx) {
+    const nx = tx + DIR_DX[fromDir];
+    const ny = ty + DIR_DY[fromDir];
     const nb = this.buildings.get(keyOf(nx, ny));
     if (!nb || nb.type === 'belt') return 0;
-    if (!this.hasFeederFrom(tx, ty, backDir)) return 0;
+    if (!this.hasFeederFrom(tx, ty, fromDir)) return 0;
     // 추출기는 내부가 투명해 과도하게 들어가면 광석을 가리므로 테두리까지만(0.06) 연장
     return nb.type === 'extractor' ? tilePx * 0.06 : tilePx * 0.16;
   }
@@ -2435,10 +2434,14 @@ export class ShapezEngine {
     const railColor = opts.railColor || '#a4acb8';
     const chevronColor = opts.chevronColor || '#8c96a8';
 
-    // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 알맞게 연장
+    // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 알맞게 연장 (직선 + 90도 커브 모두 지원)
     const extFront = !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir) ? tilePx * 0.16 : 0;
-    const extBack =
-      !opts.turn && turn === 'straight' ? this.getBackMachineExtension(b.tx, b.ty, b.dir, tilePx) : 0;
+    const inDir =
+      turn === 'left' ? getLeftDir(b.dir) : turn === 'right' ? getRightDir(b.dir) : getBackDir(b.dir);
+    const extIn = !opts.turn ? this.getBackMachineExtension(b.tx, b.ty, inDir, tilePx) : 0;
+    const extLeft = turn === 'left' ? extIn : 0;
+    const extRight = turn === 'right' ? extIn : 0;
+    const extBack = turn === 'straight' ? extIn : 0;
 
     // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개, 끊김 없는 무한 스크롤)
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
@@ -2451,7 +2454,12 @@ export class ShapezEngine {
     ctx.rotate((b.dir * Math.PI) / 2);
 
     ctx.beginPath();
-    ctx.rect(-half - 0.5, -half - 0.5 - extFront, tilePx + 1, tilePx + 1 + extFront + extBack);
+    ctx.rect(
+      -half - 0.5 - extLeft,
+      -half - 0.5 - extFront,
+      tilePx + 1 + extLeft + extRight,
+      tilePx + 1 + extFront + extBack
+    );
     ctx.clip();
 
     if (turn === 'straight') {
@@ -2498,6 +2506,19 @@ export class ShapezEngine {
         ctx.stroke();
       }
       const isLeft = turn === 'left';
+      if (extIn > 0) {
+        const rx = isLeft ? -half - extIn : half - 1;
+        ctx.fillStyle = '#d2d6de';
+        ctx.fillRect(rx, -trackW / 2, extIn + 1, trackW);
+        ctx.strokeStyle = railColor;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(rx, -trackW / 2);
+        ctx.lineTo(rx + extIn + 1, -trackW / 2);
+        ctx.moveTo(rx, trackW / 2);
+        ctx.lineTo(rx + extIn + 1, trackW / 2);
+        ctx.stroke();
+      }
       const px = isLeft ? -half : half;
       const py = -half;
       const startAng = Math.PI / 2;
@@ -2550,6 +2571,31 @@ export class ShapezEngine {
 
   drawMachine(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    if (b.type === 'trash') {
+      // 인접 기계 출력 포트와 바로 맞닿아 있을 때 연결 슈트 표시
+      const trackW = tilePx * 0.54;
+      const half = tilePx / 2;
+      for (let d = 0; d < 4; d++) {
+        if (!this.hasFeederFrom(b.tx, b.ty, d)) continue;
+        const nb = this.buildings.get(keyOf(b.tx + DIR_DX[d], b.ty + DIR_DY[d]));
+        if (!nb || nb.type === 'belt') continue;
+        ctx.save();
+        ctx.translate(sx + half, sy + half);
+        ctx.rotate((d * Math.PI) / 2);
+        ctx.fillStyle = '#d2d6de';
+        ctx.fillRect(-trackW / 2, -half - tilePx * 0.14, trackW, tilePx * 0.36);
+        ctx.strokeStyle = '#a4acb8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-trackW / 2, -half - tilePx * 0.14);
+        ctx.lineTo(-trackW / 2, -half + tilePx * 0.22);
+        ctx.moveTo(trackW / 2, -half - tilePx * 0.14);
+        ctx.lineTo(trackW / 2, -half + tilePx * 0.22);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (b.type === 'cutter') {
       const rDir = getRightDir(b.dir);
       const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
