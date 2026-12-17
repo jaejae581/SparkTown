@@ -115,12 +115,7 @@ function renderTopStats() {
 
 function renderShapezDock() {
   const listEl = document.getElementById('shapez-tool-list');
-  const dirBadge = document.getElementById('shapez-dir-badge');
   if (!listEl || !shapezEngine) return;
-
-  if (dirBadge) {
-    dirBadge.textContent = DIR_ARROWS[shapezEngine.placeDir] || '→';
-  }
 
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     btn.classList.toggle('active', shapezEngine.activeTool === btn.dataset.quickTool);
@@ -129,12 +124,13 @@ function renderShapezDock() {
   listEl.innerHTML = '';
   DOCK_BUILDINGS.forEach((b) => {
     const locked = shapezEngine.hubLevel < b.unlockLevel;
+    const isActive = shapezEngine.activeTool === b.id;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'shapez-tool-btn';
     btn.title = locked ? `${b.name} (LV.${b.unlockLevel} 해금)` : b.name;
     btn.setAttribute('aria-label', b.name);
-    if (shapezEngine.activeTool === b.id) btn.classList.add('active');
+    if (isActive) btn.classList.add('active');
     if (locked) btn.classList.add('is-locked');
     btn.disabled = locked;
 
@@ -142,6 +138,9 @@ function renderShapezDock() {
     iconImg.className = 'shapez-tool-icon';
     iconImg.src = getBuildingIconUrl(b.id, 42);
     iconImg.alt = b.name;
+    if (isActive && b.rotatable) {
+      iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
+    }
     btn.appendChild(iconImg);
 
     if (locked) {
@@ -153,7 +152,13 @@ function renderShapezDock() {
 
     btn.addEventListener('click', () => {
       if (locked) return;
-      shapezEngine.setTool(b.id);
+      if (shapezEngine.activeTool === b.id) {
+        if (b.rotatable) {
+          shapezEngine.rotatePlaceDir();
+        }
+      } else {
+        shapezEngine.setTool(b.id);
+      }
       renderShapezDock();
     });
     listEl.appendChild(btn);
@@ -772,12 +777,6 @@ export function stopGameSession() {
 }
 
 export function initGameEvents() {
-  document.getElementById('btn-shapez-rotate')?.addEventListener('click', () => {
-    if (!shapezEngine) return;
-    shapezEngine.rotatePlaceDir();
-    renderShapezDock();
-  });
-
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (!shapezEngine) return;

@@ -480,6 +480,7 @@ export class ShapezEngine {
     this.touchPinch = null;
     this.touchTapStart = null;
     this.pinchCooldown = false;
+    this.touchRotateBefore = null;
 
     this.rafId = null;
     this.lastTime = performance.now();
@@ -1615,6 +1616,7 @@ export class ShapezEngine {
     this.touchPinch = null;
     this.touchTapStart = null;
     this.pinchCooldown = false;
+    this.touchRotateBefore = null;
   }
 
   hasStylusTouch(touchList) {
@@ -1641,7 +1643,13 @@ export class ShapezEngine {
     const isQuickTap = !this.touchTapStart?.movedTiles &&
       (performance.now() - (this.touchTapStart?.time || 0)) < 320;
 
-    if ((this.pointerMode === 'build' || this.pointerMode === 'erase') && this.strokeBeforeSnapshot) {
+    if ((this.pointerMode === 'build' || this.pointerMode === 'erase') && this.touchRotateBefore && isQuickTap) {
+      this.restoreBuildingsSnapshot(this.touchRotateBefore);
+      this.undoStack.pop();
+      this.callbacks.onHistoryChange?.(this.undoStack.length > 0, this.redoStack.length > 0);
+      this.touchRotateBefore = null;
+      this.strokeBeforeSnapshot = null;
+    } else if ((this.pointerMode === 'build' || this.pointerMode === 'erase') && this.strokeBeforeSnapshot) {
       if (isQuickTap) {
         this.restoreBuildingsSnapshot(this.strokeBeforeSnapshot);
       } else {
@@ -1909,6 +1917,25 @@ export class ShapezEngine {
       return;
     }
 
+    this.touchRotateBefore = null;
+    const existing = this.buildings.get(keyOf(tx, ty));
+    const existingMain = existing
+      ? existing.isSecondary
+        ? this.buildings.get(keyOf(existing.mainX, existing.mainY))
+        : existing
+      : null;
+
+    if (existingMain && existingMain.type === this.activeTool) {
+      this.pointerMode = 'build';
+      this.lastDragTile = { tx, ty };
+      const beforeRotate = this.snapshotBuildings();
+      if (this.rotateBuildingAt(existingMain.tx, existingMain.ty)) {
+        this.touchRotateBefore = beforeRotate;
+      }
+      this.strokeBeforeSnapshot = this.snapshotBuildings();
+      return;
+    }
+
     this.strokeBeforeSnapshot = this.snapshotBuildings();
     this.pointerMode = 'build';
     this.lastDragTile = { tx, ty };
@@ -2164,6 +2191,7 @@ export class ShapezEngine {
     this.selectStart = null;
     this.dragMoveData = null;
     this.lastDragTile = null;
+    this.touchRotateBefore = null;
   }
 
   // 타일 키 Set의 최외곽 경계선만 그리는 공통 헬퍼 (선택 영역 & 복사 영역 공용)

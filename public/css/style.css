@@ -3113,6 +3113,7 @@ button:disabled {
   object-fit: contain;
   display: block;
   flex-shrink: 0;
+  transition: transform 0.16s ease;
 }
 
 .shapez-tool-btn:hover:not(:disabled) {
