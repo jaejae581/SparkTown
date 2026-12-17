@@ -170,12 +170,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   }
 
   if (type === 'belt') {
-    const tw = s * 0.56;
+    const tw = s * 0.58;
     const h = opts.squareIcon ? s * 0.88 : s;
     const hh = h / 2;
-    ctx.fillStyle = '#252f4f';
+    ctx.fillStyle = ghostColor === '#ef476f' ? 'rgba(239, 71, 111, 0.22)' : '#d2d6de';
     ctx.fillRect(-tw / 2, -hh, tw, h);
-    ctx.strokeStyle = ghostColor || (selected ? '#ffd166' : '#0c1020');
+    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#a4acb8');
     ctx.lineWidth = Math.max(1.5, s * 0.04);
     ctx.beginPath();
     ctx.moveTo(-tw / 2, -hh);
@@ -186,7 +186,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
     const chevW = tw * 0.19;
     const chevH = Math.max(2, s * 0.055);
-    ctx.strokeStyle = ghostColor || '#7588bd';
+    ctx.strokeStyle = ghostColor === '#ef476f' ? '#ef476f' : '#8c96a8';
     ctx.lineWidth = Math.max(1.5, s * 0.045);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -2291,6 +2291,14 @@ export class ShapezEngine {
     return 'straight';
   }
 
+  hasMachineAtDir(tx, ty, d) {
+    const nx = tx + DIR_DX[d];
+    const ny = ty + DIR_DY[d];
+    if (this.isHubTile(nx, ny)) return true;
+    const nb = this.buildings.get(keyOf(nx, ny));
+    return Boolean(nb && nb.type !== 'belt');
+  }
+
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
@@ -2299,6 +2307,13 @@ export class ShapezEngine {
     const turn = opts.turn || this.getBeltTurn(b);
     const railColor = opts.railColor || '#a4acb8';
     const chevronColor = opts.chevronColor || '#8c96a8';
+
+    // 인접 기계(절단기·추출기·회전기 등)와 맞닿은 경우 타일 경계 안쪽으로 살짝 연장해 틈 없이 연결
+    const extFront = !opts.turn && this.hasMachineAtDir(b.tx, b.ty, b.dir) ? tilePx * 0.26 : 0;
+    const extBack =
+      !opts.turn && turn === 'straight' && this.hasMachineAtDir(b.tx, b.ty, getBackDir(b.dir))
+        ? tilePx * 0.26
+        : 0;
 
     // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개, 끊김 없는 무한 스크롤)
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
@@ -2311,20 +2326,22 @@ export class ShapezEngine {
     ctx.rotate((b.dir * Math.PI) / 2);
 
     ctx.beginPath();
-    ctx.rect(-half - 0.5, -half - 0.5, tilePx + 1, tilePx + 1);
+    ctx.rect(-half - 0.5, -half - 0.5 - extFront, tilePx + 1, tilePx + 1 + extFront + extBack);
     ctx.clip();
 
     if (turn === 'straight') {
+      const topY = -half - 1 - extFront;
+      const botY = half + 1 + extBack;
       ctx.fillStyle = '#d2d6de';
-      ctx.fillRect(-trackW / 2, -half - 1, trackW, tilePx + 2);
+      ctx.fillRect(-trackW / 2, topY, trackW, botY - topY);
 
       ctx.strokeStyle = railColor;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(-trackW / 2, -half - 1);
-      ctx.lineTo(-trackW / 2, half + 1);
-      ctx.moveTo(trackW / 2, -half - 1);
-      ctx.lineTo(trackW / 2, half + 1);
+      ctx.moveTo(-trackW / 2, topY);
+      ctx.lineTo(-trackW / 2, botY);
+      ctx.moveTo(trackW / 2, topY);
+      ctx.lineTo(trackW / 2, botY);
       ctx.stroke();
 
       // 1칸당 작고 얇은 화살표 1개 간격으로 부드럽게 흐름
@@ -2343,6 +2360,18 @@ export class ShapezEngine {
         ctx.stroke();
       }
     } else {
+      if (extFront > 0) {
+        ctx.fillStyle = '#d2d6de';
+        ctx.fillRect(-trackW / 2, -half - extFront, trackW, extFront + 1);
+        ctx.strokeStyle = railColor;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-trackW / 2, -half - extFront);
+        ctx.lineTo(-trackW / 2, -half + 1);
+        ctx.moveTo(trackW / 2, -half - extFront);
+        ctx.lineTo(trackW / 2, -half + 1);
+        ctx.stroke();
+      }
       const isLeft = turn === 'left';
       const px = isLeft ? -half : half;
       const py = -half;
