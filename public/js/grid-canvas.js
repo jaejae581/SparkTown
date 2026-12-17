@@ -381,6 +381,7 @@ export class InfiniteGridEngine {
 
   onPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try { this.canvas.setPointerCapture(e.pointerId); } catch {}
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -398,6 +399,8 @@ export class InfiniteGridEngine {
         midX: (p1.x + p2.x) / 2,
         midY: (p1.y + p2.y) / 2
       };
+    } else {
+      this.pinchState = null;
     }
   }
 
@@ -421,9 +424,10 @@ export class InfiniteGridEngine {
       this.camX -= dx / this.zoom;
       this.camY -= dy / this.zoom;
 
-      if (this.pinchState.dist > 0 && dist > 0) {
+      if (this.pinchState.dist > 10 && dist > 10) {
         const before = this.screenToWorld(midX, midY);
-        const factor = dist / this.pinchState.dist;
+        const rawFactor = dist / this.pinchState.dist;
+        const factor = Math.max(0.85, Math.min(1.18, rawFactor));
         this.zoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.zoom * factor));
         const after = this.screenToWorld(midX, midY);
         this.camX += before.wx - after.wx;
