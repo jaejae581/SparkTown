@@ -768,23 +768,57 @@ export class ShapezEngine {
     };
   }
 
-  placeBuildingInternal(tx, ty, type, dir, silent = false) {
-    if (this.isHubTile(tx, ty)) return false;
-    if (!this.isTileUnlocked(tx, ty)) return false;
-
+  canPlaceAt(tx, ty, type, dir) {
+    if (this.isHubTile(tx, ty) || !this.isTileUnlocked(tx, ty)) return false;
     const def = getBuildingDef(type);
-    if (!def || type === 'pan' || type === 'erase') return false;
-    if (!silent && this.hubLevel < def.unlockLevel) return false;
+    if (!def || type === 'pan' || type === 'erase' || type === 'select') return false;
+    if (this.hubLevel < def.unlockLevel) return false;
 
-    // 기존 건물 제거
-    this.removeBuildingAt(tx, ty, true);
+    const existing = this.buildings.get(keyOf(tx, ty));
+    if (existing) {
+      if (type === 'belt' && existing.type === 'belt') return true;
+      return false;
+    }
 
     if (type === 'cutter') {
       const rDir = getRightDir(dir);
       const sx = tx + DIR_DX[rDir];
       const sy = ty + DIR_DY[rDir];
       if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
-      this.removeBuildingAt(sx, sy, true);
+      if (this.buildings.has(keyOf(sx, sy))) return false;
+    }
+    return true;
+  }
+
+  placeBuildingInternal(tx, ty, type, dir, silent = false) {
+    if (this.isHubTile(tx, ty)) return false;
+    if (!this.isTileUnlocked(tx, ty)) return false;
+
+    const def = getBuildingDef(type);
+    if (!def || type === 'pan' || type === 'erase' || type === 'select') return false;
+    if (!silent && !this.canPlaceAt(tx, ty, type, dir)) return false;
+
+    const existing = this.buildings.get(keyOf(tx, ty));
+    if (!silent && type === 'belt' && existing?.type === 'belt') {
+      existing.dir = dir;
+      existing.fromDir = getBackDir(dir);
+      this.callbacks.onStateChange?.();
+      return true;
+    }
+
+    // silent(불러오기/undo/복붙)일 때만 기존 건물 교체
+    if (existing) {
+      this.removeBuildingAt(tx, ty, true);
+    }
+
+    if (type === 'cutter') {
+      const rDir = getRightDir(dir);
+      const sx = tx + DIR_DX[rDir];
+      const sy = ty + DIR_DY[rDir];
+      if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
+      if (this.buildings.has(keyOf(sx, sy))) {
+        this.removeBuildingAt(sx, sy, true);
+      }
 
       const primary = {
         tx,
@@ -1987,14 +2021,17 @@ export class ShapezEngine {
         const cx = sx + tilePx / 2;
         const cy = sy + tilePx / 2;
         const hasOre = Boolean(this.getResourceAt(tx, ty));
+        const canPlace = this.activeTool === 'erase' ? true : this.canPlaceAt(tx, ty, this.activeTool, this.placeDir);
         const ghostColor =
           this.activeTool === 'erase'
             ? '#ef476f'
-            : this.activeTool === 'extractor'
-              ? hasOre
-                ? '#4ade80'
-                : '#ef476f'
-              : '#38bdf8';
+            : !canPlace
+              ? '#ef476f'
+              : this.activeTool === 'extractor'
+                ? hasOre
+                  ? '#4ade80'
+                  : '#ef476f'
+                : '#38bdf8';
 
         ctx.save();
         ctx.globalAlpha = 0.78;
