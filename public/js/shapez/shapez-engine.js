@@ -1370,7 +1370,7 @@ export class ShapezEngine {
   }
 
   // 아이템을 (tx, ty) 건물로 전달 시도
-  tryPushItem(tx, ty, fromDir, code) {
+  tryPushItem(tx, ty, fromDir, code, initialProgress = 0) {
     if (!code) return false;
     if (this.isHubTile(tx, ty)) {
       this.spawnEnteringItem(tx, ty, fromDir, code);
@@ -1435,8 +1435,8 @@ export class ShapezEngine {
       if (!target.items) target.items = [];
       const spacing = this.getBeltSpacing(target);
       const last = target.items[target.items.length - 1];
-      if (last && last.progress < spacing) return false;
-      target.items.push({ code, progress: 0 });
+      if (last && last.progress - initialProgress < spacing) return false;
+      target.items.push({ code, progress: initialProgress });
       target.fromDir = fromDir;
       return true;
     }
@@ -1655,7 +1655,7 @@ export class ShapezEngine {
             const baseY = slot === 0 ? b.ty : b.secY;
             const nx = baseX + DIR_DX[b.dir];
             const ny = baseY + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
               b.item = null;
               b.progress = 0;
               b.toggle = (b.toggle + 1) % 2;
@@ -1828,7 +1828,7 @@ export class ShapezEngine {
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
               b.item = null;
               b.progress = 0;
             }
@@ -1849,7 +1849,7 @@ export class ShapezEngine {
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
               b.item = null;
               b.progress = 0;
             }
@@ -1870,7 +1870,7 @@ export class ShapezEngine {
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
               b.item = null;
               b.progress = 0;
             }
@@ -2910,12 +2910,12 @@ export class ShapezEngine {
       const cy = sy + tilePx / 2;
       let lx = 0;
       let ly = (0.5 - progress) * tilePx;
-      if (turn === 'left') {
+      if (progress >= 0 && turn === 'left') {
         const half = tilePx / 2;
         const ang = (Math.PI / 2) * (1 - progress);
         lx = -half + half * Math.cos(ang);
         ly = -half + half * Math.sin(ang);
-      } else if (turn === 'right') {
+      } else if (progress >= 0 && turn === 'right') {
         const half = tilePx / 2;
         const ang = (Math.PI / 2) * (1 + progress);
         lx = half + half * Math.cos(ang);
