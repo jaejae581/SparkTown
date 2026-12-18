@@ -165,6 +165,9 @@ function renderShapezVariantBar(dockEl, anchorBtn, slotDef) {
       img.src = getBuildingIconUrl(v.id, 30);
       img.alt = v.name;
       img.draggable = false;
+      if (v.id === 'painter_mirrored') {
+        img.style.transform = 'scaleY(-1)';
+      }
       vBtn.appendChild(img);
     }
 
@@ -245,7 +248,12 @@ function renderShapezDock() {
       iconImg.alt = displayDef.name;
       iconImg.draggable = false;
       if (isActive && displayDef.rotatable && displayId !== 'belt') {
-        iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
+        iconImg.style.transform =
+          displayId === 'painter_mirrored'
+            ? `rotate(${shapezEngine.placeDir * 90}deg) scaleY(-1)`
+            : `rotate(${shapezEngine.placeDir * 90}deg)`;
+      } else if (displayId === 'painter_mirrored') {
+        iconImg.style.transform = 'scaleY(-1)';
       }
       btn.appendChild(iconImg);
 

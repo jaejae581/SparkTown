@@ -47,10 +47,14 @@ function hash2D(x, y) {
   return n - Math.floor(n);
 }
 
-const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'mixer', 'stacker', 'filter']);
+const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'painter_mirrored', 'mixer', 'stacker', 'filter']);
 
 function isTwoTile(type) {
   return TWO_TILE_BUILDINGS.has(type);
+}
+
+function isPainterType(type) {
+  return type === 'painter' || type === 'painter_mirrored';
 }
 
 function isFourTile(type) {
@@ -59,6 +63,9 @@ function isFourTile(type) {
 
 function getExtraTileOffsets(type, dir) {
   const rDir = getRightDir(dir);
+  if (isPainterType(type)) {
+    return [{ dx: DIR_DX[dir], dy: DIR_DY[dir], role: 'front' }];
+  }
   if (isTwoTile(type)) {
     return [{ dx: DIR_DX[rDir], dy: DIR_DY[rDir], role: 'right' }];
   }
@@ -116,6 +123,7 @@ const SPRITE_BUILDINGS = new Set([
   'tunnel_entry',
   'tunnel_exit',
   'painter',
+  'painter_mirrored',
   'mixer',
   'stacker',
   'storage',
@@ -147,12 +155,13 @@ const HUD_ICON_BUILDINGS = new Set([
 const buildingSprites = new Map();
 
 function getBuildingSprite(type) {
-  if (!SPRITE_BUILDINGS.has(type)) return null;
-  let img = buildingSprites.get(type);
+  const spriteKey = type === 'painter_mirrored' ? 'painter' : type;
+  if (!SPRITE_BUILDINGS.has(spriteKey)) return null;
+  let img = buildingSprites.get(spriteKey);
   if (!img) {
     img = new Image();
-    img.src = `/assets/shapez/buildings/${type}.png`;
-    buildingSprites.set(type, img);
+    img.src = `/assets/shapez/buildings/${spriteKey}.png`;
+    buildingSprites.set(spriteKey, img);
   }
   return img;
 }
@@ -166,7 +175,14 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (opts.dir && type !== 'trash' && type !== 'erase') {
+  if (isPainterType(type)) {
+    if (!opts.squareIcon) {
+      ctx.rotate(((opts.dir - 1) * Math.PI) / 2);
+    }
+    if (type === 'painter_mirrored') {
+      ctx.scale(1, -1);
+    }
+  } else if (opts.dir && type !== 'trash' && type !== 'erase') {
     ctx.rotate((opts.dir * Math.PI) / 2);
   }
 
@@ -469,6 +485,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 }
 
 export function getBuildingIconUrl(type, size = 28) {
+  if (type === 'painter_mirrored') {
+    return '/assets/shapez/icons/painter.png';
+  }
   if (HUD_ICON_BUILDINGS.has(type)) {
     return `/assets/shapez/icons/${type}.png`;
   }
@@ -1392,9 +1411,10 @@ export class ShapezEngine {
         main.inToggle = 0;
         return true;
       }
-      if (main.type === 'painter') {
+      if (isPainterType(main.type)) {
         if (!isColorItem(code)) return false;
-        if (fromDir !== getBackDir(main.dir) && fromDir !== getRightDir(main.dir)) return false;
+        const colorSide = main.type === 'painter_mirrored' ? getRightDir(main.dir) : getLeftDir(main.dir);
+        if (fromDir !== colorSide) return false;
         if (main.bufferB) return false;
         this.spawnEnteringItem(tx, ty, fromDir, code);
         main.bufferB = getColorFromItem(code);
@@ -1542,7 +1562,7 @@ export class ShapezEngine {
       return true;
     }
 
-    if (target.type === 'painter') {
+    if (isPainterType(target.type)) {
       if (isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
       if (target.bufferA) return false;
       this.spawnEnteringItem(tx, ty, fromDir, code);
@@ -1820,7 +1840,7 @@ export class ShapezEngine {
         return;
       }
 
-      if (b.type === 'painter') {
+      if (isPainterType(b.type)) {
         if (!b.item && b.bufferA && b.bufferB) {
           b.item = paintShape(b.bufferA, b.bufferB);
           b.bufferA = null;
@@ -1830,8 +1850,10 @@ export class ShapezEngine {
         if (b.item) {
           b.progress = Math.min(1, b.progress + dt * painterSpeed);
           if (b.progress >= 1) {
-            const nx = b.tx + DIR_DX[b.dir];
-            const ny = b.ty + DIR_DY[b.dir];
+            const outX = b.secX !== undefined ? b.secX : b.tx;
+            const outY = b.secY !== undefined ? b.secY : b.ty;
+            const nx = outX + DIR_DX[b.dir];
+            const ny = outY + DIR_DY[b.dir];
             if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
               b.item = null;
               b.progress = 0;
@@ -2800,6 +2822,10 @@ export class ShapezEngine {
         const ox = sx + ((DIR_DX[rDir] + DIR_DX[it.dir]) * tilePx) / 2 + tilePx / 2;
         const oy = sy + ((DIR_DY[rDir] + DIR_DY[it.dir]) * tilePx) / 2 + tilePx / 2;
         drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
+      } else if (isPainterType(it.type)) {
+        const ox = sx + (DIR_DX[it.dir] * tilePx) / 2 + tilePx / 2;
+        const oy = sy + (DIR_DY[it.dir] * tilePx) / 2 + tilePx / 2;
+        drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else if (isTwoTile(it.type)) {
         const rDir = getRightDir(it.dir);
         const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
@@ -3184,6 +3210,13 @@ export class ShapezEngine {
             dir: pDir,
             ghostColor
           });
+        } else if (isPainterType(this.activeTool)) {
+          const ox = sx + (DIR_DX[pDir] * tilePx) / 2 + tilePx / 2;
+          const oy = sy + (DIR_DY[pDir] * tilePx) / 2 + tilePx / 2;
+          drawBuildingGraphic(ctx, hoverSpriteType, ox, oy, tilePx, {
+            dir: pDir,
+            ghostColor
+          });
         } else if (isTwoTile(this.activeTool)) {
           const rDir = getRightDir(pDir);
           const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
@@ -3236,6 +3269,39 @@ export class ShapezEngine {
             drawDirArrow(sx2 - DIR_DX[pDir] * tilePx * 0.68, sy2 - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
             drawDirArrow(fx1 + DIR_DX[pDir] * tilePx * 0.68, fy1 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
             drawDirArrow(fx2 + DIR_DX[pDir] * tilePx * 0.68, fy2 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
+          } else if (isPainterType(this.activeTool)) {
+            const fx = cx + DIR_DX[pDir] * tilePx;
+            const fy = cy + DIR_DY[pDir] * tilePx;
+            const colorSide = this.activeTool === 'painter_mirrored' ? getRightDir(pDir) : getLeftDir(pDir);
+            const colorInDir = getBackDir(colorSide);
+            // 도형 입력 (주 타일 뒤쪽)
+            drawDirArrow(
+              cx - DIR_DX[pDir] * tilePx * 0.68,
+              cy - DIR_DY[pDir] * tilePx * 0.68,
+              '#38bdf8'
+            );
+            // 색상 입력 (보조 타일 위/아래쪽)
+            ctx.save();
+            ctx.translate(fx + DIR_DX[colorSide] * tilePx * 0.68, fy + DIR_DY[colorSide] * tilePx * 0.68);
+            ctx.rotate((colorInDir * Math.PI) / 2);
+            ctx.fillStyle = '#f472b6';
+            ctx.beginPath();
+            ctx.moveTo(0, -tilePx * 0.16);
+            ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
+            ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
+            ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
+            ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
+            ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
+            ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            // 도색된 도형 출력 (보조 타일 앞쪽)
+            drawDirArrow(
+              fx + DIR_DX[pDir] * tilePx * 0.68,
+              fy + DIR_DY[pDir] * tilePx * 0.68,
+              '#4ade80'
+            );
           } else if (isTwoTile(this.activeTool)) {
             const rDir = getRightDir(pDir);
             const sx2 = cx + DIR_DX[rDir] * tilePx;
@@ -3380,9 +3446,10 @@ export class ShapezEngine {
     if (targetTile.type === 'balancer' || targetTile.type === 'mixer' || targetTile.type === 'stacker') {
       return fromSide === backSide;
     }
-    if (targetTile.type === 'painter') {
+    if (isPainterType(targetTile.type)) {
       if (targetTile.isSecondary) {
-        return fromSide === backSide || fromSide === getRightDir(targetTile.dir);
+        const colorSide = targetTile.type === 'painter_mirrored' ? getRightDir(targetTile.dir) : getLeftDir(targetTile.dir);
+        return fromSide === colorSide;
       }
       return fromSide === backSide;
     }
@@ -3429,7 +3496,10 @@ export class ShapezEngine {
     if (main.type === 'cutter') {
       return !main.item && !main.secItem ? 1.0 : 0.74;
     }
-    if (main.type === 'painter' || main.type === 'mixer' || main.type === 'stacker') {
+    if (isPainterType(main.type)) {
+      return (next.isSecondary ? !main.bufferB : !main.bufferA) ? 1.0 : 0.74;
+    }
+    if (main.type === 'mixer' || main.type === 'stacker') {
       return 1.0;
     }
     return 0.74;
@@ -3459,8 +3529,9 @@ export class ShapezEngine {
       if (nb.type === 'storage') {
         return (nb.role === 'front' || nb.role === 'front-right') && nb.dir === towardDir;
       }
-      return (nb.type === 'cutter' || nb.type === 'balancer' || nb.type === 'filter') && nb.dir === towardDir;
+      return (nb.type === 'cutter' || nb.type === 'balancer' || nb.type === 'filter' || isPainterType(nb.type)) && nb.dir === towardDir;
     }
+    if (isPainterType(nb.type)) return false;
     if (nb.type === 'balancer_splitter') {
       return towardDir !== getBackDir(nb.dir);
     }
@@ -3685,12 +3756,16 @@ export class ShapezEngine {
     }
 
     // 허브로 직접 출력하는 기계도 연결 벨트 슈트 표시
-    if (b.type !== 'trash' && (!b.isSecondary || b.type === 'cutter' || b.type === 'balancer')) {
-      const hx = b.tx + DIR_DX[b.dir];
-      const hy = b.ty + DIR_DY[b.dir];
-      if (this.isHubTile(hx, hy)) {
-        const extIn = b.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
-        drawStub(b.dir, tilePx * 0.16, extIn);
+    if (b.type !== 'trash' && (!b.isSecondary || b.type === 'cutter' || b.type === 'balancer' || isPainterType(b.type))) {
+      if (isPainterType(b.type) && !b.isSecondary) {
+        // 주 타일은 출력 포트가 아님
+      } else {
+        const hx = b.tx + DIR_DX[b.dir];
+        const hy = b.ty + DIR_DY[b.dir];
+        if (this.isHubTile(hx, hy)) {
+          const extIn = b.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
+          drawStub(b.dir, tilePx * 0.16, extIn);
+        }
       }
     }
   }
@@ -3714,6 +3789,16 @@ export class ShapezEngine {
         ctx.fillText(String(b.storedCount), cx, cy + tilePx * 0.36);
         ctx.restore();
       }
+      return;
+    }
+
+    if (isPainterType(b.type)) {
+      const cx = sx + (DIR_DX[b.dir] * tilePx) / 2 + tilePx / 2;
+      const cy = sy + (DIR_DY[b.dir] * tilePx) / 2 + tilePx / 2;
+      drawBuildingGraphic(ctx, b.type, cx, cy, tilePx, {
+        dir: b.dir,
+        selected: isSelected
+      });
       return;
     }
 
