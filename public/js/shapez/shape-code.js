@@ -187,19 +187,23 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
   if (!code) return;
   if (isColorItem(code)) {
     const col = SHAPE_COLORS[getColorFromItem(code)] || SHAPE_COLORS.u;
-    const r = size * 0.34;
+    const r = size * 0.25;
+    const blobs = [
+      { x: -size * 0.14, y: -size * 0.14 },
+      { x: -size * 0.04, y: size * 0.15 },
+      { x: size * 0.16, y: -size * 0.01 }
+    ];
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.15);
-    ctx.bezierCurveTo(r * 0.9, -r * 0.2, r * 0.95, r * 0.75, 0, r * 0.95);
-    ctx.bezierCurveTo(-r * 0.95, r * 0.75, -r * 0.9, -r * 0.2, 0, -r * 1.15);
-    ctx.closePath();
     ctx.fillStyle = col;
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.5, size * 0.08);
-    ctx.strokeStyle = '#334155';
-    ctx.stroke();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(1.4, size * 0.068);
+    blobs.forEach((b) => {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
     ctx.restore();
     return;
   }
