@@ -499,7 +499,7 @@ export class ShapezEngine {
 
     this.camX = 0;
     this.camY = 0;
-    this.zoom = 1.2;
+    this.zoom = 1.6;
 
     this.activeTool = 'select';
     this.placeDir = 0; // 기본 위쪽 (상단 독 아이콘 정방향과 일치)
@@ -719,7 +719,7 @@ export class ShapezEngine {
   centerCamera() {
     this.camX = 0;
     this.camY = 0;
-    this.zoom = 1.2;
+    this.zoom = 1.6;
   }
 
   adjustZoom(delta) {
@@ -3001,12 +3001,21 @@ export class ShapezEngine {
       const { tx, ty } = this.tutorialHighlightTile;
       const hx = toScreenX(tx);
       const hy = toScreenY(ty);
-      const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 5.2);
+      const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 6.5);
+      const rad = Math.max(4, tilePx * 0.14);
       ctx.save();
-      ctx.fillStyle = `rgba(34, 197, 94, ${0.16 + pulse * 0.16})`;
-      ctx.strokeStyle = '#22c55e';
-      ctx.lineWidth = Math.max(2, tilePx * 0.06);
-      roundRectPath(ctx, hx + 2, hy + 2, tilePx - 4, tilePx - 4, Math.max(4, tilePx * 0.12));
+      // 바깥으로 번지는 펄스 글로우 테두리
+      const spread = 2 + pulse * Math.max(3, tilePx * 0.09);
+      ctx.strokeStyle = `rgba(74, 222, 128, ${(1 - pulse) * 0.65})`;
+      ctx.lineWidth = Math.max(2, tilePx * 0.055);
+      roundRectPath(ctx, hx - spread, hy - spread, tilePx + spread * 2, tilePx + spread * 2, rad + spread * 0.4);
+      ctx.stroke();
+
+      // 메인 초록색 깜빡임(블링크/펄스) 채우기 & 테두리
+      ctx.fillStyle = `rgba(34, 197, 94, ${0.12 + pulse * 0.28})`;
+      ctx.strokeStyle = `rgba(34, 197, 94, ${0.5 + pulse * 0.5})`;
+      ctx.lineWidth = Math.max(2.5, tilePx * (0.06 + pulse * 0.05));
+      roundRectPath(ctx, hx + 2, hy + 2, tilePx - 4, tilePx - 4, rad);
       ctx.fill();
       ctx.stroke();
       ctx.restore();

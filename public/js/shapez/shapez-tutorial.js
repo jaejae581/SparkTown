@@ -93,7 +93,7 @@ export class ShapezTutorial {
     this.stepIndex = 0;
     this.active = false;
     this.isReplay = false;
-    this.baseExtractors = 0;
+    this.targetTile = null;
     this.baseDelivered = 0;
     this.rafId = null;
     this.startTime = performance.now();
@@ -138,7 +138,6 @@ export class ShapezTutorial {
     }
 
     this.isReplay = false;
-    this.baseExtractors = 0;
     this.baseDelivered = 0;
     this.stepIndex = countBuildingType(engine, 'extractor') > 0 ? 1 : 0;
     this.active = true;
@@ -157,7 +156,6 @@ export class ShapezTutorial {
       localStorage.removeItem(STORAGE_KEY);
     } catch {}
     this.isReplay = true;
-    this.baseExtractors = countBuildingType(engine, 'extractor');
     this.baseDelivered = getTotalDelivered(engine);
     this.stepIndex = 0;
     this.active = true;
@@ -205,16 +203,19 @@ export class ShapezTutorial {
     }
 
     if (this.stepIndex === 0) {
-      const curExtractors = countBuildingType(this.engine, 'extractor');
-      if (curExtractors < this.baseExtractors) {
-        this.baseExtractors = curExtractors;
+      if (!this.targetTile) {
+        this.targetTile = this.engine.findNearestResourceTile('CuCuCuCu');
+        this.engine.tutorialHighlightTile = this.targetTile;
       }
-      if (curExtractors > this.baseExtractors) {
-        this.stepIndex = 1;
-        this.baseDelivered = getTotalDelivered(this.engine);
-        this.startTime = performance.now();
-        this.lastDemoCycle = -1;
-        this.syncStepUI();
+      if (this.targetTile) {
+        const placed = this.engine.buildings.get(`${this.targetTile.tx},${this.targetTile.ty}`);
+        if (placed && !placed.isSecondary && placed.type === 'extractor') {
+          this.stepIndex = 1;
+          this.baseDelivered = getTotalDelivered(this.engine);
+          this.startTime = performance.now();
+          this.lastDemoCycle = -1;
+          this.syncStepUI();
+        }
       }
       return;
     }
@@ -245,8 +246,9 @@ export class ShapezTutorial {
     }
 
     if (this.engine) {
-      this.engine.tutorialHighlightTile =
+      this.targetTile =
         step.id === 'extractor' ? this.engine.findNearestResourceTile('CuCuCuCu') : null;
+      this.engine.tutorialHighlightTile = this.targetTile;
     }
     this.resetMiniEngineForStep();
     this.onUpdateDock?.();
@@ -380,6 +382,7 @@ export class ShapezTutorial {
         const placed = t >= 0.62;
         m.activeTool = snapped ? 'extractor' : 'select';
         m.hoverTile = snapped ? { tx: -5, ty: 3 } : null;
+        m.tutorialHighlightTile = placed ? null : { tx: -5, ty: 3 };
 
         if (placed && !this.extractorPlacedInCycle) {
           m.placeBuildingInternal(-5, 3, 'extractor', 0, true);
