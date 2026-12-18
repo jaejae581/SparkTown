@@ -165,7 +165,7 @@ export class ShapezUnlockModal {
       // 3) 우측: 한쪽만 벨트 + 다른쪽 비움 (막혀서 작동 멈춤!)
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 0.96;
+      m.zoom = 1.28;
 
       // 1. 좌측 절단기 (-5, 1)
       m.placeBuildingInternal(-5, 1, 'cutter', 0, true);
@@ -204,7 +204,7 @@ export class ShapezUnlockModal {
       // 3) 우측: 동그라미+네모 2줄 입력 → 1줄 병합
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 0.96;
+      m.zoom = 1.28;
 
       // 1. 좌측 분배기 (-5, 1)
       m.placeBuildingInternal(-5, 1, 'balancer', 0, true);
@@ -244,6 +244,7 @@ export class ShapezUnlockModal {
     if (this.demoType === 'rotator' || this.demoType === 'rotator_ccw' || this.demoType === 'rotator_180') {
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 1.35;
       m.placeBuildingInternal(0, 1, this.demoType, 0, true);
       placeLine(0, 6, 2, 0);
       placeLine(0, 0, -5, 0);
@@ -256,24 +257,26 @@ export class ShapezUnlockModal {
     if (this.demoType === 'tunnel') {
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 1.3;
       placeLine(0, 6, 3, 0);
-      m.placeBuildingInternal(0, 2, 'tunnel', 0, true);
-      placeHLine(-6, 6, 0, 1);
-      m.placeBuildingInternal(7, 0, 'trash', 0, true);
-      m.placeBuildingInternal(0, -2, 'tunnel', 0, true);
+      m.placeBuildingInternal(0, 2, 'tunnel', 0, true, { tunnelKind: 'entry' });
+      placeHLine(-8, 7, 0, 1);
+      m.placeBuildingInternal(8, 0, 'trash', 0, true);
+      m.placeBuildingInternal(0, -2, 'tunnel', 0, true, { tunnelKind: 'exit' });
       placeLine(0, -3, -5, 0);
       m.placeBuildingInternal(0, -6, 'trash', 0, true);
       this.feeders = [
         { tx: 0, ty: 6, code: 'CuCuCuCu' },
-        { tx: -6, ty: 0, code: 'RuRuRuRu' }
+        { tx: -8, ty: 0, code: 'RuRuRuRu' }
       ];
-      this.prewarmDemo(1.5);
+      this.prewarmDemo(2.0);
       return;
     }
 
     if (this.demoType === 'painter') {
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 1.35;
       m.placeBuildingInternal(0, 1, 'painter', 0, true);
       placeLine(0, 6, 2, 0);
       placeLine(0, 0, -5, 0);
@@ -290,6 +293,7 @@ export class ShapezUnlockModal {
     if (this.demoType === 'mixer') {
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 1.35;
       m.placeBuildingInternal(0, 1, 'mixer', 0, true);
       placeLine(0, 6, 2, 0);
       placeLine(0, 0, -5, 0);
@@ -306,6 +310,7 @@ export class ShapezUnlockModal {
     if (this.demoType === 'stacker') {
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 1.35;
       m.placeBuildingInternal(0, 1, 'stacker', 0, true);
       placeLine(0, 6, 2, 0);
       placeLine(1, 6, 2, 0);
