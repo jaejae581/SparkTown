@@ -1301,6 +1301,9 @@ export class ShapezEngine {
     }
     b.dir = nextDir;
     b.fromDir = getBackDir(nextDir);
+    if (b.type === 'tunnel') {
+      b.tunnelKind = this.findMatchingTunnelEntry(b.tx, b.ty, nextDir) ? 'exit' : 'entry';
+    }
     if (this.activeTool === b.type) {
       this.placeDir = nextDir;
     }
@@ -2958,11 +2961,7 @@ export class ShapezEngine {
         let hoverSpriteType = this.activeTool;
         let tunnelMatch = null;
         if (this.activeTool === 'tunnel') {
-          tunnelMatch = isSameRotateHover
-            ? hoverMain.tunnelKind === 'exit'
-              ? this.findMatchingTunnelEntry(pTx, pTy, pDir)
-              : null
-            : this.findMatchingTunnelEntry(pTx, pTy, pDir);
+          tunnelMatch = this.findMatchingTunnelEntry(pTx, pTy, pDir);
           hoverSpriteType = tunnelMatch ? 'tunnel_exit' : 'tunnel_entry';
         }
         if (tunnelMatch && canPlace) {
