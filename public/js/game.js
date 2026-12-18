@@ -10,6 +10,7 @@ import {
 } from './shop-items.js';
 import { ShapezEngine, getBuildingIconUrl } from './shapez/shapez-engine.js';
 import { ShapezTutorial } from './shapez/shapez-tutorial.js';
+import { ShapezUnlockModal } from './shapez/shapez-unlock-modal.js';
 import {
   DOCK_BUILDINGS,
   DIR_NAMES,
@@ -40,6 +41,7 @@ let dirty = false;
 let onStudentLogoutCallback = null;
 let shapezEngine = null;
 let shapezTutorial = null;
+let shapezUnlockModal = null;
 let armyEngine = null;
 let leftMode = 'town'; // 'town' | 'dungeon'
 let notebook = null;
@@ -762,6 +764,9 @@ export function startGameSession(sessionData, onLogout) {
         onUpdateDock: () => renderShapezDock()
       });
     }
+    if (!shapezUnlockModal) {
+      shapezUnlockModal = new ShapezUnlockModal();
+    }
     shapezEngine = new ShapezEngine(shapezCanvas, {
       onStateChange: () => {
         if (!session) return;
@@ -789,6 +794,7 @@ export function startGameSession(sessionData, onLogout) {
         flushSave();
         showToast(`허브 LV.${newLevel} 달성 · ${rewardText}`, 'success');
         shapezTutorial?.evaluate();
+        shapezUnlockModal?.show(newLevel - 1, newLevel, rewardText);
       },
       onRotateDir: () => {
         renderShapezDock();

@@ -3765,3 +3765,64 @@ button:disabled {
   background: #16a34a;
   color: #ffffff;
 }
+
+/* ====================================================
+   SHAPEZ 레벨업 해금 안내 모달 (DESIGN.md 준수)
+   ==================================================== */
+.unlock-modal-box {
+  width: min(460px, 92vw);
+}
+
+.unlock-done-badge {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #4ade80;
+}
+
+.unlock-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.unlock-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--primary-color);
+  word-break: keep-all;
+}
+
+.unlock-modal-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-main);
+  word-break: keep-all;
+}
+
+.unlock-preview-wrap {
+  width: 100%;
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.unlock-preview-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.unlock-modal-actions {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+
+.unlock-modal-actions > button {
+  min-width: 140px;
+}

@@ -651,6 +651,26 @@
     </div>
   </div>
 
+  <!-- 레벨업 건물 해금 안내 모달 -->
+  <div id="shapez-unlock-modal" class="modal-overlay hidden">
+    <div class="modal-box retro-window unlock-modal-box">
+      <div class="window-header">
+        <span id="unlock-modal-level" class="sys-tag tabular-nums">01 레벨</span>
+        <span class="unlock-done-badge">완료</span>
+      </div>
+      <div class="unlock-modal-body">
+        <h3 id="unlock-modal-title" class="unlock-modal-title">절단기 · 폐기통 해금</h3>
+        <p id="unlock-modal-desc" class="unlock-modal-desc"></p>
+        <div class="unlock-preview-wrap">
+          <canvas id="unlock-preview-canvas" class="unlock-preview-canvas" width="380" height="240"></canvas>
+        </div>
+        <div class="unlock-modal-actions">
+          <button type="button" id="btn-unlock-next" class="btn-sky">다음 레벨</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 토스트 컨테이너 -->
   <div id="toast-container" class="toast-container"></div>
 
