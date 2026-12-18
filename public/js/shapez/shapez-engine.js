@@ -2443,8 +2443,8 @@ export class ShapezEngine {
       if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
       if (b.type === 'belt') {
         this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'trash') {
-        this.drawTrashConnectors(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else {
+        this.drawMachineConnectors(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       }
     });
 
@@ -3054,28 +3054,47 @@ export class ShapezEngine {
     ctx.restore();
   }
 
-  drawTrashConnectors(ctx, b, sx, sy, tilePx) {
-    // 인접 기계 출력 포트와 바로 맞닿아 있을 때 기계·쓰레기통 하단에 연결 슈트 표시
-    const trackW = tilePx * 0.54;
+  drawMachineConnectors(ctx, b, sx, sy, tilePx) {
+    // 인접 기계(또는 허브) 입·출력 포트가 벨트 없이 바로 맞닿아 있을 때 연결 벨트 슈트 표시
+    const trackW = tilePx * 0.58;
     const half = tilePx / 2;
+    const railWidth = Math.max(1.8, tilePx * 0.045);
+    const drawStub = (dir, extOut, extIn) => {
+      const topY = -half - extOut;
+      const botY = -half + extIn;
+      ctx.save();
+      ctx.translate(sx + half, sy + half);
+      ctx.rotate((dir * Math.PI) / 2);
+      ctx.fillStyle = '#c4c8d0';
+      ctx.fillRect(-trackW / 2, topY, trackW, botY - topY);
+      ctx.strokeStyle = '#6b707c';
+      ctx.lineWidth = railWidth;
+      ctx.beginPath();
+      ctx.moveTo(-trackW / 2, topY);
+      ctx.lineTo(-trackW / 2, botY);
+      ctx.moveTo(trackW / 2, topY);
+      ctx.lineTo(trackW / 2, botY);
+      ctx.stroke();
+      ctx.restore();
+    };
+
     for (let d = 0; d < 4; d++) {
+      if (!this.acceptsMachineInputFrom(b, d)) continue;
       if (!this.hasFeederFrom(b.tx, b.ty, d)) continue;
       const nb = this.buildings.get(keyOf(b.tx + DIR_DX[d], b.ty + DIR_DY[d]));
       if (!nb || nb.type === 'belt') continue;
-      ctx.save();
-      ctx.translate(sx + half, sy + half);
-      ctx.rotate((d * Math.PI) / 2);
-      ctx.fillStyle = '#d2d6de';
-      ctx.fillRect(-trackW / 2, -half - tilePx * 0.14, trackW, tilePx * 0.36);
-      ctx.strokeStyle = '#a4acb8';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-trackW / 2, -half - tilePx * 0.14);
-      ctx.lineTo(-trackW / 2, -half + tilePx * 0.22);
-      ctx.moveTo(trackW / 2, -half - tilePx * 0.14);
-      ctx.lineTo(trackW / 2, -half + tilePx * 0.22);
-      ctx.stroke();
-      ctx.restore();
+      const extOut = nb.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
+      drawStub(d, extOut, tilePx * 0.22);
+    }
+
+    // 허브로 직접 출력하는 기계도 연결 벨트 슈트 표시
+    if (b.type !== 'trash' && (!b.isSecondary || b.type === 'cutter' || b.type === 'balancer')) {
+      const hx = b.tx + DIR_DX[b.dir];
+      const hy = b.ty + DIR_DY[b.dir];
+      if (this.isHubTile(hx, hy)) {
+        const extIn = b.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
+        drawStub(b.dir, tilePx * 0.16, extIn);
+      }
     }
   }
 
