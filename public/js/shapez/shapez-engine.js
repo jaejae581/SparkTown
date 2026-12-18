@@ -499,7 +499,7 @@ export class ShapezEngine {
 
     this.camX = 0;
     this.camY = 0;
-    this.zoom = 1.0;
+    this.zoom = 1.2;
 
     this.activeTool = 'select';
     this.placeDir = 0; // 기본 위쪽 (상단 독 아이콘 정방향과 일치)
@@ -719,7 +719,7 @@ export class ShapezEngine {
   centerCamera() {
     this.camX = 0;
     this.camY = 0;
-    this.zoom = 1.0;
+    this.zoom = 1.2;
   }
 
   adjustZoom(delta) {
@@ -996,6 +996,15 @@ export class ShapezEngine {
 
   // 결정적 자원 매장지 생성
   findNearestResourceTile(targetCode = 'CuCuCuCu') {
+    if (
+      targetCode === 'CuCuCuCu' &&
+      this.isTileUnlocked(-5, 3) &&
+      !this.buildings.has(keyOf(-5, 3)) &&
+      this.getResourceAt(-5, 3) === 'CuCuCuCu'
+    ) {
+      return { tx: -5, ty: 3 };
+    }
+
     let bestTop = null;
     let bestTopDist = Infinity;
     let bestAny = null;
@@ -1026,10 +1035,10 @@ export class ShapezEngine {
   getResourceAt(tx, ty) {
     if (this.isHubTile(tx, ty)) return null;
 
-    // 시작 16x16 구역 내 보장 자원
-    if (tx >= -6 && tx <= -4 && ty >= -5 && ty <= -3) return 'CuCuCuCu';
+    // 시작 16x16 구역 내 보장 자원 (왼쪽 아래: 원형 도형 CuCuCuCu)
+    if (tx >= -6 && tx <= -4 && ty >= 3 && ty <= 5) return 'CuCuCuCu';
     if (tx >= 3 && tx <= 5 && ty >= -5 && ty <= -3) return 'RuRuRuRu';
-    if (tx >= -6 && tx <= -4 && ty >= 3 && ty <= 5) return 'color:r';
+    if (tx >= -6 && tx <= -4 && ty >= -5 && ty <= -3) return 'color:r';
     if (tx >= 3 && tx <= 5 && ty >= 3 && ty <= 5) return 'color:g';
 
     // 외곽 구역: 4x4 블록 기반 패치 생성

@@ -1,7 +1,7 @@
-import { drawBuildingGraphic } from './shapez-engine.js';
-import { drawItemCached } from './shape-code.js';
+import { ShapezEngine, drawBuildingGraphic, getBuildingIconUrl } from './shapez-engine.js';
 
 const STORAGE_KEY = 'sparktown_shapez_tutorial_done';
+const BASE_TILE_PX = 48;
 
 const STEPS = [
   {
@@ -23,6 +23,25 @@ const STEPS = [
     showDoneBtn: true
   }
 ];
+
+const BELT_DEMO_PATH = [
+  { tx: -5, ty: 2, dir: 0 },
+  { tx: -5, ty: 1, dir: 0 },
+  { tx: -5, ty: 0, dir: 1 },
+  { tx: -4, ty: 0, dir: 1 },
+  { tx: -3, ty: 0, dir: 1 }
+];
+
+const tutorialImageCache = new Map();
+function getTutorialImage(src) {
+  let img = tutorialImageCache.get(src);
+  if (!img) {
+    img = new Image();
+    img.src = src;
+    tutorialImageCache.set(src, img);
+  }
+  return img;
+}
 
 function countBuildingType(engine, type) {
   if (!engine?.buildings) return 0;
@@ -70,6 +89,7 @@ export class ShapezTutorial {
 
     this.onUpdateDock = opts.onUpdateDock || null;
     this.engine = null;
+    this.miniEngine = this.canvas ? new ShapezEngine(this.canvas, {}) : null;
     this.stepIndex = 0;
     this.active = false;
     this.isReplay = false;
@@ -77,6 +97,10 @@ export class ShapezTutorial {
     this.baseDelivered = 0;
     this.rafId = null;
     this.startTime = performance.now();
+    this.lastFrameTime = performance.now();
+    this.lastDemoCycle = -1;
+    this.lastBeltCount = 0;
+    this.extractorPlacedInCycle = false;
 
     this.skipBtn?.addEventListener('click', () => this.complete());
     this.doneBtn?.addEventListener('click', () => this.complete());
@@ -108,7 +132,6 @@ export class ShapezTutorial {
       engine.hubProgress === 0 &&
       engine.buildings.size === 0;
 
-    // 공장이 완전히 비어있는 초기 상태면 무조건 튜토리얼 시작
     if (!isFreshFactory && (this.isDone() || engine.hubLevel > 1 || engine.hubProgress > 0)) {
       this.hide();
       return;
@@ -120,6 +143,8 @@ export class ShapezTutorial {
     this.stepIndex = countBuildingType(engine, 'extractor') > 0 ? 1 : 0;
     this.active = true;
     this.startTime = performance.now();
+    this.lastFrameTime = this.startTime;
+    this.lastDemoCycle = -1;
     this.cardEl.classList.remove('hidden');
     this.syncStepUI();
     this.startLoop();
@@ -137,6 +162,8 @@ export class ShapezTutorial {
     this.stepIndex = 0;
     this.active = true;
     this.startTime = performance.now();
+    this.lastFrameTime = this.startTime;
+    this.lastDemoCycle = -1;
     this.cardEl.classList.remove('hidden');
     this.syncStepUI();
     this.startLoop();
@@ -186,6 +213,7 @@ export class ShapezTutorial {
         this.stepIndex = 1;
         this.baseDelivered = getTotalDelivered(this.engine);
         this.startTime = performance.now();
+        this.lastDemoCycle = -1;
         this.syncStepUI();
       }
       return;
@@ -196,6 +224,7 @@ export class ShapezTutorial {
       if (curDelivered > this.baseDelivered) {
         this.stepIndex = 2;
         this.startTime = performance.now();
+        this.lastDemoCycle = -1;
         this.syncStepUI();
       }
     }
@@ -219,58 +248,73 @@ export class ShapezTutorial {
       this.engine.tutorialHighlightTile =
         step.id === 'extractor' ? this.engine.findNearestResourceTile('CuCuCuCu') : null;
     }
+    this.resetMiniEngineForStep();
     this.onUpdateDock?.();
+  }
+
+  resetMiniEngineForStep() {
+    if (!this.miniEngine || !this.canvas) return;
+    const m = this.miniEngine;
+    m.width = this.canvas.width;
+    m.height = this.canvas.height;
+    m.resetToInitial();
+    m.zoom = 0.68;
+    m.camX = -2.0 * BASE_TILE_PX;
+    m.camY = 1.35 * BASE_TILE_PX;
+    m.placeDir = 0;
+    m.activeTool = 'select';
+    m.hoverTile = null;
+    this.extractorPlacedInCycle = false;
+    this.lastBeltCount = 0;
+
+    if (STEPS[this.stepIndex]?.id === 'belt') {
+      m.placeBuildingInternal(-5, 3, 'extractor', 0, true);
+    }
+  }
+
+  tileToCanvasPos(tx, ty) {
+    const m = this.miniEngine;
+    const tilePx = BASE_TILE_PX * m.zoom;
+    return {
+      x: m.width / 2 + ((tx + 0.5) * tilePx - m.camX * m.zoom),
+      y: m.height / 2 + ((ty + 0.5) * tilePx - m.camY * m.zoom)
+    };
   }
 
   startLoop() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.lastFrameTime = performance.now();
     const loop = (now) => {
       if (!this.active) return;
-      this.renderPreview(now);
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+      this.lastFrameTime = now;
+      this.renderPreview(now, dt);
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);
   }
 
-  drawMiniGrid(ctx, w, h, cell) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = 0; x <= w; x += cell) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-    }
-    for (let y = 0; y <= h; y += cell) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-    }
-    ctx.stroke();
-  }
-
   drawMiniCursor(ctx, x, y, clicking = false) {
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x - 4, y - 3);
     if (clicking) ctx.scale(0.88, 0.88);
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = '#111528';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#111827';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'square';
+    ctx.lineJoin = 'miter';
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, 15);
-    ctx.lineTo(4, 11);
-    ctx.lineTo(8, 17);
-    ctx.lineTo(10.5, 15.8);
-    ctx.lineTo(6.5, 10);
-    ctx.lineTo(12, 10);
+    ctx.moveTo(4, 3);
+    ctx.lineTo(11, 20);
+    ctx.lineTo(13.5, 13.5);
+    ctx.lineTo(20, 11);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
 
-  drawMiniDock(ctx, w, activeTool, tapPulse) {
+  drawMiniDock(ctx, w, h, activeTool, tapPulse) {
     const dockW = 104;
     const dockH = 38;
     const dx = (w - dockW) / 2;
@@ -278,256 +322,199 @@ export class ShapezTutorial {
 
     ctx.save();
     ctx.fillStyle = 'rgba(148, 163, 184, 0.32)';
-    drawRoundedBox(ctx, dx, dy, dockW, dockH, 6);
+    drawRoundedBox(ctx, dx, dy, dockW, dockH, 8);
     ctx.fill();
 
     const tools = ['belt', 'extractor'];
     tools.forEach((id, idx) => {
       const bx = dx + 10 + idx * 46;
-      const by = dy + 4;
+      const by = dy + 3;
       if (activeTool === id) {
-        ctx.fillStyle = tapPulse ? 'rgba(34, 197, 94, 0.38)' : 'rgba(56, 189, 248, 0.35)';
-        drawRoundedBox(ctx, bx - 3, by - 2, 34, 34, 6);
+        ctx.fillStyle = tapPulse ? 'rgba(34, 197, 94, 0.4)' : 'rgba(56, 189, 248, 0.36)';
+        drawRoundedBox(ctx, bx - 3, by - 1, 36, 34, 6);
         ctx.fill();
       }
-      drawBuildingGraphic(ctx, id, bx + 14, by + 15, 24, { dir: 0, squareIcon: true });
+      const iconImg = getTutorialImage(getBuildingIconUrl(id, 30));
+      if (iconImg.complete && iconImg.naturalWidth > 0) {
+        ctx.drawImage(iconImg, bx + 2, by + 3, 26, 26);
+      } else {
+        drawBuildingGraphic(ctx, id, bx + 15, by + 16, 26, { dir: 0, squareIcon: true });
+      }
     });
     ctx.restore();
+    return {
+      beltX: dx + 25,
+      beltY: dy + 19,
+      extX: dx + 71,
+      extY: dy + 19
+    };
   }
 
-  drawMiniBeltSegment(ctx, x1, y1, x2, y2, cell, phase) {
-    const trackW = cell * 0.56;
-    ctx.save();
-    ctx.strokeStyle = '#c4c8d0';
-    ctx.lineWidth = trackW;
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#6b707c';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    if (x1 === x2) {
-      ctx.moveTo(x1 - trackW / 2, y1);
-      ctx.lineTo(x1 - trackW / 2, y2);
-      ctx.moveTo(x1 + trackW / 2, y1);
-      ctx.lineTo(x1 + trackW / 2, y2);
-    } else {
-      ctx.moveTo(x1, y1 - trackW / 2);
-      ctx.lineTo(x2, y1 - trackW / 2);
-      ctx.moveTo(x1, y1 + trackW / 2);
-      ctx.lineTo(x2, y1 + trackW / 2);
-    }
-    ctx.stroke();
-
-    // 이동 화살표
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    const ux = (x2 - x1) / (len || 1);
-    const uy = (y2 - y1) / (len || 1);
-    const ang = Math.atan2(uy, ux) + Math.PI / 2;
-    ctx.strokeStyle = '#7d8390';
-    ctx.lineWidth = 1.5;
-    for (let d = (phase * 18) % 18; d < len - 6; d += 18) {
-      const px = x1 + ux * d;
-      const py = y1 + uy * d;
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(ang);
-      ctx.beginPath();
-      ctx.moveTo(-4, 3);
-      ctx.lineTo(0, -2);
-      ctx.lineTo(4, 3);
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  renderPreview(now) {
-    if (!this.ctx || !this.canvas) return;
+  renderPreview(now, dt) {
+    if (!this.ctx || !this.canvas || !this.miniEngine) return;
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const cell = 44;
-    const t = ((now - this.startTime) % 3200) / 3200;
-
-    this.drawMiniGrid(ctx, w, h, cell);
-
     const stepId = STEPS[this.stepIndex]?.id;
 
-    if (stepId === 'extractor') {
-      // 원형 광맥 타일들 (윗줄 gy=2 위쪽은 빈 땅)
-      const ores = [
-        [1, 2], [2, 2], [3, 2],
-        [1, 3], [2, 3], [3, 3], [4, 3]
-      ];
-      ores.forEach(([gx, gy]) => {
-        const cx = gx * cell + cell / 2;
-        const cy = gy * cell + cell / 2;
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
-        ctx.fillRect(gx * cell + 1, gy * cell + 1, cell - 2, cell - 2);
-        drawItemCached(ctx, 'CuCuCuCu', cx, cy, cell * 0.56);
-      });
+    if (stepId === 'extractor' || stepId === 'belt') {
+      const dur = stepId === 'extractor' ? 3600 : 4800;
+      const elapsed = now - this.startTime;
+      const cycle = Math.floor(elapsed / dur);
+      const t = (elapsed % dur) / dur;
 
-      const targetGx = 2;
-      const targetGy = 2;
-      const targetX = targetGx * cell + cell / 2;
-      const targetY = targetGy * cell + cell / 2;
-      const dockExtX = w / 2 + 23;
-      const dockExtY = 27;
-
-      const selected = t > 0.22;
-      const placed = t > 0.62;
-      this.drawMiniDock(ctx, w, selected ? 'extractor' : null, t > 0.14 && t < 0.25);
-
-      if (selected && !placed) {
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
-        ctx.strokeStyle = '#22c55e';
-        ctx.lineWidth = 2;
-        ctx.fillRect(targetGx * cell + 2, targetGy * cell + 2, cell - 4, cell - 4);
-        ctx.strokeRect(targetGx * cell + 2, targetGy * cell + 2, cell - 4, cell - 4);
-        drawBuildingGraphic(ctx, 'extractor', targetX, targetY, cell, {
-          dir: 0,
-          ghostColor: '#22c55e'
-        });
+      if (cycle !== this.lastDemoCycle) {
+        this.lastDemoCycle = cycle;
+        this.resetMiniEngineForStep();
       }
 
-      if (placed) {
-        drawBuildingGraphic(ctx, 'extractor', targetX, targetY, cell, { dir: 0 });
-        const outP = Math.min(1, (t - 0.62) / 0.3);
-        drawItemCached(ctx, 'CuCuCuCu', targetX, targetY - outP * cell * 0.78, cell * 0.44);
-      }
+      const m = this.miniEngine;
 
-      let curX = dockExtX + 18;
-      let curY = dockExtY + 18;
-      if (t < 0.22) {
-        const p = Math.min(1, t / 0.16);
-        curX = dockExtX + (1 - p) * 28;
-        curY = dockExtY + (1 - p) * 26;
-      } else if (t < 0.62) {
-        const p = Math.min(1, (t - 0.22) / 0.32);
-        curX = dockExtX + (targetX - dockExtX) * p;
-        curY = dockExtY + (targetY - dockExtY) * p;
-      } else {
-        curX = targetX;
-        curY = targetY;
-      }
-      this.drawMiniCursor(ctx, curX, curY, (t > 0.16 && t < 0.23) || (t > 0.56 && t < 0.65));
-      return;
-    }
+      if (stepId === 'extractor') {
+        const targetPos = this.tileToCanvasPos(-5, 3);
+        const tilePx = BASE_TILE_PX * m.zoom;
 
-    if (stepId === 'belt') {
-      // 추출기 (1,3) + 허브 모서리 (우측 상단)
-      const extX = 1 * cell + cell / 2;
-      const extY = 3 * cell + cell / 2;
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.35)';
-      ctx.fillRect(1 * cell + 1, 3 * cell + 1, cell - 2, cell - 2);
-      drawItemCached(ctx, 'CuCuCuCu', extX, extY, cell * 0.54);
+        const selected = t > 0.2;
+        const moving = t >= 0.2 && t < 0.54;
+        const snapped = t >= 0.54 && t < 0.62;
+        const placed = t >= 0.62;
+        m.activeTool = snapped ? 'extractor' : 'select';
+        m.hoverTile = snapped ? { tx: -5, ty: 3 } : null;
 
-      const hubX = 5 * cell;
-      const hubY = 1 * cell;
-      ctx.fillStyle = '#3d4554';
-      ctx.strokeStyle = '#1e2430';
-      ctx.lineWidth = 2;
-      ctx.fillRect(hubX, hubY, cell * 2.2, cell * 2);
-      ctx.strokeRect(hubX, hubY, cell * 2.2, cell * 2);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 12px Pretendard, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('허브', hubX + cell * 1.1, hubY + cell * 1.05);
-
-      const cornerX = extX;
-      const cornerY = 1 * cell + cell / 2;
-      const selected = t > 0.16;
-      const dragged = t > 0.55;
-      this.drawMiniDock(ctx, w, selected ? 'belt' : null, t > 0.1 && t < 0.19);
-
-      if (selected && !dragged) {
-        const p = Math.min(1, Math.max(0, (t - 0.22) / 0.32));
-        ctx.strokeStyle = 'rgba(34, 197, 94, 0.7)';
-        ctx.lineWidth = cell * 0.48;
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(extX, extY - cell * 0.5);
-        if (p < 0.5) {
-          ctx.lineTo(extX, extY - cell * 0.5 - (extY - cell * 0.5 - cornerY) * (p * 2));
-        } else {
-          ctx.lineTo(cornerX, cornerY);
-          ctx.lineTo(cornerX + (hubX - cornerX) * ((p - 0.5) * 2), cornerY);
+        if (placed && !this.extractorPlacedInCycle) {
+          m.placeBuildingInternal(-5, 3, 'extractor', 0, true);
+          this.extractorPlacedInCycle = true;
         }
-        ctx.stroke();
-      }
 
-      if (dragged) {
-        const phase = (now / 420) % 1;
-        this.drawMiniBeltSegment(ctx, extX, extY - cell * 0.4, cornerX, cornerY, cell, phase);
-        this.drawMiniBeltSegment(ctx, cornerX - cell * 0.28, cornerY, hubX, cornerY, cell, phase);
+        m.update(dt);
+        m.render();
 
-        // 도형 2개 이동
-        [0, 0.5].forEach((off) => {
-          const mp = (phase * 0.5 + off) % 1;
-          let ix = cornerX;
-          let iy = cornerY;
-          if (mp < 0.4) {
-            iy = extY - cell * 0.4 - (extY - cell * 0.4 - cornerY) * (mp / 0.4);
-          } else {
-            ix = cornerX + (hubX - cornerX) * ((mp - 0.4) / 0.6);
-          }
-          drawItemCached(ctx, 'CuCuCuCu', ix, iy, cell * 0.44);
-        });
-      }
+        const dockPos = this.drawMiniDock(ctx, w, h, selected ? 'extractor' : null, t > 0.14 && t < 0.24);
 
-      drawBuildingGraphic(ctx, 'extractor', extX, extY, cell, { dir: 0 });
-
-      const dockBeltX = w / 2 - 23;
-      const dockBeltY = 27;
-      let curX = dockBeltX;
-      let curY = dockBeltY;
-      if (t < 0.22) {
-        curX = dockBeltX;
-        curY = dockBeltY;
-      } else if (t < 0.55) {
-        const p = (t - 0.22) / 0.33;
-        if (p < 0.5) {
-          curX = extX;
-          curY = extY - (extY - cornerY) * (p * 2);
+        let curX = dockPos.extX + 22;
+        let curY = dockPos.extY + 22;
+        if (t < 0.2) {
+          const p = Math.min(1, t / 0.16);
+          curX = dockPos.extX + (1 - p) * 24;
+          curY = dockPos.extY + (1 - p) * 24;
+        } else if (moving) {
+          const p = Math.min(1, (t - 0.2) / 0.34);
+          curX = dockPos.extX + (targetPos.x - dockPos.extX) * p;
+          curY = dockPos.extY + (targetPos.y - dockPos.extY) * p;
+          // 커서에 추출기가 붙어서 따라오는 모습
+          ctx.save();
+          ctx.globalAlpha = 0.72;
+          drawBuildingGraphic(ctx, 'extractor', curX, curY, tilePx, {
+            dir: 0,
+            ghostColor: '#22c55e'
+          });
+          ctx.restore();
         } else {
-          curX = cornerX + (hubX - cornerX) * ((p - 0.5) * 2);
-          curY = cornerY;
+          curX = targetPos.x;
+          curY = targetPos.y;
         }
-      } else {
-        curX = hubX - 10;
-        curY = cornerY + 14;
+        this.drawMiniCursor(ctx, curX, curY, (t > 0.15 && t < 0.22) || (t > 0.56 && t < 0.65));
+        return;
       }
-      this.drawMiniCursor(ctx, curX, curY, t > 0.22 && t < 0.55);
+
+      // 2단계: 실제 엔진 벨트 설치 + 도형 허브 납품
+      const selected = t > 0.15;
+      const dragStart = 0.22;
+      const dragEnd = 0.56;
+      const isDragging = t >= dragStart && t <= dragEnd;
+
+      if (selected && t < dragStart) {
+        m.activeTool = 'belt';
+        m.hoverTile = { tx: -5, ty: 2 };
+      } else if (isDragging) {
+        const p = (t - dragStart) / (dragEnd - dragStart);
+        const count = Math.min(BELT_DEMO_PATH.length, Math.floor(p * BELT_DEMO_PATH.length) + 1);
+        while (this.lastBeltCount < count) {
+          const seg = BELT_DEMO_PATH[this.lastBeltCount];
+          m.placeBuildingInternal(seg.tx, seg.ty, 'belt', seg.dir, true);
+          this.lastBeltCount += 1;
+        }
+        const curSeg = BELT_DEMO_PATH[Math.min(BELT_DEMO_PATH.length - 1, count - 1)];
+        m.activeTool = 'belt';
+        m.hoverTile = { tx: curSeg.tx, ty: curSeg.ty };
+      } else if (t > dragEnd) {
+        while (this.lastBeltCount < BELT_DEMO_PATH.length) {
+          const seg = BELT_DEMO_PATH[this.lastBeltCount];
+          m.placeBuildingInternal(seg.tx, seg.ty, 'belt', seg.dir, true);
+          this.lastBeltCount += 1;
+        }
+        m.activeTool = 'select';
+        m.hoverTile = null;
+      }
+
+      m.update(dt);
+      m.render();
+
+      const dockPos = this.drawMiniDock(ctx, w, selected ? 'belt' : null, t > 0.1 && t < 0.18);
+
+      const pStart = this.tileToCanvasPos(-5, 2);
+      const pEnd = this.tileToCanvasPos(-3, 0);
+      let curX = dockPos.beltX;
+      let curY = dockPos.beltY;
+      if (t < dragStart) {
+        const p = Math.min(1, Math.max(0, (t - 0.15) / (dragStart - 0.15)));
+        curX = dockPos.beltX + (pStart.x - dockPos.beltX) * p;
+        curY = dockPos.beltY + (pStart.y - dockPos.beltY) * p;
+      } else if (isDragging) {
+        const p = (t - dragStart) / (dragEnd - dragStart);
+        const fIdx = Math.min(BELT_DEMO_PATH.length - 1, p * (BELT_DEMO_PATH.length - 1));
+        const i0 = Math.floor(fIdx);
+        const i1 = Math.min(BELT_DEMO_PATH.length - 1, i0 + 1);
+        const frac = fIdx - i0;
+        const pos0 = this.tileToCanvasPos(BELT_DEMO_PATH[i0].tx, BELT_DEMO_PATH[i0].ty);
+        const pos1 = this.tileToCanvasPos(BELT_DEMO_PATH[i1].tx, BELT_DEMO_PATH[i1].ty);
+        curX = pos0.x + (pos1.x - pos0.x) * frac;
+        curY = pos0.y + (pos1.y - pos0.y) * frac;
+      } else {
+        curX = pEnd.x;
+        curY = pEnd.y;
+      }
+      this.drawMiniCursor(ctx, curX, curY, (t > 0.11 && t < 0.17) || isDragging);
       return;
     }
 
     // 3단계: 회전 & 두 손가락 제스처 시범
-    const cx = w * 0.34;
-    const cy = h * 0.56;
-    const dir = Math.floor(t * 4) % 4;
-    drawBuildingGraphic(ctx, 'belt', cx, cy, cell * 1.15, { dir });
-    this.drawMiniCursor(ctx, cx + 8, cy + 8, (t * 4) % 1 < 0.22);
-
-    // 우측: 두 손가락 이동/핀치 아이콘
-    const px = w * 0.72;
-    const py = h * 0.56;
-    const spread = 12 + Math.sin(t * Math.PI * 2) * 7;
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
+    const t = ((now - this.startTime) % 3200) / 3200;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(px - spread, py + spread * 0.4, 7, 0, Math.PI * 2);
-    ctx.arc(px + spread, py - spread * 0.4, 7, 0, Math.PI * 2);
+    for (let x = 0; x <= w; x += 40) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+    }
+    for (let y = 0; y <= h; y += 40) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+    }
+    ctx.stroke();
+
+    const cx = w * 0.32;
+    const cy = h * 0.48;
+    const dir = Math.floor(t * 4) % 4;
+    drawBuildingGraphic(ctx, 'extractor', cx, cy, 48, { dir });
+    this.drawMiniCursor(ctx, cx + 10, cy + 10, (t * 4) % 1 < 0.22);
+
+    const px = w * 0.72;
+    const py = h * 0.48;
+    const spread = 14 + Math.sin(t * Math.PI * 2) * 8;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(px - spread, py + spread * 0.4, 8, 0, Math.PI * 2);
+    ctx.arc(px + spread, py - spread * 0.4, 8, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.fillStyle = '#475569';
-    ctx.font = '700 10px Pretendard, sans-serif';
+    ctx.font = '700 12px Pretendard, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('탭 회전', cx, cy + 38);
-    ctx.fillText('두 손가락 이동·줌', px, py + 38);
+    ctx.fillText('탭 회전', cx, cy + 44);
+    ctx.fillText('두 손가락 이동·줌', px, py + 44);
   }
 }
