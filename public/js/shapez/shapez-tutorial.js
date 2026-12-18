@@ -32,6 +32,21 @@ function hasBuildingType(engine, type) {
   return false;
 }
 
+function drawRoundedBox(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
 export class ShapezTutorial {
   constructor(opts = {}) {
     this.cardEl = document.getElementById('shapez-tutorial-card');
@@ -70,14 +85,18 @@ export class ShapezTutorial {
 
   start(engine) {
     this.engine = engine;
-    if (!engine || !this.cardEl || this.isDone()) {
+    if (!engine || !this.cardEl) {
       this.hide();
       return;
     }
 
-    // 이미 허브가 진행됐거나 추출기+납품이 완료된 기존 유저면 생략
-    if (engine.hubLevel > 1 || engine.hubProgress > 0) {
-      this.markDone();
+    const isFreshFactory =
+      engine.hubLevel === 1 &&
+      engine.hubProgress === 0 &&
+      engine.buildings.size === 0;
+
+    // 공장이 완전히 비어있는 초기 상태면 무조건 튜토리얼 시작
+    if (!isFreshFactory && (this.isDone() || engine.hubLevel > 1 || engine.hubProgress > 0)) {
       this.hide();
       return;
     }
@@ -216,8 +235,7 @@ export class ShapezTutorial {
 
     ctx.save();
     ctx.fillStyle = 'rgba(148, 163, 184, 0.32)';
-    ctx.beginPath();
-    ctx.roundRect(dx, dy, dockW, dockH, 6);
+    drawRoundedBox(ctx, dx, dy, dockW, dockH, 6);
     ctx.fill();
 
     const tools = ['belt', 'extractor'];
@@ -226,8 +244,7 @@ export class ShapezTutorial {
       const by = dy + 4;
       if (activeTool === id) {
         ctx.fillStyle = tapPulse ? 'rgba(34, 197, 94, 0.38)' : 'rgba(56, 189, 248, 0.35)';
-        ctx.beginPath();
-        ctx.roundRect(bx - 3, by - 2, 34, 34, 6);
+        drawRoundedBox(ctx, bx - 3, by - 2, 34, 34, 6);
         ctx.fill();
       }
       drawBuildingGraphic(ctx, id, bx + 14, by + 15, 24, { dir: 0, squareIcon: true });
