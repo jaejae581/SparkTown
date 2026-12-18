@@ -65,44 +65,80 @@ export function getBuildingDef(id) {
   return BUILDINGS.find((b) => b.id === id) || null;
 }
 
-// Shapez 1 원본 허브 레벨 목표 (Lv.1~20 이후 동적 스케일링)
+// Shapez 1 원본 허브 레벨 목표 (Lv.1~26 공식 캠페인 + Lv.27+ 프리플레이)
 export const HUB_LEVELS = [
   { level: 1, shape: 'CuCuCuCu', count: 30, rewardText: '절단기 · 폐기통 해금' },
   { level: 2, shape: '----CuCu', count: 40, rewardText: '업그레이드 해금' },
   { level: 3, shape: 'RuRuRuRu', count: 70, rewardText: '분배기 해금' },
-  { level: 4, shape: 'RuRu----', count: 125, rewardText: '회전기 해금' },
+  { level: 4, shape: 'RuRu----', count: 70, rewardText: '회전기 해금' },
   { level: 5, shape: 'Cu----Cu', count: 170, rewardText: '터널 해금' },
   { level: 6, shape: 'Cu------', count: 270, rewardText: '색칠기 해금' },
-  { level: 7, shape: 'CrCrCrCr', count: 300, rewardText: '허브 등급 상승' },
+  { level: 7, shape: 'CrCrCrCr', count: 300, rewardText: '반시계 회전기 해금' },
   { level: 8, shape: 'RbRb----', count: 480, rewardText: '혼합기 해금' },
-  { level: 9, shape: 'CpCpCpCp', count: 600, rewardText: '허브 등급 상승' },
+  { level: 9, shape: 'CpCpCpCp', count: 600, rewardText: '콤팩트 병합기 해금' },
   { level: 10, shape: 'ScScScSc', count: 800, rewardText: '합성기 해금' },
-  { level: 11, shape: 'CgScScCg', count: 1000, rewardText: '허브 등급 상승' },
-  { level: 12, shape: 'CbCbCbRb:CwCwCwCw', count: 1000, rewardText: '허브 등급 상승' },
-  { level: 13, shape: 'RpRpRpRp:CwCwCwCw', count: 3800, rewardText: '허브 등급 상승' },
-  { level: 14, shape: '--Cg----:--Cr----', count: 4500, rewardText: '허브 등급 상승' },
-  { level: 15, shape: 'SrSrSrSr:CyCyCyCy', count: 10000, rewardText: '허브 등급 상승' },
-  { level: 16, shape: 'SrSrSrSr:CyCyCyCy:SwSwSwSw', count: 6000, rewardText: '허브 등급 상승' },
-  { level: 17, shape: 'CbRbRbCb:CwCwCwCw:WbWbWbWb', count: 20000, rewardText: '허브 등급 상승' },
-  { level: 18, shape: 'RuCw--Cw:----Ru--', count: 25000, rewardText: '허브 등급 상승' },
-  { level: 19, shape: 'CrCwCrCw:CwCrCwCr:CrCwCrCw:CwCrCwCr', count: 30000, rewardText: '허브 등급 상승' },
-  { level: 20, shape: 'CbCuCbCu:Sr------:--CrSrCr:CwCwCwCw', count: 40000, rewardText: '공장 마스터 달성' }
+  { level: 11, shape: 'CgScScCg', count: 1000, rewardText: '체인 추출기 해금' },
+  { level: 12, shape: 'CbCbCbRb:CwCwCwCw', count: 1000, rewardText: '청사진 해금' },
+  { level: 13, shape: 'RpRpRpRp:CwCwCwCw', count: 3800, rewardText: '터널 II 해금' },
+  { level: 14, shape: '--Cg----:--Cr----', count: 8, throughputOnly: true, rewardText: '벨트 판독기 해금' },
+  { level: 15, shape: 'SrSrSrSr:CyCyCyCy', count: 10000, rewardText: '저장고 해금' },
+  { level: 16, shape: 'SrSrSrSr:CyCyCyCy:SwSwSwSw', count: 6000, rewardText: '4분할 절단기 해금' },
+  { level: 17, shape: 'CbRbRbCb:CwCwCwCw:WbWbWbWb', count: 20000, rewardText: '이중 색칠기 해금' },
+  { level: 18, shape: 'Sg----Sg:CgCgCgCg:--CyCy--', count: 20000, rewardText: '회전기 (180°) 해금' },
+  { level: 19, shape: 'CpRpCp--:SwSwSwSw', count: 25000, rewardText: '콤팩트 분배기 해금' },
+  { level: 20, shape: 'RuCw--Cw:----Ru--', count: 25000, rewardText: '스위치 · 4중 색칠기 해금' },
+  { level: 21, shape: 'CrCwCrCw:CwCrCwCr:CrCwCrCw:CwCrCwCr', count: 25000, rewardText: '필터 해금' },
+  { level: 22, shape: 'Cg----Cr:Cw----Cw:Sy------:Cy----Cy', count: 25000, rewardText: '상수 신호 해금' },
+  { level: 23, shape: 'CcSyCcSy:SyCcSyCc:CcSyCcSy', count: 25000, rewardText: '디스플레이 해금' },
+  { level: 24, shape: 'CcRcCcRc:RwCwRwCw:Sr--Sw--:CyCyCyCy', count: 25000, rewardText: '논리 게이트 해금' },
+  { level: 25, shape: 'Rg--Rg--:CwRwCwRw:--Rg--Rg', count: 25000, rewardText: '가상 처리 해금' },
+  { level: 26, shape: 'CbCuCbCu:Sr------:--CrSrCr:CwCwCwCw', count: 50000, rewardText: '프리플레이 해금' }
 ];
+
+function seededFreeplayPick(seed, list) {
+  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  const frac = x - Math.floor(x);
+  return list[Math.floor(frac * list.length) % list.length];
+}
+
+function generateFreeplayShape(level) {
+  const layerCount = level <= 50 ? 2 : level <= 75 ? 3 : 4;
+  const shapes = ['C', 'R', 'S', 'W'];
+  const colors = level <= 35 ? ['r', 'g', 'b', 'y', 'p', 'c', 'w'] : ['r', 'g', 'b', 'y', 'p', 'c', 'w', 'u'];
+  const symPatterns = [
+    [[0, 1, 2, 3]],
+    [[0, 2], [1, 3]],
+    [[0, 1], [2, 3]],
+    [[0], [1], [2], [3]]
+  ];
+  const layers = [];
+  for (let l = 0; l < layerCount; l++) {
+    const quads = ['--', '--', '--', '--'];
+    const sym = seededFreeplayPick(level * 31 + l * 7, symPatterns);
+    sym.forEach((group, gIdx) => {
+      const sh = seededFreeplayPick(level * 97 + l * 19 + gIdx * 11, shapes);
+      const col = seededFreeplayPick(level * 131 + l * 23 + gIdx * 13, colors);
+      group.forEach((q) => {
+        quads[q] = `${sh}${col}`;
+      });
+    });
+    if (level > 75 && l === layerCount - 1 && (level + l) % 5 === 0) {
+      quads[(level * 3) % 4] = '--';
+    }
+    layers.push(quads.join(''));
+  }
+  return layers.join(':');
+}
 
 export function getHubGoal(level) {
   const lv = Math.max(1, Number(level) || 1);
   if (lv <= HUB_LEVELS.length) return HUB_LEVELS[lv - 1];
-  const cycle = [
-    'RuCw--Cw:----Ru--',
-    'CrCwCrCw:CwCrCwCr:CrCwCrCw:CwCrCwCr',
-    'CbCuCbCu:Sr------:--CrSrCr:CwCwCwCw',
-    'CbRbRbCb:CwCwCwCw:WbWbWbWb'
-  ];
   return {
     level: lv,
-    shape: cycle[(lv - 1) % cycle.length],
-    count: 40000 + (lv - HUB_LEVELS.length) * 10000,
-    rewardText: '공장 등급 상승'
+    shape: generateFreeplayShape(lv),
+    count: Math.min(200, 4 + Math.floor((lv - 27) * 2)),
+    throughputOnly: true,
+    rewardText: '프리플레이 등급 상승'
   };
 }
 
