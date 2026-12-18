@@ -400,7 +400,7 @@ export class ShapezUnlockModal {
       return;
     }
 
-    const feedInterval = this.demoType === 'balancer' ? 0.32 : 0.65;
+    const feedInterval = 0.65;
     this.feedTimer += dt;
     if (this.feedTimer >= feedInterval) {
       this.feedTimer = 0;

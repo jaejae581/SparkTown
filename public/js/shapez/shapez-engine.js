@@ -1635,7 +1635,9 @@ export class ShapezEngine {
           const it = b.items[i];
           const maxProg =
             i === 0 ? frontLimit : Math.max(0, b.items[i - 1].progress - spacing);
-          it.progress = Math.min(maxProg, it.progress + dt * beltSpeed);
+          if (it.progress < maxProg) {
+            it.progress = Math.min(maxProg, it.progress + dt * beltSpeed);
+          }
         }
         const front = b.items[0];
         if (front && front.progress >= 1.0) {
@@ -3410,7 +3412,7 @@ export class ShapezEngine {
     }
     if (main.type === 'balancer') {
       const slot = next.isSecondary ? 1 : 0;
-      return main.item || this.shouldYieldBalancerInput(main, slot, 0.95) ? 0.74 : 1.0;
+      return main.item || this.shouldYieldBalancerInput(main, slot, 0.7) ? 0.74 : 1.0;
     }
     if (
       main.type === 'balancer_merger' ||
