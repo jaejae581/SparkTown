@@ -1978,7 +1978,7 @@ export class ShapezEngine {
         : existing
       : null;
 
-    if (existingMain && existingMain.type === this.activeTool) {
+    if (existingMain && existingMain.type === this.activeTool && this.activeTool !== 'belt') {
       this.pointerMode = 'build';
       this.lastDragTile = { tx, ty };
       const beforeRotate = this.snapshotBuildings();
@@ -2618,7 +2618,10 @@ export class ShapezEngine {
           : null;
         const activeDef = getBuildingDef(this.activeTool);
         const isSameRotateHover = Boolean(
-          hoverMain && hoverMain.type === this.activeTool && activeDef?.rotatable
+          this.activeTool !== 'belt' &&
+            hoverMain &&
+            hoverMain.type === this.activeTool &&
+            activeDef?.rotatable
         );
 
         const pTx = isSameRotateHover ? hoverMain.tx : tx;
