@@ -113,6 +113,8 @@ const SPRITE_BUILDINGS = new Set([
   'rotator_ccw',
   'rotator_180',
   'tunnel',
+  'tunnel_entry',
+  'tunnel_exit',
   'painter',
   'mixer',
   'stacker',
@@ -653,12 +655,14 @@ export class ShapezEngine {
     const list = [];
     this.buildings.forEach((b) => {
       if (b.isSecondary) return;
-      list.push({
+      const row = {
         tx: b.tx,
         ty: b.ty,
         type: b.type,
         dir: b.dir
-      });
+      };
+      if (b.type === 'tunnel' && b.tunnelKind) row.tunnelKind = b.tunnelKind;
+      list.push(row);
     });
     return {
       hubLevel: this.hubLevel,
@@ -692,7 +696,9 @@ export class ShapezEngine {
     if (Array.isArray(state.buildings)) {
       state.buildings.forEach((item) => {
         if (item && item.type) {
-          this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true);
+          this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true, {
+            tunnelKind: item.tunnelKind
+          });
         }
       });
     }
@@ -751,7 +757,9 @@ export class ShapezEngine {
     const list = [];
     this.buildings.forEach((b) => {
       if (b.isSecondary) return;
-      list.push({ tx: b.tx, ty: b.ty, type: b.type, dir: b.dir });
+      const row = { tx: b.tx, ty: b.ty, type: b.type, dir: b.dir };
+      if (b.type === 'tunnel' && b.tunnelKind) row.tunnelKind = b.tunnelKind;
+      list.push(row);
     });
     list.sort((a, b) => (a.tx - b.tx) || (a.ty - b.ty));
     return list;
@@ -776,7 +784,7 @@ export class ShapezEngine {
 
     this.buildings.clear();
     snapshot.forEach((item) => {
-      if (this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true)) {
+      if (this.placeBuildingInternal(item.tx, item.ty, item.type, item.dir || 0, true, { tunnelKind: item.tunnelKind })) {
         const restored = this.buildings.get(keyOf(item.tx, item.ty));
         const saved = prevPayloads.get(`${item.tx},${item.ty},${item.type}`);
         if (restored && saved) {
@@ -1079,7 +1087,34 @@ export class ShapezEngine {
     return true;
   }
 
-  placeBuildingInternal(tx, ty, type, dir, silent = false) {
+  findMatchingTunnelEntry(tx, ty, dir) {
+    const backDir = getBackDir(dir);
+    for (let dist = 1; dist <= 5; dist++) {
+      const nx = tx + DIR_DX[backDir] * dist;
+      const ny = ty + DIR_DY[backDir] * dist;
+      const nb = this.buildings.get(keyOf(nx, ny));
+      if (nb && !nb.isSecondary && nb.type === 'tunnel' && nb.dir === dir) {
+        if (nb.tunnelKind === 'exit') return null;
+        return { entry: nb, dist };
+      }
+    }
+    return null;
+  }
+
+  findMatchingTunnelExit(tx, ty, dir) {
+    for (let dist = 1; dist <= 5; dist++) {
+      const nx = tx + DIR_DX[dir] * dist;
+      const ny = ty + DIR_DY[dir] * dist;
+      const nb = this.buildings.get(keyOf(nx, ny));
+      if (nb && !nb.isSecondary && nb.type === 'tunnel' && nb.dir === dir) {
+        if (nb.tunnelKind !== 'exit') return null;
+        return nb;
+      }
+    }
+    return null;
+  }
+
+  placeBuildingInternal(tx, ty, type, dir, silent = false, extraOpts = null) {
     if (this.isHubTile(tx, ty)) return false;
     if (!this.isTileUnlocked(tx, ty)) return false;
 
@@ -1151,11 +1186,35 @@ export class ShapezEngine {
       });
       this.buildings.set(keyOf(tx, ty), primary);
     } else {
+      let tunnelKind = extraOpts?.tunnelKind;
+      if (type === 'tunnel' && !tunnelKind) {
+        const match = !silent ? this.findMatchingTunnelEntry(tx, ty, dir) : null;
+        if (match) {
+          tunnelKind = 'exit';
+          // Smart Tunnels: 입구·출구 사이 일직선 동일 방향 벨트 자동 정리
+          if (match.dist > 1) {
+            const between = [];
+            for (let d = 1; d < match.dist; d++) {
+              const bx = match.entry.tx + DIR_DX[dir] * d;
+              const by = match.entry.ty + DIR_DY[dir] * d;
+              between.push({ bx, by, b: this.buildings.get(keyOf(bx, by)) });
+            }
+            const allSameBelts = between.every((it) => it.b && it.b.type === 'belt' && it.b.dir === dir);
+            if (allSameBelts) {
+              between.forEach((it) => this.removeBuildingAt(it.bx, it.by, true));
+            }
+          }
+        } else {
+          tunnelKind = 'entry';
+        }
+      }
+
       const b = {
         tx,
         ty,
         type,
         dir,
+        tunnelKind: type === 'tunnel' ? tunnelKind : undefined,
         item: null,
         items: type === 'belt' ? [] : null,
         progress: 0,
@@ -1342,6 +1401,7 @@ export class ShapezEngine {
     }
 
     if (target.type === 'tunnel') {
+      if (target.tunnelKind === 'exit') return false;
       if (fromDir !== getBackDir(target.dir)) return false;
       if (target.item) return false;
       this.spawnEnteringItem(tx, ty, fromDir, code);
@@ -1556,30 +1616,14 @@ export class ShapezEngine {
       }
 
       if (b.type === 'tunnel') {
-        if (!b.item) return;
+        if (b.tunnelKind === 'exit' || !b.item) return;
         b.progress = Math.min(1, b.progress + dt * beltSpeed);
         if (b.progress >= 1) {
-          // 최대 5칸 앞 같은 방향 터널 출구 탐색
-          let pushed = false;
-          for (let dist = 1; dist <= 5; dist++) {
-            const tx = b.tx + DIR_DX[b.dir] * dist;
-            const ty = b.ty + DIR_DY[b.dir] * dist;
-            const mate = this.buildings.get(keyOf(tx, ty));
-            if (mate && !mate.isSecondary && mate.type === 'tunnel' && mate.dir === b.dir) {
-              const outX = tx + DIR_DX[b.dir];
-              const outY = ty + DIR_DY[b.dir];
-              if (this.tryPushItem(outX, outY, getBackDir(b.dir), b.item)) {
-                b.item = null;
-                b.progress = 0;
-                pushed = true;
-              }
-              break;
-            }
-          }
-          if (!pushed) {
-            const nx = b.tx + DIR_DX[b.dir];
-            const ny = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+          const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
+          if (mate) {
+            const outX = mate.tx + DIR_DX[b.dir];
+            const outY = mate.ty + DIR_DY[b.dir];
+            if (this.tryPushItem(outX, outY, getBackDir(b.dir), b.item)) {
               b.item = null;
               b.progress = 0;
             }
@@ -2345,7 +2389,7 @@ export class ShapezEngine {
           d.items.forEach((it) => {
             const ntx = it.tx + d.dx;
             const nty = it.ty + d.dy;
-            if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true)) {
+            if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true, { tunnelKind: it.tunnelKind })) {
               newKeys.add(keyOf(ntx, nty));
             }
           });
@@ -2908,11 +2952,34 @@ export class ShapezEngine {
 
         ctx.save();
         ctx.globalAlpha = isSameRotateHover ? 0.45 : 0.78;
+        let hoverSpriteType = this.activeTool;
+        let tunnelMatch = null;
+        if (this.activeTool === 'tunnel') {
+          tunnelMatch = isSameRotateHover
+            ? hoverMain.tunnelKind === 'exit'
+              ? this.findMatchingTunnelEntry(pTx, pTy, pDir)
+              : null
+            : this.findMatchingTunnelEntry(pTx, pTy, pDir);
+          hoverSpriteType = tunnelMatch ? 'tunnel_exit' : 'tunnel_entry';
+        }
+        if (tunnelMatch && canPlace) {
+          const ex = toScreenX(tunnelMatch.entry.tx) + tilePx / 2;
+          const ey = toScreenY(tunnelMatch.entry.ty) + tilePx / 2;
+          ctx.save();
+          ctx.strokeStyle = '#22c55e';
+          ctx.lineWidth = Math.max(3, tilePx * 0.08);
+          ctx.setLineDash([tilePx * 0.16, tilePx * 0.12]);
+          ctx.beginPath();
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(cx, cy);
+          ctx.stroke();
+          ctx.restore();
+        }
         if (isFourTile(this.activeTool)) {
           const rDir = getRightDir(pDir);
           const ox = sx + ((DIR_DX[rDir] + DIR_DX[pDir]) * tilePx) / 2 + tilePx / 2;
           const oy = sy + ((DIR_DY[rDir] + DIR_DY[pDir]) * tilePx) / 2 + tilePx / 2;
-          drawBuildingGraphic(ctx, this.activeTool, ox, oy, tilePx, {
+          drawBuildingGraphic(ctx, hoverSpriteType, ox, oy, tilePx, {
             dir: pDir,
             ghostColor
           });
@@ -2920,12 +2987,12 @@ export class ShapezEngine {
           const rDir = getRightDir(pDir);
           const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
           const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-          drawBuildingGraphic(ctx, this.activeTool, ox, oy, tilePx, {
+          drawBuildingGraphic(ctx, hoverSpriteType, ox, oy, tilePx, {
             dir: pDir,
             ghostColor
           });
         } else {
-          drawBuildingGraphic(ctx, this.activeTool, cx, cy, tilePx, {
+          drawBuildingGraphic(ctx, hoverSpriteType, cx, cy, tilePx, {
             dir: pDir,
             ghostColor
           });
@@ -3089,11 +3156,13 @@ export class ShapezEngine {
     if (!targetTile) return false;
     if (targetTile.type === 'trash') return true;
     const backSide = getBackDir(targetTile.dir);
+    if (targetTile.type === 'tunnel') {
+      return targetTile.tunnelKind !== 'exit' && fromSide === backSide;
+    }
     if (
       targetTile.type === 'rotator' ||
       targetTile.type === 'rotator_ccw' ||
       targetTile.type === 'rotator_180' ||
-      targetTile.type === 'tunnel' ||
       targetTile.type === 'cutter' ||
       targetTile.type === 'reader' ||
       targetTile.type === 'filter' ||
@@ -3176,6 +3245,9 @@ export class ShapezEngine {
     }
     if (nb.type === 'balancer_splitter') {
       return towardDir !== getBackDir(nb.dir);
+    }
+    if (nb.type === 'tunnel') {
+      return nb.tunnelKind === 'exit' && nb.dir === towardDir;
     }
     if (nb.type === 'trash' || nb.type === 'storage' || nb.type === 'switch' || nb.type === 'display') return false;
     return nb.dir === towardDir;
@@ -3437,7 +3509,9 @@ export class ShapezEngine {
       return;
     }
 
-    drawBuildingGraphic(ctx, b.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+    const spriteType =
+      b.type === 'tunnel' ? (b.tunnelKind === 'exit' ? 'tunnel_exit' : 'tunnel_entry') : b.type;
+    drawBuildingGraphic(ctx, spriteType, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected
     });
