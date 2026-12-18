@@ -2455,7 +2455,31 @@ export class ShapezEngine {
 
     if (this.pointerMode === 'build' && this.lastDragTile) {
       if (tx === this.lastDragTile.tx && ty === this.lastDragTile.ty) return;
-      if (this.activeTool === 'extractor' || this.activeTool === 'trash') {
+      if (this.activeTool === 'belt') {
+        let cx = this.lastDragTile.tx;
+        let cy = this.lastDragTile.ty;
+        let guard = 0;
+        while ((cx !== tx || cy !== ty) && guard < 40) {
+          guard += 1;
+          const dx = tx - cx;
+          const dy = ty - cy;
+          let dir = this.placeDir;
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            dir = dx > 0 ? 1 : 3;
+          } else {
+            dir = dy > 0 ? 2 : 0;
+          }
+          const prevB = this.buildings.get(keyOf(cx, cy));
+          if (prevB && prevB.type === 'belt') {
+            prevB.dir = dir;
+          }
+          cx += DIR_DX[dir];
+          cy += DIR_DY[dir];
+          this.placeDir = dir;
+          this.callbacks.onRotateDir?.(dir);
+          this.placeBuildingInternal(cx, cy, 'belt', dir);
+        }
+      } else if (this.activeTool === 'extractor' || this.activeTool === 'trash') {
         this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
       }
       this.lastDragTile = { tx, ty };
