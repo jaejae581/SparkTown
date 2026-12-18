@@ -3404,8 +3404,13 @@ export class ShapezEngine {
     const chevronColor = opts.chevronColor || '#7d8390';
     const railWidth = Math.max(1.8, tilePx * 0.045);
 
-    // 실제로 입·출력 포트가 연결되는 기계 쪽으로만 벨트 끝을 알맞게 연장 (직선 + 90도 커브 모두 지원)
-    const extFront = !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir) ? tilePx * 0.16 : 0;
+    // 실제로 입·출력 포트가 연결되는 기계·허브 쪽으로만 벨트 끝을 알맞게 연장 (직선 + 90도 커브 모두 지원)
+    const nextIsHub = !opts.turn && this.isHubTile(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir]);
+    const extFront = nextIsHub
+      ? tilePx * 0.28
+      : !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir)
+        ? tilePx * 0.16
+        : 0;
     const inDir =
       turn === 'left' ? getLeftDir(b.dir) : turn === 'right' ? getRightDir(b.dir) : getBackDir(b.dir);
     const extIn = !opts.turn ? this.getBackMachineExtension(b.tx, b.ty, inDir, tilePx) : 0;
@@ -3654,12 +3659,14 @@ export class ShapezEngine {
       ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
     }
 
-    // 레벨 및 진행도 텍스트
-    ctx.fillStyle = '#e11d48';
-    ctx.font = `900 ${Math.max(10, Math.round(size * 0.085))}px Pretendard, sans-serif`;
-    ctx.textAlign = 'left';
+    // 빨간 책갈피 리본 안쪽 레벨 표기 (화이트 텍스트)
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`LV.${this.hubLevel}`, sx + size * 0.16, sy + size * 0.19);
+    ctx.font = `800 ${Math.max(8, Math.round(size * 0.055))}px Pretendard, sans-serif`;
+    ctx.fillText('LVL', sx + size * 0.198, sy + size * 0.145);
+    ctx.font = `900 ${Math.max(11, Math.round(size * 0.095))}px Pretendard, sans-serif`;
+    ctx.fillText(String(this.hubLevel), sx + size * 0.198, sy + size * 0.215);
 
     // 목표 도형 렌더링
     renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size * 0.45, size * 0.36);
