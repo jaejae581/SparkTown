@@ -1385,10 +1385,11 @@ export class ShapezEngine {
       if (!main) return false;
       if (main.type === 'balancer') {
         if (fromDir !== getBackDir(main.dir)) return false;
-        if (main.item) return false;
+        if (main.item || this.shouldYieldBalancerInput(main, 1, 0.99)) return false;
         this.spawnEnteringItem(tx, ty, fromDir, code);
         main.item = code;
         main.progress = 0;
+        main.inToggle = 0;
         return true;
       }
       if (main.type === 'painter') {
@@ -1443,11 +1444,12 @@ export class ShapezEngine {
 
     if (target.type === 'balancer') {
       if (fromDir !== getBackDir(target.dir)) return false;
-      if (target.item) return false;
+      if (target.item || this.shouldYieldBalancerInput(target, 0, 0.99)) return false;
       this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
+      target.inToggle = 1;
       return true;
     }
 
@@ -3406,8 +3408,11 @@ export class ShapezEngine {
     if (main.type === 'storage') {
       return (main.storedCount || 0) < 5000 ? 1.0 : 0.74;
     }
+    if (main.type === 'balancer') {
+      const slot = next.isSecondary ? 1 : 0;
+      return main.item || this.shouldYieldBalancerInput(main, slot, 0.95) ? 0.74 : 1.0;
+    }
     if (
-      main.type === 'balancer' ||
       main.type === 'balancer_merger' ||
       main.type === 'balancer_splitter' ||
       main.type === 'tunnel' ||
@@ -3426,6 +3431,20 @@ export class ShapezEngine {
       return 1.0;
     }
     return 0.74;
+  }
+
+  shouldYieldBalancerInput(main, slot, minProg = 0.95) {
+    if (!main || main.type !== 'balancer') return false;
+    const inToggle = main.inToggle || 0;
+    if (inToggle === slot) return false;
+    const otherX = slot === 0 ? main.secX : main.tx;
+    const otherY = slot === 0 ? main.secY : main.ty;
+    if (otherX === undefined || otherY === undefined) return false;
+    const backDir = getBackDir(main.dir);
+    const feeder = this.buildings.get(keyOf(otherX + DIR_DX[backDir], otherY + DIR_DY[backDir]));
+    if (!feeder || feeder.type !== 'belt' || feeder.dir !== main.dir) return false;
+    const front = feeder.items?.[0];
+    return Boolean(front && front.progress >= minProg);
   }
 
   hasFeederFrom(tx, ty, fromDir) {

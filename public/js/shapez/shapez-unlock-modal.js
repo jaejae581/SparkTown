@@ -231,14 +231,13 @@ export class ShapezUnlockModal {
       m.placeBuildingInternal(3, -6, 'trash', 0, true);
 
       this.feeders = [
-        { tx: -5, ty: 6, code: 'CuCuCuCu', phase: 0 },
-        { tx: -1, ty: 6, code: 'CuCuCuCu', phase: 0 },
-        { tx: 0, ty: 6, code: 'RuRuRuRu', phase: 1 },
-        { tx: 3, ty: 6, code: 'CuCuCuCu', phase: 0 },
-        { tx: 4, ty: 6, code: 'RuRuRuRu', phase: 1 }
+        { tx: -5, ty: 6, code: 'CuCuCuCu' },
+        { tx: -1, ty: 6, code: 'CuCuCuCu' },
+        { tx: 0, ty: 6, code: 'RuRuRuRu' },
+        { tx: 3, ty: 6, code: 'CuCuCuCu' },
+        { tx: 4, ty: 6, code: 'RuRuRuRu' }
       ];
-      this.feedPhase = 0;
-      this.prewarmDemo(1.8);
+      this.prewarmDemo(2.4);
       return;
     }
 
@@ -340,9 +339,7 @@ export class ShapezUnlockModal {
 
   feedItems() {
     if (!this.feeders?.length || !this.miniEngine) return;
-    this.feedPhase = ((this.feedPhase || 0) + 1) % 2;
     this.feeders.forEach((f) => {
-      if (f.phase !== undefined && f.phase !== this.feedPhase) return;
       const b = this.miniEngine.buildings.get(`${f.tx},${f.ty}`);
       if (b && b.type === 'belt') {
         if (!Array.isArray(b.items)) b.items = [];
@@ -403,7 +400,7 @@ export class ShapezUnlockModal {
       return;
     }
 
-    const feedInterval = this.demoType === 'balancer' ? 0.45 : 0.65;
+    const feedInterval = this.demoType === 'balancer' ? 0.32 : 0.65;
     this.feedTimer += dt;
     if (this.feedTimer >= feedInterval) {
       this.feedTimer = 0;
