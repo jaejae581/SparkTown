@@ -1413,10 +1413,18 @@ export class ShapezEngine {
       if (target.item || target.secItem) return false;
       if (fromDir !== getBackDir(target.dir)) return false;
       if (isColorItem(code)) return false;
-      const [rightHalf, leftHalf] = cutShape(code);
+      let oriented = code;
+      for (let i = 0; i < (4 - target.dir) % 4; i++) oriented = rotateShapeCW(oriented);
+      const [rightHalf, leftHalf] = cutShape(oriented);
+      let mainOut = leftHalf;
+      let secOut = rightHalf;
+      for (let i = 0; i < target.dir; i++) {
+        if (mainOut) mainOut = rotateShapeCW(mainOut);
+        if (secOut) secOut = rotateShapeCW(secOut);
+      }
       this.spawnEnteringItem(tx, ty, fromDir, code);
-      target.item = leftHalf;
-      target.secItem = rightHalf;
+      target.item = mainOut;
+      target.secItem = secOut;
       target.progress = 0;
       return true;
     }
