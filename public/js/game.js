@@ -941,6 +941,7 @@ export function initGameEvents() {
 
   const setDevHubLevel = (targetLv) => {
     if (!shapezEngine || !session) return;
+    const prevLv = shapezEngine.hubLevel;
     const parsed = Math.max(1, Math.floor(Number(targetLv) || 1));
     shapezEngine.hubLevel = parsed;
     shapezEngine.hubProgress = 0;
@@ -949,6 +950,10 @@ export function initGameEvents() {
     session.student.gameState.shapezState = shapezEngine.exportState();
     markDirty();
     flushSave();
+    if (parsed > prevLv) {
+      const completedGoal = getHubGoal(parsed - 1);
+      shapezUnlockModal?.show(parsed - 1, parsed, completedGoal.rewardText);
+    }
   };
   document.getElementById('btn-dev-prev-lv')?.addEventListener('click', () =>
     setDevHubLevel(shapezEngine ? shapezEngine.hubLevel - 1 : 1)
