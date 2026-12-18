@@ -350,7 +350,7 @@ export class ShapezTutorial {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
-    const cell = 34;
+    const cell = 44;
     const t = ((now - this.startTime) % 3200) / 3200;
 
     this.drawMiniGrid(ctx, w, h, cell);
@@ -358,7 +358,7 @@ export class ShapezTutorial {
     const stepId = STEPS[this.stepIndex]?.id;
 
     if (stepId === 'extractor') {
-      // 원형 광맥 타일들
+      // 원형 광맥 타일들 (윗줄 gy=2 위쪽은 빈 땅)
       const ores = [
         [1, 2], [2, 2], [3, 2],
         [1, 3], [2, 3], [3, 3], [4, 3]
@@ -371,8 +371,10 @@ export class ShapezTutorial {
         drawItemCached(ctx, 'CuCuCuCu', cx, cy, cell * 0.56);
       });
 
-      const targetX = 2 * cell + cell / 2;
-      const targetY = 3 * cell + cell / 2;
+      const targetGx = 2;
+      const targetGy = 2;
+      const targetX = targetGx * cell + cell / 2;
+      const targetY = targetGy * cell + cell / 2;
       const dockExtX = w / 2 + 23;
       const dockExtY = 27;
 
@@ -384,8 +386,8 @@ export class ShapezTutorial {
         ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
         ctx.strokeStyle = '#22c55e';
         ctx.lineWidth = 2;
-        ctx.fillRect(2 * cell + 2, 3 * cell + 2, cell - 4, cell - 4);
-        ctx.strokeRect(2 * cell + 2, 3 * cell + 2, cell - 4, cell - 4);
+        ctx.fillRect(targetGx * cell + 2, targetGy * cell + 2, cell - 4, cell - 4);
+        ctx.strokeRect(targetGx * cell + 2, targetGy * cell + 2, cell - 4, cell - 4);
         drawBuildingGraphic(ctx, 'extractor', targetX, targetY, cell, {
           dir: 0,
           ghostColor: '#22c55e'
@@ -395,7 +397,7 @@ export class ShapezTutorial {
       if (placed) {
         drawBuildingGraphic(ctx, 'extractor', targetX, targetY, cell, { dir: 0 });
         const outP = Math.min(1, (t - 0.62) / 0.3);
-        drawItemCached(ctx, 'CuCuCuCu', targetX, targetY - outP * cell * 0.72, cell * 0.44);
+        drawItemCached(ctx, 'CuCuCuCu', targetX, targetY - outP * cell * 0.78, cell * 0.44);
       }
 
       let curX = dockExtX + 18;
@@ -432,9 +434,9 @@ export class ShapezTutorial {
       ctx.fillRect(hubX, hubY, cell * 2.2, cell * 2);
       ctx.strokeRect(hubX, hubY, cell * 2.2, cell * 2);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '800 10px Pretendard, sans-serif';
+      ctx.font = '800 12px Pretendard, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('허브', hubX + 26, hubY + 38);
+      ctx.fillText('허브', hubX + cell * 1.1, hubY + cell * 1.05);
 
       const cornerX = extX;
       const cornerY = 1 * cell + cell / 2;

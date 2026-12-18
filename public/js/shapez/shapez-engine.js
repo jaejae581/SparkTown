@@ -996,21 +996,31 @@ export class ShapezEngine {
 
   // 결정적 자원 매장지 생성
   findNearestResourceTile(targetCode = 'CuCuCuCu') {
-    let best = null;
-    let bestDist = Infinity;
+    let bestTop = null;
+    let bestTopDist = Infinity;
+    let bestAny = null;
+    let bestAnyDist = Infinity;
     for (let ty = -8; ty <= 7; ty++) {
       for (let tx = -8; tx <= 7; tx++) {
         if (this.isHubTile(tx, ty) || !this.isTileUnlocked(tx, ty)) continue;
         if (this.buildings.has(keyOf(tx, ty))) continue;
         if (this.getResourceAt(tx, ty) !== targetCode) continue;
         const d = Math.abs(tx + 0.5) + Math.abs(ty + 0.5);
-        if (d < bestDist) {
-          bestDist = d;
-          best = { tx, ty };
+        const topIsClear =
+          !this.getResourceAt(tx, ty - 1) &&
+          !this.isHubTile(tx, ty - 1) &&
+          this.isTileUnlocked(tx, ty - 1);
+        if (topIsClear && d < bestTopDist) {
+          bestTopDist = d;
+          bestTop = { tx, ty };
+        }
+        if (d < bestAnyDist) {
+          bestAnyDist = d;
+          bestAny = { tx, ty };
         }
       }
     }
-    return best;
+    return bestTop || bestAny;
   }
 
   getResourceAt(tx, ty) {

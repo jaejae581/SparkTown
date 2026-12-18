@@ -3619,17 +3619,17 @@ button:disabled {
    ==================================================== */
 .shapez-tutorial-card {
   position: absolute;
-  left: 14px;
-  bottom: 14px;
-  width: 272px;
-  padding: 10px 12px;
+  left: 16px;
+  bottom: 16px;
+  width: 354px;
+  padding: 13px 15px;
   background: var(--surface-panel);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   z-index: 15;
 }
 
@@ -3672,7 +3672,7 @@ button:disabled {
 }
 
 .tutorial-desc {
-  font-size: 0.85rem;
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1.45;
   color: var(--text-main);
