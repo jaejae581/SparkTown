@@ -45,10 +45,29 @@ function hash2D(x, y) {
   return n - Math.floor(n);
 }
 
-const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'mixer', 'stacker']);
+const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'mixer', 'stacker', 'filter']);
 
 function isTwoTile(type) {
   return TWO_TILE_BUILDINGS.has(type);
+}
+
+function isFourTile(type) {
+  return type === 'storage';
+}
+
+function getExtraTileOffsets(type, dir) {
+  const rDir = getRightDir(dir);
+  if (isTwoTile(type)) {
+    return [{ dx: DIR_DX[rDir], dy: DIR_DY[rDir], role: 'right' }];
+  }
+  if (isFourTile(type)) {
+    return [
+      { dx: DIR_DX[rDir], dy: DIR_DY[rDir], role: 'right' },
+      { dx: DIR_DX[dir], dy: DIR_DY[dir], role: 'front' },
+      { dx: DIR_DX[rDir] + DIR_DX[dir], dy: DIR_DY[rDir] + DIR_DY[dir], role: 'front-right' }
+    ];
+  }
+  return [];
 }
 
 function getRightDir(dir) {
@@ -91,6 +110,11 @@ const SPRITE_BUILDINGS = new Set([
   'painter',
   'mixer',
   'stacker',
+  'storage',
+  'reader',
+  'switch',
+  'filter',
+  'display',
   'trash'
 ]);
 const buildingSprites = new Map();
@@ -127,7 +151,10 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     if (img && wSrc > 0 && hSrc > 0) {
       let dw = s;
       let dh = s;
-      if (isTwoTile(type) && !opts.squareIcon) {
+      if (isFourTile(type) && !opts.squareIcon) {
+        dw = s * 2;
+        dh = s * 2;
+      } else if (isTwoTile(type) && !opts.squareIcon) {
         dw = s * 2;
         dh = dw * (hSrc / wSrc);
       } else {
@@ -1014,10 +1041,10 @@ export class ShapezEngine {
     return;
   }
 
-    if (isTwoTile(type)) {
-      const rDir = getRightDir(dir);
-      const sx = tx + DIR_DX[rDir];
-      const sy = ty + DIR_DY[rDir];
+    const extras = getExtraTileOffsets(type, dir);
+    for (const off of extras) {
+      const sx = tx + off.dx;
+      const sy = ty + off.dy;
       if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
       const sk = keyOf(sx, sy);
       if (!ignoreKeys?.has(sk) && this.buildings.has(sk)) return false;
@@ -1046,15 +1073,22 @@ export class ShapezEngine {
       this.removeBuildingAt(tx, ty, true);
     }
 
-    if (isTwoTile(type)) {
-      const rDir = getRightDir(dir);
-      const sx = tx + DIR_DX[rDir];
-      const sy = ty + DIR_DY[rDir];
-      if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
-      if (this.buildings.has(keyOf(sx, sy))) {
-        this.removeBuildingAt(sx, sy, true);
+    const extras = getExtraTileOffsets(type, dir);
+    if (extras.length > 0) {
+      for (const off of extras) {
+        const sx = tx + off.dx;
+        const sy = ty + off.dy;
+        if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
+      }
+      for (const off of extras) {
+        const sx = tx + off.dx;
+        const sy = ty + off.dy;
+        if (this.buildings.has(keyOf(sx, sy))) {
+          this.removeBuildingAt(sx, sy, true);
+        }
       }
 
+      const secTiles = [];
       const primary = {
         tx,
         ty,
@@ -1065,22 +1099,30 @@ export class ShapezEngine {
         secItem: null,
         bufferA: null,
         bufferB: null,
+        storedShape: null,
+        storedCount: 0,
         toggle: 0,
         cooldown: 0,
-        secX: sx,
-        secY: sy
+        secX: tx + extras[0].dx,
+        secY: ty + extras[0].dy,
+        secTiles
       };
-      const secondary = {
-        tx: sx,
-        ty: sy,
-        type,
-        dir,
-        isSecondary: true,
-        mainX: tx,
-        mainY: ty
-      };
+      extras.forEach((off) => {
+        const sx = tx + off.dx;
+        const sy = ty + off.dy;
+        secTiles.push({ x: sx, y: sy, role: off.role });
+        this.buildings.set(keyOf(sx, sy), {
+          tx: sx,
+          ty: sy,
+          type,
+          dir,
+          role: off.role,
+          isSecondary: true,
+          mainX: tx,
+          mainY: ty
+        });
+      });
       this.buildings.set(keyOf(tx, ty), primary);
-      this.buildings.set(keyOf(sx, sy), secondary);
     } else {
       const b = {
         tx,
@@ -1093,6 +1135,9 @@ export class ShapezEngine {
         fromDir: getBackDir(dir),
         bufferA: null,
         bufferB: null,
+        rate: 0,
+        rateAccum: 0,
+        rateTimer: 0,
         toggle: 0,
         cooldown: 0
       };
@@ -1109,18 +1154,16 @@ export class ShapezEngine {
     const k = keyOf(tx, ty);
     const b = this.buildings.get(k);
     if (!b) return false;
-    if (b.isSecondary) {
-      const main = this.buildings.get(keyOf(b.mainX, b.mainY));
-      if (main) {
-        this.buildings.delete(keyOf(main.tx, main.ty));
+    const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
+    if (main) {
+      if (Array.isArray(main.secTiles)) {
+        main.secTiles.forEach((st) => this.buildings.delete(keyOf(st.x, st.y)));
+      } else if (main.secX !== undefined) {
+        this.buildings.delete(keyOf(main.secX, main.secY));
       }
-      this.buildings.delete(k);
-    } else {
-      if (isTwoTile(b.type) && b.secX !== undefined) {
-        this.buildings.delete(keyOf(b.secX, b.secY));
-      }
-      this.buildings.delete(k);
+      this.buildings.delete(keyOf(main.tx, main.ty));
     }
+    this.buildings.delete(k);
     if (!silent) {
       this.callbacks.onStateChange?.();
     }
@@ -1139,13 +1182,21 @@ export class ShapezEngine {
     if (!def?.rotatable) return false;
     const before = this.snapshotBuildings();
     const nextDir = (b.dir + 1) % 4;
-    if (isTwoTile(b.type)) {
-      const rDir = getRightDir(nextDir);
-      const sx = b.tx + DIR_DX[rDir];
-      const sy = b.ty + DIR_DY[rDir];
-      if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
-      const blocker = this.buildings.get(keyOf(sx, sy));
-      if (blocker && !(sx === b.secX && sy === b.secY)) return false;
+    const nextExtras = getExtraTileOffsets(b.type, nextDir);
+    if (nextExtras.length > 0) {
+      const ownKeys = new Set([keyOf(b.tx, b.ty)]);
+      if (Array.isArray(b.secTiles)) {
+        b.secTiles.forEach((st) => ownKeys.add(keyOf(st.x, st.y)));
+      } else if (b.secX !== undefined) {
+        ownKeys.add(keyOf(b.secX, b.secY));
+      }
+      for (const off of nextExtras) {
+        const sx = b.tx + off.dx;
+        const sy = b.ty + off.dy;
+        if (this.isHubTile(sx, sy) || !this.isTileUnlocked(sx, sy)) return false;
+        const sk = keyOf(sx, sy);
+        if (this.buildings.has(sk) && !ownKeys.has(sk)) return false;
+      }
 
       const wasSelected = this.selectedKeys.has(keyOf(b.tx, b.ty));
       const ok = this.placeBuildingInternal(b.tx, b.ty, b.type, nextDir, true);
@@ -1225,6 +1276,15 @@ export class ShapezEngine {
         main.bufferB = code;
         return true;
       }
+      if (main.type === 'storage' && target.role === 'right') {
+        if (fromDir !== getBackDir(main.dir)) return false;
+        if ((main.storedCount || 0) >= 5000) return false;
+        if (main.storedShape && main.storedShape !== code) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
+        main.storedShape = code;
+        main.storedCount = (main.storedCount || 0) + 1;
+        return true;
+      }
       return false;
     }
 
@@ -1261,6 +1321,29 @@ export class ShapezEngine {
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
+      return true;
+    }
+
+    if (target.type === 'storage') {
+      if (fromDir !== getBackDir(target.dir)) return false;
+      if ((target.storedCount || 0) >= 5000) return false;
+      if (target.storedShape && target.storedShape !== code) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.storedShape = code;
+      target.storedCount = (target.storedCount || 0) + 1;
+      return true;
+    }
+
+    if (target.type === 'reader' || target.type === 'filter') {
+      if (fromDir !== getBackDir(target.dir)) return false;
+      if (target.item) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.item = code;
+      target.progress = 0;
+      target.fromDir = fromDir;
+      if (target.type === 'reader') {
+        target.rateAccum = (target.rateAccum || 0) + 1;
+      }
       return true;
     }
 
@@ -1440,6 +1523,66 @@ export class ShapezEngine {
             if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
               b.item = null;
               b.progress = 0;
+            }
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'reader') {
+        b.rateTimer = (b.rateTimer || 0) + dt;
+        if (b.rateTimer >= 1.0) {
+          b.rate = Number(((b.rateAccum || 0) / b.rateTimer).toFixed(1));
+          b.rateAccum = 0;
+          b.rateTimer = 0;
+        }
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const nx = b.tx + DIR_DX[b.dir];
+          const ny = b.ty + DIR_DY[b.dir];
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            b.item = null;
+            b.progress = 0;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'filter') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const nx = b.tx + DIR_DX[b.dir];
+          const ny = b.ty + DIR_DY[b.dir];
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            b.item = null;
+            b.progress = 0;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'storage') {
+        if (!b.storedShape || (b.storedCount || 0) <= 0) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const rDir = getRightDir(b.dir);
+          const slots = b.toggle % 2 === 0 ? [0, 1] : [1, 0];
+          for (const slot of slots) {
+            const baseX = b.tx + DIR_DX[b.dir] + (slot === 1 ? DIR_DX[rDir] : 0);
+            const baseY = b.ty + DIR_DY[b.dir] + (slot === 1 ? DIR_DY[rDir] : 0);
+            const nx = baseX + DIR_DX[b.dir];
+            const ny = baseY + DIR_DY[b.dir];
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.storedShape)) {
+              b.storedCount -= 1;
+              if (b.storedCount <= 0) {
+                b.storedCount = 0;
+                b.storedShape = null;
+              }
+              b.progress = 0;
+              b.toggle = (b.toggle + 1) % 2;
+              break;
             }
           }
         }
@@ -2093,10 +2236,9 @@ export class ShapezEngine {
         const ignoreKeys = new Set();
         d.items.forEach((it) => {
           ignoreKeys.add(keyOf(it.tx, it.ty));
-          if (isTwoTile(it.type)) {
-            const rDir = getRightDir(it.dir);
-            ignoreKeys.add(keyOf(it.tx + DIR_DX[rDir], it.ty + DIR_DY[rDir]));
-          }
+          getExtraTileOffsets(it.type, it.dir).forEach((off) => {
+            ignoreKeys.add(keyOf(it.tx + off.dx, it.ty + off.dy));
+          });
         });
         const allValid = d.items.every((it) =>
           this.canPlaceAt(it.tx + d.dx, it.ty + d.dy, it.type, it.dir, ignoreKeys, false)
@@ -2256,7 +2398,9 @@ export class ShapezEngine {
       const b = this.buildings.get(k);
       if (!b) return;
       tiles.add(keyOf(b.tx, b.ty));
-      if (isTwoTile(b.type) && b.secX !== undefined) {
+      if (Array.isArray(b.secTiles)) {
+        b.secTiles.forEach((st) => tiles.add(keyOf(st.x, st.y)));
+      } else if (isTwoTile(b.type) && b.secX !== undefined) {
         tiles.add(keyOf(b.secX, b.secY));
       }
     });
@@ -2342,6 +2486,11 @@ export class ShapezEngine {
           railColor: ghostColor,
           chevronColor: ghostColor
         });
+      } else if (isFourTile(it.type)) {
+        const rDir = getRightDir(it.dir);
+        const ox = sx + ((DIR_DX[rDir] + DIR_DX[it.dir]) * tilePx) / 2 + tilePx / 2;
+        const oy = sy + ((DIR_DY[rDir] + DIR_DY[it.dir]) * tilePx) / 2 + tilePx / 2;
+        drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else if (isTwoTile(it.type)) {
         const rDir = getRightDir(it.dir);
         const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
@@ -2579,10 +2728,9 @@ export class ShapezEngine {
       const ignoreKeys = new Set();
       items.forEach((it) => {
         ignoreKeys.add(keyOf(it.tx, it.ty));
-        if (isTwoTile(it.type)) {
-          const rDir = getRightDir(it.dir);
-          ignoreKeys.add(keyOf(it.tx + DIR_DX[rDir], it.ty + DIR_DY[rDir]));
-        }
+        getExtraTileOffsets(it.type, it.dir).forEach((off) => {
+          ignoreKeys.add(keyOf(it.tx + off.dx, it.ty + off.dy));
+        });
       });
       this.drawGhostCluster(ctx, items, dx, dy, tilePx, toScreenX, toScreenY, '#ffd166', ignoreKeys);
       this.drawPenHoverCursor(ctx);
@@ -2634,15 +2782,21 @@ export class ShapezEngine {
 
         let canPlace = true;
         if (isSameRotateHover) {
-          if (isTwoTile(this.activeTool)) {
-            const nrDir = getRightDir(pDir);
-            const nsx = pTx + DIR_DX[nrDir];
-            const nsy = pTy + DIR_DY[nrDir];
-            const blocker = this.buildings.get(keyOf(nsx, nsy));
-            canPlace =
-              !this.isHubTile(nsx, nsy) &&
-              this.isTileUnlocked(nsx, nsy) &&
-              (!blocker || (nsx === hoverMain.secX && nsy === hoverMain.secY));
+          const nextExtras = getExtraTileOffsets(this.activeTool, pDir);
+          if (nextExtras.length > 0) {
+            const ownKeys = new Set([keyOf(hoverMain.tx, hoverMain.ty)]);
+            if (Array.isArray(hoverMain.secTiles)) {
+              hoverMain.secTiles.forEach((st) => ownKeys.add(keyOf(st.x, st.y)));
+            } else if (hoverMain.secX !== undefined) {
+              ownKeys.add(keyOf(hoverMain.secX, hoverMain.secY));
+            }
+            canPlace = nextExtras.every((off) => {
+              const nsx = pTx + off.dx;
+              const nsy = pTy + off.dy;
+              const sk = keyOf(nsx, nsy);
+              const blocker = this.buildings.get(sk);
+              return !this.isHubTile(nsx, nsy) && this.isTileUnlocked(nsx, nsy) && (!blocker || ownKeys.has(sk));
+            });
           }
         } else if (this.activeTool !== 'erase') {
           canPlace = this.canPlaceAt(pTx, pTy, this.activeTool, pDir);
@@ -2661,7 +2815,15 @@ export class ShapezEngine {
 
         ctx.save();
         ctx.globalAlpha = isSameRotateHover ? 0.45 : 0.78;
-        if (isTwoTile(this.activeTool)) {
+        if (isFourTile(this.activeTool)) {
+          const rDir = getRightDir(pDir);
+          const ox = sx + ((DIR_DX[rDir] + DIR_DX[pDir]) * tilePx) / 2 + tilePx / 2;
+          const oy = sy + ((DIR_DY[rDir] + DIR_DY[pDir]) * tilePx) / 2 + tilePx / 2;
+          drawBuildingGraphic(ctx, this.activeTool, ox, oy, tilePx, {
+            dir: pDir,
+            ghostColor
+          });
+        } else if (isTwoTile(this.activeTool)) {
           const rDir = getRightDir(pDir);
           const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
           const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
@@ -2676,8 +2838,13 @@ export class ShapezEngine {
           });
         }
 
-        // 입/출력 방향 화살표 (절단기: 뒤쪽 입력 1개 + 앞쪽 출력 2개 / 일반: 앞쪽 출력 1개)
-        if (this.activeTool !== 'erase' && this.activeTool !== 'trash') {
+        // 입/출력 방향 화살표
+        if (
+          this.activeTool !== 'erase' &&
+          this.activeTool !== 'trash' &&
+          this.activeTool !== 'switch' &&
+          this.activeTool !== 'display'
+        ) {
           const drawDirArrow = (ax, ay, fillCol) => {
             ctx.save();
             ctx.translate(ax, ay);
@@ -2696,7 +2863,19 @@ export class ShapezEngine {
             ctx.restore();
           };
 
-          if (isTwoTile(this.activeTool)) {
+          if (isFourTile(this.activeTool)) {
+            const rDir = getRightDir(pDir);
+            const sx2 = cx + DIR_DX[rDir] * tilePx;
+            const sy2 = cy + DIR_DY[rDir] * tilePx;
+            const fx1 = cx + DIR_DX[pDir] * tilePx;
+            const fy1 = cy + DIR_DY[pDir] * tilePx;
+            const fx2 = sx2 + DIR_DX[pDir] * tilePx;
+            const fy2 = sy2 + DIR_DY[pDir] * tilePx;
+            drawDirArrow(cx - DIR_DX[pDir] * tilePx * 0.68, cy - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+            drawDirArrow(sx2 - DIR_DX[pDir] * tilePx * 0.68, sy2 - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+            drawDirArrow(fx1 + DIR_DX[pDir] * tilePx * 0.68, fy1 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
+            drawDirArrow(fx2 + DIR_DX[pDir] * tilePx * 0.68, fy2 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
+          } else if (isTwoTile(this.activeTool)) {
             const rDir = getRightDir(pDir);
             const sx2 = cx + DIR_DX[rDir] * tilePx;
             const sy2 = cy + DIR_DY[rDir] * tilePx;
@@ -2706,8 +2885,8 @@ export class ShapezEngine {
               cy - DIR_DY[pDir] * tilePx * 0.68,
               '#38bdf8'
             );
-            // 보조 칸 뒤쪽 입력 (절단기 제외 2x1 건물)
-            if (this.activeTool !== 'cutter') {
+            // 보조 칸 뒤쪽 입력 (절단기·필터 제외 2x1 건물)
+            if (this.activeTool !== 'cutter' && this.activeTool !== 'filter') {
               drawDirArrow(
                 sx2 - DIR_DX[pDir] * tilePx * 0.68,
                 sy2 - DIR_DY[pDir] * tilePx * 0.68,
@@ -2720,8 +2899,8 @@ export class ShapezEngine {
               cy + DIR_DY[pDir] * tilePx * 0.68,
               '#4ade80'
             );
-            // 보조 칸 앞쪽 출력 (절단기·분배기)
-            if (this.activeTool === 'cutter' || this.activeTool === 'balancer') {
+            // 보조 칸 앞쪽 출력 (절단기·분배기·필터)
+            if (this.activeTool === 'cutter' || this.activeTool === 'balancer' || this.activeTool === 'filter') {
               drawDirArrow(
                 sx2 + DIR_DX[pDir] * tilePx * 0.68,
                 sy2 + DIR_DY[pDir] * tilePx * 0.68,
@@ -2817,8 +2996,17 @@ export class ShapezEngine {
     if (!targetTile) return false;
     if (targetTile.type === 'trash') return true;
     const backSide = getBackDir(targetTile.dir);
-    if (targetTile.type === 'rotator' || targetTile.type === 'tunnel' || targetTile.type === 'cutter') {
+    if (
+      targetTile.type === 'rotator' ||
+      targetTile.type === 'tunnel' ||
+      targetTile.type === 'cutter' ||
+      targetTile.type === 'reader' ||
+      targetTile.type === 'filter'
+    ) {
       return !targetTile.isSecondary && fromSide === backSide;
+    }
+    if (targetTile.type === 'storage') {
+      return (!targetTile.isSecondary || targetTile.role === 'right') && fromSide === backSide;
     }
     if (targetTile.type === 'balancer' || targetTile.type === 'mixer' || targetTile.type === 'stacker') {
       return fromSide === backSide;
@@ -2850,7 +3038,16 @@ export class ShapezEngine {
     if (!this.acceptsMachineInputFrom(next, fromDir)) return 0.72;
     const main = next.isSecondary ? this.buildings.get(keyOf(next.mainX, next.mainY)) : next;
     if (!main) return 0.72;
-    if (main.type === 'balancer' || main.type === 'tunnel' || main.type === 'rotator') {
+    if (main.type === 'storage') {
+      return (main.storedCount || 0) < 5000 ? 1.0 : 0.74;
+    }
+    if (
+      main.type === 'balancer' ||
+      main.type === 'tunnel' ||
+      main.type === 'rotator' ||
+      main.type === 'reader' ||
+      main.type === 'filter'
+    ) {
       return main.item ? 0.74 : 1.0;
     }
     if (main.type === 'cutter') {
@@ -2869,9 +3066,12 @@ export class ShapezEngine {
     if (!nb) return false;
     const towardDir = getBackDir(fromDir);
     if (nb.isSecondary) {
-      return (nb.type === 'cutter' || nb.type === 'balancer') && nb.dir === towardDir;
+      if (nb.type === 'storage') {
+        return (nb.role === 'front' || nb.role === 'front-right') && nb.dir === towardDir;
+      }
+      return (nb.type === 'cutter' || nb.type === 'balancer' || nb.type === 'filter') && nb.dir === towardDir;
     }
-    if (nb.type === 'trash') return false;
+    if (nb.type === 'trash' || nb.type === 'storage' || nb.type === 'switch' || nb.type === 'display') return false;
     return nb.dir === towardDir;
   }
 
@@ -3100,6 +3300,26 @@ export class ShapezEngine {
 
   drawMachine(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    if (isFourTile(b.type)) {
+      const rDir = getRightDir(b.dir);
+      const cx = sx + ((DIR_DX[rDir] + DIR_DX[b.dir]) * tilePx) / 2 + tilePx / 2;
+      const cy = sy + ((DIR_DY[rDir] + DIR_DY[b.dir]) * tilePx) / 2 + tilePx / 2;
+      drawBuildingGraphic(ctx, b.type, cx, cy, tilePx, {
+        dir: b.dir,
+        selected: isSelected
+      });
+      if ((b.storedCount || 0) > 0) {
+        ctx.save();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 ${Math.max(10, Math.round(tilePx * 0.28))}px Pretendard, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(b.storedCount), cx, cy + tilePx * 0.36);
+        ctx.restore();
+      }
+      return;
+    }
+
     if (isTwoTile(b.type)) {
       const rDir = getRightDir(b.dir);
       const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
@@ -3115,6 +3335,15 @@ export class ShapezEngine {
       dir: b.dir,
       selected: isSelected
     });
+    if (b.type === 'reader' && b.rate > 0) {
+      ctx.save();
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `900 ${Math.max(9, Math.round(tilePx * 0.24))}px Pretendard, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${b.rate}/s`, sx + tilePx / 2, sy + tilePx * 0.22);
+      ctx.restore();
+    }
   }
 
   drawHub(ctx, sx, sy, size) {
