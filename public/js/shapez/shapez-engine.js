@@ -13,6 +13,8 @@ import {
   getColorFromItem,
   mixColors,
   rotateShapeCW,
+  rotateShapeCCW,
+  rotateShape180,
   cutShape,
   stackShapes,
   paintShape,
@@ -104,8 +106,12 @@ const SPRITE_BUILDINGS = new Set([
   'belt_right',
   'extractor',
   'balancer',
+  'balancer_merger',
+  'balancer_splitter',
   'cutter',
   'rotator',
+  'rotator_ccw',
+  'rotator_180',
   'tunnel',
   'painter',
   'mixer',
@@ -116,6 +122,24 @@ const SPRITE_BUILDINGS = new Set([
   'filter',
   'display',
   'trash'
+]);
+
+const HUD_ICON_BUILDINGS = new Set([
+  'belt',
+  'balancer',
+  'tunnel',
+  'extractor',
+  'cutter',
+  'rotator',
+  'stacker',
+  'mixer',
+  'painter',
+  'trash',
+  'reader',
+  'storage',
+  'switch',
+  'filter',
+  'display'
 ]);
 const buildingSprites = new Map();
 
@@ -444,6 +468,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 }
 
 export function getBuildingIconUrl(type, size = 28) {
+  if (HUD_ICON_BUILDINGS.has(type)) {
+    return `/assets/shapez/icons/${type}.png`;
+  }
   if (SPRITE_BUILDINGS.has(type)) {
     return `/assets/shapez/buildings/${type}.png`;
   }
@@ -1347,13 +1374,37 @@ export class ShapezEngine {
       return true;
     }
 
-    if (target.type === 'rotator') {
+    if (target.type === 'rotator' || target.type === 'rotator_ccw' || target.type === 'rotator_180') {
       if (target.item) return false;
       if (fromDir !== getBackDir(target.dir)) return false;
-      const rotated = isColorItem(code) ? code : rotateShapeCW(code);
+      const rotated = isColorItem(code)
+        ? code
+        : target.type === 'rotator_ccw'
+          ? rotateShapeCCW(code)
+          : target.type === 'rotator_180'
+            ? rotateShape180(code)
+            : rotateShapeCW(code);
       if (!rotated) return false;
       this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = rotated;
+      target.progress = 0;
+      return true;
+    }
+
+    if (target.type === 'balancer_merger') {
+      if (fromDir === target.dir) return false;
+      if (target.item) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.item = code;
+      target.progress = 0;
+      return true;
+    }
+
+    if (target.type === 'balancer_splitter') {
+      if (fromDir !== getBackDir(target.dir)) return false;
+      if (target.item) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.item = code;
       target.progress = 0;
       return true;
     }
@@ -1589,7 +1640,41 @@ export class ShapezEngine {
         return;
       }
 
-      if (b.type === 'rotator') {
+      if (b.type === 'balancer_merger') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const nx = b.tx + DIR_DX[b.dir];
+          const ny = b.ty + DIR_DY[b.dir];
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+            b.item = null;
+            b.progress = 0;
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'balancer_splitter') {
+        if (!b.item) return;
+        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        if (b.progress >= 1) {
+          const dirs = [b.dir, getLeftDir(b.dir), getRightDir(b.dir)];
+          for (let i = 0; i < 3; i++) {
+            const outDir = dirs[(b.toggle + i) % 3];
+            const nx = b.tx + DIR_DX[outDir];
+            const ny = b.ty + DIR_DY[outDir];
+            if (this.tryPushItem(nx, ny, getBackDir(outDir), b.item)) {
+              b.item = null;
+              b.progress = 0;
+              b.toggle = (b.toggle + i + 1) % 3;
+              break;
+            }
+          }
+        }
+        return;
+      }
+
+      if (b.type === 'rotator' || b.type === 'rotator_ccw' || b.type === 'rotator_180') {
         if (!b.item) return;
         b.progress = Math.min(1, b.progress + dt * rotatorSpeed);
         if (b.progress >= 1) {
@@ -2998,12 +3083,18 @@ export class ShapezEngine {
     const backSide = getBackDir(targetTile.dir);
     if (
       targetTile.type === 'rotator' ||
+      targetTile.type === 'rotator_ccw' ||
+      targetTile.type === 'rotator_180' ||
       targetTile.type === 'tunnel' ||
       targetTile.type === 'cutter' ||
       targetTile.type === 'reader' ||
-      targetTile.type === 'filter'
+      targetTile.type === 'filter' ||
+      targetTile.type === 'balancer_splitter'
     ) {
       return !targetTile.isSecondary && fromSide === backSide;
+    }
+    if (targetTile.type === 'balancer_merger') {
+      return fromSide !== targetTile.dir;
     }
     if (targetTile.type === 'storage') {
       return (!targetTile.isSecondary || targetTile.role === 'right') && fromSide === backSide;
@@ -3043,8 +3134,12 @@ export class ShapezEngine {
     }
     if (
       main.type === 'balancer' ||
+      main.type === 'balancer_merger' ||
+      main.type === 'balancer_splitter' ||
       main.type === 'tunnel' ||
       main.type === 'rotator' ||
+      main.type === 'rotator_ccw' ||
+      main.type === 'rotator_180' ||
       main.type === 'reader' ||
       main.type === 'filter'
     ) {
@@ -3070,6 +3165,9 @@ export class ShapezEngine {
         return (nb.role === 'front' || nb.role === 'front-right') && nb.dir === towardDir;
       }
       return (nb.type === 'cutter' || nb.type === 'balancer' || nb.type === 'filter') && nb.dir === towardDir;
+    }
+    if (nb.type === 'balancer_splitter') {
+      return towardDir !== getBackDir(nb.dir);
     }
     if (nb.type === 'trash' || nb.type === 'storage' || nb.type === 'switch' || nb.type === 'display') return false;
     return nb.dir === towardDir;

@@ -114,42 +114,136 @@ function renderTopStats() {
   }
 }
 
+const selectedVariantBySlot = {};
+let openVariantSlot = null;
+
+function renderShapezVariantBar(dockEl, anchorBtn, slotDef) {
+  let bar = document.getElementById('shapez-variant-bar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'shapez-variant-bar';
+    bar.className = 'shapez-variant-bar hidden';
+    dockEl.appendChild(bar);
+  }
+  const variants = Array.isArray(slotDef?.variants) ? slotDef.variants : [];
+  if (!slotDef || openVariantSlot !== slotDef.id || variants.length <= 1) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+
+  bar.innerHTML = '';
+  variants.forEach((v) => {
+    const vLocked = shapezEngine.hubLevel < v.unlockLevel;
+    const vBtn = document.createElement('button');
+    vBtn.type = 'button';
+    vBtn.className = 'shapez-variant-btn';
+    if (shapezEngine.activeTool === v.id) vBtn.classList.add('active');
+    if (vLocked) vBtn.classList.add('is-locked');
+    vBtn.disabled = vLocked;
+    vBtn.title = vLocked ? `${v.name} (LV.${v.unlockLevel} 해금)` : v.name;
+    vBtn.setAttribute('aria-label', v.name);
+
+    if (vLocked) {
+      vBtn.innerHTML =
+        '<svg class="shapez-lock-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1zm2 0h6V7a3 3 0 0 0-6 0v3z" fill="currentColor"/></svg>';
+    } else {
+      const img = document.createElement('img');
+      img.className = 'shapez-variant-icon';
+      img.src = getBuildingIconUrl(v.id, 30);
+      img.alt = v.name;
+      img.draggable = false;
+      vBtn.appendChild(img);
+    }
+
+    const pickVariant = () => {
+      if (vLocked) return;
+      selectedVariantBySlot[slotDef.id] = v.id;
+      openVariantSlot = null;
+      shapezEngine.setTool(v.id);
+      renderShapezDock();
+    };
+    vBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      pickVariant();
+    });
+    vBtn.addEventListener('click', (e) => {
+      if (e.detail === 0) pickVariant();
+    });
+    bar.appendChild(vBtn);
+  });
+
+  bar.classList.remove('hidden');
+  if (anchorBtn) {
+    const center = anchorBtn.offsetLeft + anchorBtn.offsetWidth / 2;
+    bar.style.left = `${center}px`;
+  }
+}
+
 function renderShapezDock() {
   const listEl = document.getElementById('shapez-tool-list');
-  if (!listEl || !shapezEngine) return;
+  const dockEl = listEl?.closest('.shapez-dock');
+  if (!listEl || !dockEl || !shapezEngine) return;
 
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     btn.classList.toggle('active', shapezEngine.activeTool === btn.dataset.quickTool);
   });
 
   listEl.innerHTML = '';
+  let activeVariantAnchor = null;
+  let activeVariantSlotDef = null;
+
   DOCK_BUILDINGS.forEach((b) => {
     const locked = shapezEngine.hubLevel < b.unlockLevel;
-    const isActive = shapezEngine.activeTool === b.id;
+    if (b.lateUnlock && locked) return;
+
+    const variants = Array.isArray(b.variants) ? b.variants : null;
+    const savedId = selectedVariantBySlot[b.id];
+    const savedVariant = variants?.find((v) => v.id === savedId && shapezEngine.hubLevel >= v.unlockLevel);
+    const activeVariant = variants?.find((v) => v.id === shapezEngine.activeTool && shapezEngine.hubLevel >= v.unlockLevel);
+    const displayDef = activeVariant || savedVariant || b;
+    const displayId = displayDef.id;
+    if (activeVariant) selectedVariantBySlot[b.id] = activeVariant.id;
+
+    const isActive = shapezEngine.activeTool === displayId;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'shapez-tool-btn';
-    btn.title = locked ? `${b.name} (LV.${b.unlockLevel} 해금)` : b.name;
-    btn.setAttribute('aria-label', b.name);
+    btn.title = locked ? `${b.name} (LV.${b.unlockLevel} 해금)` : displayDef.name;
+    btn.setAttribute('aria-label', displayDef.name);
     if (isActive) btn.classList.add('active');
     if (locked) btn.classList.add('is-locked');
     btn.disabled = locked;
 
-    const iconImg = document.createElement('img');
-    iconImg.className = 'shapez-tool-icon';
-    iconImg.src = getBuildingIconUrl(b.id, 55);
-    iconImg.alt = b.name;
-    iconImg.draggable = false;
-    if (isActive && b.rotatable) {
-      iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
-    }
-    btn.appendChild(iconImg);
-
     if (locked) {
-      const lockSpan = document.createElement('span');
-      lockSpan.className = 'shapez-tool-lock';
-      lockSpan.textContent = b.unlockLevel;
-      btn.appendChild(lockSpan);
+      btn.innerHTML =
+        '<svg class="shapez-lock-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1zm2 0h6V7a3 3 0 0 0-6 0v3z" fill="currentColor"/></svg>';
+    } else {
+      const iconImg = document.createElement('img');
+      iconImg.className = 'shapez-tool-icon';
+      iconImg.src = getBuildingIconUrl(displayId, 30);
+      iconImg.alt = displayDef.name;
+      iconImg.draggable = false;
+      if (isActive && displayDef.rotatable) {
+        iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
+      }
+      btn.appendChild(iconImg);
+
+      // 변형이 선택된 경우 우하단에 원래 대표 아이콘 배지 표시
+      if (displayId !== b.id) {
+        const originBadge = document.createElement('img');
+        originBadge.className = 'shapez-tool-origin-badge';
+        originBadge.src = getBuildingIconUrl(b.id, 14);
+        originBadge.alt = '';
+        originBadge.draggable = false;
+        btn.appendChild(originBadge);
+      }
+    }
+
+    if (openVariantSlot === b.id) {
+      activeVariantAnchor = btn;
+      activeVariantSlotDef = b;
     }
 
     const selectBuilding = () => {
@@ -157,12 +251,21 @@ function renderShapezDock() {
       const now = performance.now();
       if (now - lastDockTapAt < 260) return;
       lastDockTapAt = now;
-      if (shapezEngine.activeTool === b.id) {
-        if (b.rotatable) {
+
+      const unlockedVariants = variants
+        ? variants.filter((v) => shapezEngine.hubLevel >= v.unlockLevel)
+        : [];
+      const hasMultipleUnlocked = unlockedVariants.length > 1;
+
+      if (shapezEngine.activeTool === displayId) {
+        if (hasMultipleUnlocked) {
+          openVariantSlot = openVariantSlot === b.id ? null : b.id;
+        } else if (displayDef.rotatable) {
           shapezEngine.rotatePlaceDir();
         }
       } else {
-        shapezEngine.setTool(b.id);
+        openVariantSlot = hasMultipleUnlocked ? b.id : null;
+        shapezEngine.setTool(displayId);
       }
       renderShapezDock();
     };
@@ -175,6 +278,8 @@ function renderShapezDock() {
     });
     listEl.appendChild(btn);
   });
+
+  renderShapezVariantBar(dockEl, activeVariantAnchor, activeVariantSlotDef);
 }
 
 function updateInspectorBar(info) {

@@ -5,28 +5,57 @@ export const DIR_ARROWS = ['↑', '→', '↓', '←'];
 export const DIR_DX = [0, 1, 0, -1];
 export const DIR_DY = [-1, 0, 1, 0];
 
-// 하단 독 건물 (원본 Shapez 1 순서 · 크기 · unlockLevel)
+// 하단 독 건물 (원본 Shapez 1 10칸 기본 + 후반 해금 5종 + 변형 목록)
 export const DOCK_BUILDINGS = [
   { id: 'belt', name: '벨트', desc: '도형을 화살표 방향으로 이동', unlockLevel: 1, size: [1, 1], rotatable: true },
-  { id: 'balancer', name: '분배기', desc: '두 입력을 받아 앞쪽 두 출구로 균등 분배', unlockLevel: 4, size: [2, 1], rotatable: true },
+  {
+    id: 'balancer',
+    name: '분배기',
+    desc: '두 입력을 받아 앞쪽 두 출구로 균등 분배',
+    unlockLevel: 4,
+    size: [2, 1],
+    rotatable: true,
+    variants: [
+      { id: 'balancer', name: '분배기', desc: '두 입력을 받아 앞쪽 두 출구로 균등 분배', unlockLevel: 4, size: [2, 1], rotatable: true },
+      { id: 'balancer_merger', name: '콤팩트 병합기', desc: '뒤·좌·우 입력을 앞쪽 한 줄로 병합', unlockLevel: 10, size: [1, 1], rotatable: true },
+      { id: 'balancer_splitter', name: '콤팩트 분배기', desc: '한 입력을 앞·좌·우 세 방향으로 분배', unlockLevel: 20, size: [1, 1], rotatable: true }
+    ]
+  },
   { id: 'tunnel', name: '터널', desc: '최대 5칸 앞 같은 방향 터널로 통과', unlockLevel: 6, size: [1, 1], rotatable: true },
   { id: 'extractor', name: '추출기', desc: '바닥의 광석에서 도형·색상 채굴', unlockLevel: 1, size: [1, 1], rotatable: true },
   { id: 'cutter', name: '절단기', desc: '도형을 왼쪽·오른쪽 절반으로 절단', unlockLevel: 2, size: [2, 1], rotatable: true },
-  { id: 'trash', name: '폐기통', desc: '들어온 도형·색상을 즉시 폐기', unlockLevel: 2, size: [1, 1], rotatable: false },
-  { id: 'rotator', name: '회전기', desc: '도형을 시계 방향 90도 회전', unlockLevel: 5, size: [1, 1], rotatable: true },
-  { id: 'painter', name: '색칠기', desc: '도형 최상단 레이어에 색상 도색', unlockLevel: 7, size: [2, 1], rotatable: true },
-  { id: 'mixer', name: '혼합기', desc: '두 가지 색상을 섞어 새 색상 생성', unlockLevel: 9, size: [2, 1], rotatable: true },
+  {
+    id: 'rotator',
+    name: '회전기',
+    desc: '도형을 시계 방향 90도 회전',
+    unlockLevel: 5,
+    size: [1, 1],
+    rotatable: true,
+    variants: [
+      { id: 'rotator', name: '회전기 (시계)', desc: '도형을 시계 방향 90도 회전', unlockLevel: 5, size: [1, 1], rotatable: true },
+      { id: 'rotator_ccw', name: '회전기 (반시계)', desc: '도형을 반시계 방향 90도 회전', unlockLevel: 8, size: [1, 1], rotatable: true },
+      { id: 'rotator_180', name: '회전기 (180°)', desc: '도형을 180도 회전', unlockLevel: 19, size: [1, 1], rotatable: true }
+    ]
+  },
   { id: 'stacker', name: '합성기', desc: '두 도형을 위아래 레이어로 결합', unlockLevel: 11, size: [2, 1], rotatable: true },
-  { id: 'storage', name: '저장고', desc: '도형이나 색상을 대량으로 임시 보관', unlockLevel: 16, size: [2, 2], rotatable: true },
-  { id: 'reader', name: '벨트 판독기', desc: '벨트를 통과하는 초당 유량을 측정', unlockLevel: 15, size: [1, 1], rotatable: true },
-  { id: 'switch', name: '스위치', desc: '전선 신호 ON/OFF를 수동 전환', unlockLevel: 21, size: [1, 1], rotatable: true },
-  { id: 'filter', name: '필터', desc: '신호에 따라 도형을 앞쪽 출구로 분류', unlockLevel: 22, size: [2, 1], rotatable: true },
-  { id: 'display', name: '디스플레이', desc: '전선으로 전달된 도형·신호를 표시', unlockLevel: 24, size: [1, 1], rotatable: true }
+  { id: 'mixer', name: '혼합기', desc: '두 가지 색상을 섞어 새 색상 생성', unlockLevel: 9, size: [2, 1], rotatable: true },
+  { id: 'painter', name: '색칠기', desc: '도형 최상단 레이어에 색상 도색', unlockLevel: 7, size: [2, 1], rotatable: true },
+  { id: 'trash', name: '폐기통', desc: '들어온 도형·색상을 즉시 폐기', unlockLevel: 2, size: [1, 1], rotatable: false },
+  { id: 'reader', name: '벨트 판독기', desc: '벨트를 통과하는 초당 유량을 측정', unlockLevel: 15, size: [1, 1], rotatable: true, lateUnlock: true },
+  { id: 'storage', name: '저장고', desc: '도형이나 색상을 대량으로 임시 보관', unlockLevel: 16, size: [2, 2], rotatable: true, lateUnlock: true },
+  { id: 'switch', name: '스위치', desc: '전선 신호 ON/OFF를 수동 전환', unlockLevel: 21, size: [1, 1], rotatable: true, lateUnlock: true },
+  { id: 'filter', name: '필터', desc: '신호에 따라 도형을 앞쪽 출구로 분류', unlockLevel: 22, size: [2, 1], rotatable: true, lateUnlock: true },
+  { id: 'display', name: '디스플레이', desc: '전선으로 전달된 도형·신호를 표시', unlockLevel: 24, size: [1, 1], rotatable: true, lateUnlock: true }
 ];
 
-// 퀵 도구 포함 전체 정의
+// 변형·퀵 도구 포함 전체 정의
+const VARIANT_DEFS = DOCK_BUILDINGS.flatMap((b) =>
+  Array.isArray(b.variants) ? b.variants.filter((v) => v.id !== b.id) : []
+);
+
 export const BUILDINGS = [
   ...DOCK_BUILDINGS,
+  ...VARIANT_DEFS,
   { id: 'select', name: '선택', desc: '클릭·드래그로 건물 선택 및 편집', unlockLevel: 1, size: [1, 1], rotatable: false },
   { id: 'pan', name: '이동', desc: '화면을 드래그해 맵 이동', unlockLevel: 1, size: [1, 1], rotatable: false },
   { id: 'erase', name: '철거', desc: '클릭·드래그로 건물 제거', unlockLevel: 1, size: [1, 1], rotatable: false }

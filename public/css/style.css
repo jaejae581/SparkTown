@@ -3123,8 +3123,8 @@ button:disabled {
   max-width: calc(100% - 130px);
   display: flex;
   align-items: center;
-  padding: 4px 8px;
-  background: rgba(148, 163, 184, 0.26);
+  padding: 4px 6px;
+  background: rgba(203, 213, 225, 0.72);
   backdrop-filter: blur(4px);
   border: none;
   border-radius: 10px;
@@ -3135,7 +3135,7 @@ button:disabled {
 .shapez-tool-list {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   overflow-x: auto;
   min-width: 0;
 }
@@ -3145,8 +3145,8 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 76px;
-  height: 76px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   flex-shrink: 0;
   background: transparent;
@@ -3164,8 +3164,8 @@ button:disabled {
 }
 
 .shapez-tool-icon {
-  width: 55px;
-  height: 55px;
+  width: 30px;
+  height: 30px;
   object-fit: contain;
   display: block;
   flex-shrink: 0;
@@ -3190,18 +3190,82 @@ button:disabled {
 }
 
 .shapez-tool-btn.is-locked {
-  opacity: 0.34;
+  opacity: 0.24;
 }
 
-.shapez-tool-lock {
+.shapez-lock-svg {
+  width: 20px;
+  height: 20px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.shapez-tool-origin-badge {
   position: absolute;
-  right: 4px;
-  bottom: 3px;
-  font-size: 0.65rem;
-  font-weight: 900;
-  color: #475569;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  pointer-events: none;
+  opacity: 0.72;
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 3px;
+  padding: 1px;
+}
+
+.shapez-variant-bar {
+  position: absolute;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: rgba(226, 232, 240, 0.94);
+  backdrop-filter: blur(4px);
+  border: 1.5px solid rgba(100, 116, 139, 0.35);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+  z-index: 16;
+}
+
+.shapez-variant-bar.hidden {
+  display: none;
+}
+
+.shapez-variant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: inherit;
+  user-select: none;
+  outline: none;
+}
+
+.shapez-variant-btn:hover:not(:disabled) {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.shapez-variant-btn.active {
+  background: rgba(56, 189, 248, 0.34);
+}
+
+.shapez-variant-btn.is-locked {
+  opacity: 0.24;
+}
+
+.shapez-variant-icon {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 .shapez-quick-bar {
