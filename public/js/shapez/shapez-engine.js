@@ -45,6 +45,12 @@ function hash2D(x, y) {
   return n - Math.floor(n);
 }
 
+const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'mixer', 'stacker']);
+
+function isTwoTile(type) {
+  return TWO_TILE_BUILDINGS.has(type);
+}
+
 function getRightDir(dir) {
   return (dir + 1) % 4;
 }
@@ -121,7 +127,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     if (img && wSrc > 0 && hSrc > 0) {
       let dw = s;
       let dh = s;
-      if (type === 'cutter' && !opts.squareIcon) {
+      if (isTwoTile(type) && !opts.squareIcon) {
         dw = s * 2;
         dh = dw * (hSrc / wSrc);
       } else {
@@ -1008,7 +1014,7 @@ export class ShapezEngine {
     return;
   }
 
-  if (type === 'cutter') {
+    if (isTwoTile(type)) {
       const rDir = getRightDir(dir);
       const sx = tx + DIR_DX[rDir];
       const sy = ty + DIR_DY[rDir];
@@ -1040,29 +1046,7 @@ export class ShapezEngine {
       this.removeBuildingAt(tx, ty, true);
     }
 
-    if (type === 'erase') {
-    const pad = s * 0.04;
-    const w = s - pad * 2;
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
-    ctx.fillRect(-w / 2, -w / 2, w, w);
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = Math.max(2, s * 0.055);
-    ctx.strokeRect(-w / 2, -w / 2, w, w);
-
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
-    ctx.lineWidth = Math.max(2, s * 0.065);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.24, -s * 0.24);
-    ctx.lineTo(s * 0.24, s * 0.24);
-    ctx.moveTo(s * 0.24, -s * 0.24);
-    ctx.lineTo(-s * 0.24, s * 0.24);
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-
-  if (type === 'cutter') {
+    if (isTwoTile(type)) {
       const rDir = getRightDir(dir);
       const sx = tx + DIR_DX[rDir];
       const sy = ty + DIR_DY[rDir];
@@ -1089,7 +1073,7 @@ export class ShapezEngine {
       const secondary = {
         tx: sx,
         ty: sy,
-        type: 'cutter',
+        type,
         dir,
         isSecondary: true,
         mainX: tx,
@@ -1132,7 +1116,7 @@ export class ShapezEngine {
       }
       this.buildings.delete(k);
     } else {
-      if (b.type === 'cutter' && b.secX !== undefined) {
+      if (isTwoTile(b.type) && b.secX !== undefined) {
         this.buildings.delete(keyOf(b.secX, b.secY));
       }
       this.buildings.delete(k);
@@ -1155,7 +1139,7 @@ export class ShapezEngine {
     if (!def?.rotatable) return false;
     const before = this.snapshotBuildings();
     const nextDir = (b.dir + 1) % 4;
-    if (b.type === 'cutter') {
+    if (isTwoTile(b.type)) {
       const rDir = getRightDir(nextDir);
       const sx = b.tx + DIR_DX[rDir];
       const sy = b.ty + DIR_DY[rDir];
@@ -1164,7 +1148,7 @@ export class ShapezEngine {
       if (blocker && !(sx === b.secX && sy === b.secY)) return false;
 
       const wasSelected = this.selectedKeys.has(keyOf(b.tx, b.ty));
-      const ok = this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, true);
+      const ok = this.placeBuildingInternal(b.tx, b.ty, b.type, nextDir, true);
       if (ok) {
         this.pushUndo(before);
         if (wasSelected) {
@@ -1206,7 +1190,43 @@ export class ShapezEngine {
       return true;
     }
     const target = this.buildings.get(keyOf(tx, ty));
-    if (!target || target.isSecondary) return false;
+    if (!target) return false;
+
+    if (target.isSecondary) {
+      const main = this.buildings.get(keyOf(target.mainX, target.mainY));
+      if (!main) return false;
+      if (main.type === 'balancer') {
+        if (fromDir !== getBackDir(main.dir)) return false;
+        if (main.item) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
+        main.item = code;
+        main.progress = 0;
+        return true;
+      }
+      if (main.type === 'painter') {
+        if (!isColorItem(code)) return false;
+        if (fromDir !== getBackDir(main.dir) && fromDir !== getRightDir(main.dir)) return false;
+        if (main.bufferB) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
+        main.bufferB = getColorFromItem(code);
+        return true;
+      }
+      if (main.type === 'mixer') {
+        if (!isColorItem(code) || fromDir !== getBackDir(main.dir)) return false;
+        if (main.bufferB) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
+        main.bufferB = getColorFromItem(code);
+        return true;
+      }
+      if (main.type === 'stacker') {
+        if (isColorItem(code) || fromDir !== getBackDir(main.dir)) return false;
+        if (main.bufferB) return false;
+        this.spawnEnteringItem(tx, ty, fromDir, code);
+        main.bufferB = code;
+        return true;
+      }
+      return false;
+    }
 
     if (target.type === 'trash') {
       this.spawnEnteringItem(tx, ty, fromDir, code);
@@ -1225,7 +1245,7 @@ export class ShapezEngine {
     }
 
     if (target.type === 'balancer') {
-      if (fromDir === target.dir) return false;
+      if (fromDir !== getBackDir(target.dir)) return false;
       if (target.item) return false;
       this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
@@ -1268,48 +1288,27 @@ export class ShapezEngine {
     }
 
     if (target.type === 'painter') {
-      if (isColorItem(code)) {
-        if (target.bufferB) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        target.bufferB = getColorFromItem(code);
-        return true;
-      } else {
-        if (target.bufferA) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        target.bufferA = code;
-        return true;
-      }
+      if (isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
+      if (target.bufferA) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.bufferA = code;
+      return true;
     }
 
     if (target.type === 'mixer') {
-      if (!isColorItem(code)) return false;
-      const c = getColorFromItem(code);
-      if (fromDir === getBackDir(target.dir)) {
-        if (target.bufferA) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        target.bufferA = c;
-        return true;
-      } else {
-        if (target.bufferB) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        target.bufferB = c;
-        return true;
-      }
+      if (!isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
+      if (target.bufferA) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.bufferA = getColorFromItem(code);
+      return true;
     }
 
     if (target.type === 'stacker') {
-      if (isColorItem(code)) return false;
-      if (fromDir === getBackDir(target.dir)) {
-        if (target.bufferA) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        target.bufferA = code;
-        return true;
-      } else {
-        if (target.bufferB) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        target.bufferB = code;
-        return true;
-      }
+      if (isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
+      if (target.bufferA) return false;
+      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.bufferA = code;
+      return true;
     }
 
     return false;
@@ -1396,11 +1395,14 @@ export class ShapezEngine {
         if (!b.item) return;
         b.progress = Math.min(1, b.progress + dt * beltSpeed);
         if (b.progress >= 1) {
-          const dirs = b.toggle % 2 === 0 ? [b.dir, getRightDir(b.dir)] : [getRightDir(b.dir), b.dir];
-          for (const d of dirs) {
-            const nx = b.tx + DIR_DX[d];
-            const ny = b.ty + DIR_DY[d];
-            if (this.tryPushItem(nx, ny, getBackDir(d), b.item)) {
+          // 2x1 분배기: 메인 칸 앞(0) / 보조 칸 앞(1) 두 출구로 번갈아 출력
+          const slots = b.toggle % 2 === 0 ? [0, 1] : [1, 0];
+          for (const slot of slots) {
+            const baseX = slot === 0 ? b.tx : b.secX;
+            const baseY = slot === 0 ? b.ty : b.secY;
+            const nx = baseX + DIR_DX[b.dir];
+            const ny = baseY + DIR_DY[b.dir];
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
               b.item = null;
               b.progress = 0;
               b.toggle = (b.toggle + 1) % 2;
@@ -2091,7 +2093,7 @@ export class ShapezEngine {
         const ignoreKeys = new Set();
         d.items.forEach((it) => {
           ignoreKeys.add(keyOf(it.tx, it.ty));
-          if (it.type === 'cutter') {
+          if (isTwoTile(it.type)) {
             const rDir = getRightDir(it.dir);
             ignoreKeys.add(keyOf(it.tx + DIR_DX[rDir], it.ty + DIR_DY[rDir]));
           }
@@ -2254,7 +2256,7 @@ export class ShapezEngine {
       const b = this.buildings.get(k);
       if (!b) return;
       tiles.add(keyOf(b.tx, b.ty));
-      if (b.type === 'cutter' && b.secX !== undefined) {
+      if (isTwoTile(b.type) && b.secX !== undefined) {
         tiles.add(keyOf(b.secX, b.secY));
       }
     });
@@ -2314,9 +2316,6 @@ export class ShapezEngine {
       const nb = ghostMap.get(keyOf(nx, ny));
       if (!nb || nb.type === 'trash') return false;
       const towardDir = getBackDir(fromDir);
-      if (nb.type === 'balancer') {
-        return nb.dir === towardDir || getRightDir(nb.dir) === towardDir;
-      }
       return nb.dir === towardDir;
     };
 
@@ -2343,11 +2342,11 @@ export class ShapezEngine {
           railColor: ghostColor,
           chevronColor: ghostColor
         });
-      } else if (it.type === 'cutter') {
+      } else if (isTwoTile(it.type)) {
         const rDir = getRightDir(it.dir);
         const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
         const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-        drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, { dir: it.dir, ghostColor });
+        drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else {
         drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
           dir: it.dir,
@@ -2580,7 +2579,7 @@ export class ShapezEngine {
       const ignoreKeys = new Set();
       items.forEach((it) => {
         ignoreKeys.add(keyOf(it.tx, it.ty));
-        if (it.type === 'cutter') {
+        if (isTwoTile(it.type)) {
           const rDir = getRightDir(it.dir);
           ignoreKeys.add(keyOf(it.tx + DIR_DX[rDir], it.ty + DIR_DY[rDir]));
         }
@@ -2635,7 +2634,7 @@ export class ShapezEngine {
 
         let canPlace = true;
         if (isSameRotateHover) {
-          if (this.activeTool === 'cutter') {
+          if (isTwoTile(this.activeTool)) {
             const nrDir = getRightDir(pDir);
             const nsx = pTx + DIR_DX[nrDir];
             const nsy = pTy + DIR_DY[nrDir];
@@ -2662,11 +2661,11 @@ export class ShapezEngine {
 
         ctx.save();
         ctx.globalAlpha = isSameRotateHover ? 0.45 : 0.78;
-        if (this.activeTool === 'cutter') {
+        if (isTwoTile(this.activeTool)) {
           const rDir = getRightDir(pDir);
           const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
           const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-          drawBuildingGraphic(ctx, 'cutter', ox, oy, tilePx, {
+          drawBuildingGraphic(ctx, this.activeTool, ox, oy, tilePx, {
             dir: pDir,
             ghostColor
           });
@@ -2697,27 +2696,38 @@ export class ShapezEngine {
             ctx.restore();
           };
 
-          if (this.activeTool === 'cutter') {
+          if (isTwoTile(this.activeTool)) {
             const rDir = getRightDir(pDir);
             const sx2 = cx + DIR_DX[rDir] * tilePx;
             const sy2 = cy + DIR_DY[rDir] * tilePx;
-            // 입력 1개 (메인 칸 뒤쪽에서 들어오는 방향)
+            // 메인 칸 뒤쪽 입력
             drawDirArrow(
               cx - DIR_DX[pDir] * tilePx * 0.68,
               cy - DIR_DY[pDir] * tilePx * 0.68,
               '#38bdf8'
             );
-            // 출력 2개 (양쪽 칸 앞쪽으로 나가는 방향)
+            // 보조 칸 뒤쪽 입력 (절단기 제외 2x1 건물)
+            if (this.activeTool !== 'cutter') {
+              drawDirArrow(
+                sx2 - DIR_DX[pDir] * tilePx * 0.68,
+                sy2 - DIR_DY[pDir] * tilePx * 0.68,
+                '#38bdf8'
+              );
+            }
+            // 메인 칸 앞쪽 출력
             drawDirArrow(
               cx + DIR_DX[pDir] * tilePx * 0.68,
               cy + DIR_DY[pDir] * tilePx * 0.68,
               '#4ade80'
             );
-            drawDirArrow(
-              sx2 + DIR_DX[pDir] * tilePx * 0.68,
-              sy2 + DIR_DY[pDir] * tilePx * 0.68,
-              '#4ade80'
-            );
+            // 보조 칸 앞쪽 출력 (절단기·분배기)
+            if (this.activeTool === 'cutter' || this.activeTool === 'balancer') {
+              drawDirArrow(
+                sx2 + DIR_DX[pDir] * tilePx * 0.68,
+                sy2 + DIR_DY[pDir] * tilePx * 0.68,
+                '#4ade80'
+              );
+            }
           } else {
             drawDirArrow(
               cx + DIR_DX[pDir] * tilePx * 0.76,
@@ -2803,11 +2813,30 @@ export class ShapezEngine {
   }
 
   // 앞 타일 상태에 따라 벨트 맨 앞 아이템이 멈춰야 하는 최대 진행도(0..1) 계산
+  acceptsMachineInputFrom(targetTile, fromSide) {
+    if (!targetTile) return false;
+    if (targetTile.type === 'trash') return true;
+    const backSide = getBackDir(targetTile.dir);
+    if (targetTile.type === 'rotator' || targetTile.type === 'tunnel' || targetTile.type === 'cutter') {
+      return !targetTile.isSecondary && fromSide === backSide;
+    }
+    if (targetTile.type === 'balancer' || targetTile.type === 'mixer' || targetTile.type === 'stacker') {
+      return fromSide === backSide;
+    }
+    if (targetTile.type === 'painter') {
+      if (targetTile.isSecondary) {
+        return fromSide === backSide || fromSide === getRightDir(targetTile.dir);
+      }
+      return fromSide === backSide;
+    }
+    return false;
+  }
+
   getBeltFrontLimit(nx, ny, fromDir) {
     if (this.isHubTile(nx, ny)) return 1.0;
     const next = this.buildings.get(keyOf(nx, ny));
     // 막다른 끝: 도형 반지름이 타일 밖으로 삐져나가지 않도록 0.72에서 정지
-    if (!next || next.isSecondary) return 0.72;
+    if (!next) return 0.72;
     if (next.type === 'trash') return 1.0;
     if (next.type === 'belt') {
       if (!this.acceptsBeltFrom(next, fromDir)) return 0.72;
@@ -2818,21 +2847,16 @@ export class ShapezEngine {
       }
       return 1.0;
     }
-    if (next.type === 'balancer') {
-      if (fromDir === next.dir) return 0.72;
-      return next.item ? 0.74 : 1.0;
+    if (!this.acceptsMachineInputFrom(next, fromDir)) return 0.72;
+    const main = next.isSecondary ? this.buildings.get(keyOf(next.mainX, next.mainY)) : next;
+    if (!main) return 0.72;
+    if (main.type === 'balancer' || main.type === 'tunnel' || main.type === 'rotator') {
+      return main.item ? 0.74 : 1.0;
     }
-    if (next.type === 'tunnel') {
-      if (fromDir !== getBackDir(next.dir)) return 0.72;
-      return next.item ? 0.74 : 1.0;
+    if (main.type === 'cutter') {
+      return !main.item && !main.secItem ? 1.0 : 0.74;
     }
-    if (next.type === 'rotator') {
-      return !next.item && fromDir === getBackDir(next.dir) ? 1.0 : 0.74;
-    }
-    if (next.type === 'cutter') {
-      return !next.item && !next.secItem && fromDir === getBackDir(next.dir) ? 1.0 : 0.74;
-    }
-    if (next.type === 'painter' || next.type === 'mixer' || next.type === 'stacker') {
+    if (main.type === 'painter' || main.type === 'mixer' || main.type === 'stacker') {
       return 1.0;
     }
     return 0.74;
@@ -2845,12 +2869,9 @@ export class ShapezEngine {
     if (!nb) return false;
     const towardDir = getBackDir(fromDir);
     if (nb.isSecondary) {
-      return nb.dir === towardDir;
+      return (nb.type === 'cutter' || nb.type === 'balancer') && nb.dir === towardDir;
     }
     if (nb.type === 'trash') return false;
-    if (nb.type === 'balancer') {
-      return nb.dir === towardDir || getRightDir(nb.dir) === towardDir;
-    }
     return nb.dir === towardDir;
   }
 
@@ -2873,17 +2894,7 @@ export class ShapezEngine {
     if (this.isHubTile(nx, ny)) return true;
     const nb = this.buildings.get(keyOf(nx, ny));
     if (!nb || nb.type === 'belt' || nb.type === 'extractor') return false;
-    if (nb.type === 'trash') return true;
-    if (nb.type === 'cutter') {
-      return !nb.isSecondary && beltDir === nb.dir;
-    }
-    if (nb.type === 'rotator' || nb.type === 'tunnel') {
-      return beltDir === nb.dir;
-    }
-    if (nb.type === 'balancer' || nb.type === 'painter' || nb.type === 'mixer' || nb.type === 'stacker') {
-      return beltDir !== getBackDir(nb.dir);
-    }
-    return false;
+    return this.acceptsMachineInputFrom(nb, getBackDir(beltDir));
   }
 
   // 벨트 입력 방향 타일이 실제로 이 벨트로 출력하는 기계(비-벨트)인지 검사하고 연장 폭 반환
@@ -3070,11 +3081,11 @@ export class ShapezEngine {
 
   drawMachine(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
-    if (b.type === 'cutter') {
+    if (isTwoTile(b.type)) {
       const rDir = getRightDir(b.dir);
       const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
       const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-      drawBuildingGraphic(ctx, 'cutter', cx, cy, tilePx, {
+      drawBuildingGraphic(ctx, b.type, cx, cy, tilePx, {
         dir: b.dir,
         selected: isSelected
       });
