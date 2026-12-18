@@ -312,7 +312,12 @@ export class ShapezUnlockModal {
     this.feeders.forEach((f) => {
       const b = this.miniEngine.buildings.get(`${f.tx},${f.ty}`);
       if (b && b.type === 'belt') {
-        this.miniEngine.canInsertIntoBelt(b, f.code, 0.05);
+        if (!Array.isArray(b.items)) b.items = [];
+        const spacing = this.miniEngine.getBeltSpacing(b);
+        const last = b.items[b.items.length - 1];
+        if (!last || last.progress >= spacing) {
+          b.items.push({ code: f.code, progress: 0 });
+        }
       }
     });
   }
