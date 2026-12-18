@@ -106,8 +106,10 @@ function renderTopStats() {
     const imgEl = document.getElementById('hub-goal-img');
     const progEl = document.getElementById('hub-goal-progress');
     const chunkEl = document.getElementById('stat-chunk-count');
+    const devLvEl = document.getElementById('dev-hub-level-badge');
 
     if (lvEl) lvEl.textContent = `LV.${shapezEngine.hubLevel}`;
+    if (devLvEl) devLvEl.textContent = `LV.${shapezEngine.hubLevel}`;
     if (imgEl) imgEl.src = getShapePreviewUrl(goal.shape, 32);
     if (progEl) progEl.textContent = `${shapezEngine.hubProgress} / ${goal.count}`;
     if (chunkEl) chunkEl.textContent = String(shapezEngine.unlockedChunks.size);
@@ -185,6 +187,19 @@ function renderShapezDock() {
   const listEl = document.getElementById('shapez-tool-list');
   const dockEl = listEl?.closest('.shapez-dock');
   if (!listEl || !dockEl || !shapezEngine) return;
+
+  const adjustDevHubLevel = (delta) => {
+    if (!shapezEngine || !session) return;
+    shapezEngine.hubLevel = Math.max(1, shapezEngine.hubLevel + delta);
+    shapezEngine.hubProgress = 0;
+    renderShapezDock();
+    renderTopStats();
+    session.student.gameState.shapezState = shapezEngine.exportState();
+    markDirty();
+    flushSave();
+  };
+  document.getElementById('btn-dev-prev-lv')?.addEventListener('click', () => adjustDevHubLevel(-1));
+  document.getElementById('btn-dev-next-lv')?.addEventListener('click', () => adjustDevHubLevel(1));
 
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     btn.classList.toggle('active', shapezEngine.activeTool === btn.dataset.quickTool);
@@ -893,6 +908,19 @@ export function stopGameSession() {
 export function initGameEvents() {
   document.getElementById('shapez-dock')?.addEventListener('contextmenu', (e) => e.preventDefault());
   document.getElementById('shapez-quick-bar')?.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  const adjustDevHubLevel = (delta) => {
+    if (!shapezEngine || !session) return;
+    shapezEngine.hubLevel = Math.max(1, shapezEngine.hubLevel + delta);
+    shapezEngine.hubProgress = 0;
+    renderShapezDock();
+    renderTopStats();
+    session.student.gameState.shapezState = shapezEngine.exportState();
+    markDirty();
+    flushSave();
+  };
+  document.getElementById('btn-dev-prev-lv')?.addEventListener('click', () => adjustDevHubLevel(-1));
+  document.getElementById('btn-dev-next-lv')?.addEventListener('click', () => adjustDevHubLevel(1));
 
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     const selectQuick = () => {

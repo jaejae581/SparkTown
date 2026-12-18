@@ -3130,6 +3130,49 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.shapez-dev-level-bar {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  z-index: 14;
+  white-space: nowrap;
+}
+
+.shapez-dev-btn {
+  padding: 4px 8px;
+  background: var(--surface-header);
+  color: var(--text-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  user-select: none;
+  cursor: var(--app-pointer);
+  transition: background-color 0.15s ease;
+}
+
+.shapez-dev-btn:hover {
+  background: var(--primary-color);
+}
+
+.shapez-dev-lv {
+  min-width: 44px;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: var(--text-dark);
+  font-variant-numeric: tabular-nums;
+}
+
 .shapez-dock {
   position: absolute;
   left: 50%;
