@@ -123,6 +123,7 @@ const SPRITE_BUILDINGS = new Set([
   'switch',
   'filter',
   'display',
+  'hub',
   'trash'
 ]);
 
@@ -3634,35 +3635,40 @@ export class ShapezEngine {
 
   drawHub(ctx, sx, sy, size) {
     const goal = getHubGoal(this.hubLevel);
+    const hubImg = getBuildingSprite('hub');
 
     ctx.save();
-    ctx.fillStyle = '#dfe5ef';
-    ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(sx + 2, sy + 2, size - 4, size - 4);
+    if (hubImg && hubImg.complete && hubImg.naturalWidth > 0) {
+      ctx.drawImage(hubImg, sx, sy, size, size);
+    } else {
+      ctx.fillStyle = '#dfe5ef';
+      ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(sx + 2, sy + 2, size - 4, size - 4);
 
-    // 내부 액자 (화이트 톤)
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(sx + 14, sy + 14, size - 28, size - 28);
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
-
-    // 목표 도형 렌더링
-    renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size * 0.43, size * 0.38);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx + 14, sy + 14, size - 28, size - 28);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
+    }
 
     // 레벨 및 진행도 텍스트
-    ctx.fillStyle = '#0d9488';
-    ctx.font = `900 ${Math.max(11, Math.round(size * 0.085))}px Pretendard, sans-serif`;
-    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e11d48';
+    ctx.font = `900 ${Math.max(10, Math.round(size * 0.085))}px Pretendard, sans-serif`;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`HUB LV.${this.hubLevel}`, sx + size / 2, sy + size * 0.16);
+    ctx.fillText(`LV.${this.hubLevel}`, sx + size * 0.16, sy + size * 0.19);
+
+    // 목표 도형 렌더링
+    renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size * 0.45, size * 0.36);
 
     ctx.fillStyle = '#111827';
-    ctx.font = `900 ${Math.max(12, Math.round(size * 0.1))}px Pretendard, sans-serif`;
+    ctx.font = `900 ${Math.max(12, Math.round(size * 0.105))}px Pretendard, sans-serif`;
+    ctx.textAlign = 'center';
     const goalText = goal.throughputOnly ? `${this.hubProgress} / ${goal.count}/s` : `${this.hubProgress} / ${goal.count}`;
-    ctx.fillText(goalText, sx + size / 2, sy + size * 0.78);
+    ctx.fillText(goalText, sx + size / 2, sy + size * 0.77);
     ctx.restore();
   }
 }
