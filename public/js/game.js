@@ -188,19 +188,6 @@ function renderShapezDock() {
   const dockEl = listEl?.closest('.shapez-dock');
   if (!listEl || !dockEl || !shapezEngine) return;
 
-  const adjustDevHubLevel = (delta) => {
-    if (!shapezEngine || !session) return;
-    shapezEngine.hubLevel = Math.max(1, shapezEngine.hubLevel + delta);
-    shapezEngine.hubProgress = 0;
-    renderShapezDock();
-    renderTopStats();
-    session.student.gameState.shapezState = shapezEngine.exportState();
-    markDirty();
-    flushSave();
-  };
-  document.getElementById('btn-dev-prev-lv')?.addEventListener('click', () => adjustDevHubLevel(-1));
-  document.getElementById('btn-dev-next-lv')?.addEventListener('click', () => adjustDevHubLevel(1));
-
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     btn.classList.toggle('active', shapezEngine.activeTool === btn.dataset.quickTool);
   });
