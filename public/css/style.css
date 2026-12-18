@@ -3745,3 +3745,23 @@ button:disabled {
   pointer-events: none;
   animation: tutorialArrowBounce 0.9s ease-in-out infinite;
 }
+
+.shapez-belt-mode-badge {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 4px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1.1;
+  color: #ffffff;
+  background: #334155;
+  border: 1.5px solid #000000;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.shapez-belt-mode-badge.is-plan {
+  background: #16a34a;
+  color: #ffffff;
+}

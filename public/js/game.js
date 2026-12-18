@@ -203,7 +203,6 @@ function renderShapezDock() {
   listEl.innerHTML = '';
   let activeVariantAnchor = null;
   let activeVariantSlotDef = null;
-  const tutorialTarget = shapezTutorial?.getHighlightedDockTool() || null;
 
   DOCK_BUILDINGS.forEach((b) => {
     const locked = shapezEngine.hubLevel < b.unlockLevel;
@@ -224,7 +223,7 @@ function renderShapezDock() {
     btn.title = locked ? `${b.name} (LV.${b.unlockLevel} 해금)` : displayDef.name;
     btn.setAttribute('aria-label', displayDef.name);
       if (isActive) btn.classList.add('active');
-      if (!locked && tutorialTarget === displayId && shapezEngine.activeTool !== displayId) {
+      if (!locked && shapezTutorial?.shouldHighlightDockTool(displayId)) {
         btn.classList.add('is-tutorial-target');
         const arrow = document.createElement('span');
         arrow.className = 'tutorial-dock-arrow';
@@ -243,10 +242,18 @@ function renderShapezDock() {
       iconImg.src = getBuildingIconUrl(displayId, 30);
       iconImg.alt = displayDef.name;
       iconImg.draggable = false;
-      if (isActive && displayDef.rotatable) {
+      if (isActive && displayDef.rotatable && displayId !== 'belt') {
         iconImg.style.transform = `rotate(${shapezEngine.placeDir * 90}deg)`;
       }
       btn.appendChild(iconImg);
+
+      if (displayId === 'belt') {
+        const modeBadge = document.createElement('span');
+        const isPlan = shapezEngine.beltMode === 'plan';
+        modeBadge.className = `shapez-belt-mode-badge${isPlan ? ' is-plan' : ''}`;
+        modeBadge.textContent = isPlan ? 'L자' : '자유';
+        btn.appendChild(modeBadge);
+      }
 
       // 변형이 선택된 경우 우하단에 원래 대표 아이콘 배지 표시
       if (displayId !== b.id) {
@@ -276,7 +283,9 @@ function renderShapezDock() {
       const hasMultipleUnlocked = unlockedVariants.length > 1;
 
       if (shapezEngine.activeTool === displayId) {
-        if (hasMultipleUnlocked) {
+        if (displayId === 'belt') {
+          shapezEngine.toggleBeltMode();
+        } else if (hasMultipleUnlocked) {
           openVariantSlot = openVariantSlot === b.id ? null : b.id;
         } else if (displayDef.rotatable) {
           shapezEngine.rotatePlaceDir();

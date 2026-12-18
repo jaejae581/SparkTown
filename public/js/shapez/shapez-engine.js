@@ -503,6 +503,7 @@ export class ShapezEngine {
 
     this.activeTool = 'select';
     this.placeDir = 0; // 기본 위쪽 (상단 독 아이콘 정방향과 일치)
+    this.beltMode = 'free'; // 'free' (자유 드래그) | 'plan' (초록색 L자 플래너)
 
     this.hubLevel = 1;
     this.hubProgress = 0;
@@ -959,6 +960,12 @@ export class ShapezEngine {
   rotatePlaceDir() {
     this.placeDir = (this.placeDir + 1) % 4;
     return this.placeDir;
+  }
+
+  toggleBeltMode() {
+    this.beltMode = this.beltMode === 'free' ? 'plan' : 'free';
+    this.callbacks.onStateChange?.();
+    return this.beltMode;
   }
 
   isHubTile(tx, ty) {
@@ -2315,7 +2322,7 @@ export class ShapezEngine {
       return;
     }
 
-    if (this.activeTool === 'belt') {
+    if (this.activeTool === 'belt' && this.beltMode === 'plan') {
       this.pointerMode = 'belt-plan';
       this.beltPlan = {
         startTx: tx,
