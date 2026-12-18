@@ -7,7 +7,7 @@ const BASE_TILE_PX = 48;
 const UNLOCK_GUIDES = {
   2: {
     title: '절단기 · 폐기통 해금',
-    desc: '절단기는 들어온 도형을 세로로 반으로 자릅니다. 남는 도형은 폐기통으로 처리해야 막히지 않고 계속 작동합니다.',
+    desc: '절단기는 들어온 도형을 세로로 반으로 자릅니다. 한쪽 출구라도 연결되지 않으면 작동을 멈추므로, 쓰지 않는 반쪽은 폐기통으로 처리해야 합니다.',
     demo: 'cutter'
   },
   3: {
@@ -82,6 +82,8 @@ export class ShapezUnlockModal {
     this.lastFrameTime = performance.now();
     this.demoType = null;
     this.newLevel = 2;
+    this.feeders = [];
+    this.feedTimer = 0;
 
     this.nextBtn?.addEventListener('click', () => this.close());
     this.overlayEl?.addEventListener('click', (e) => {
@@ -130,118 +132,194 @@ export class ShapezUnlockModal {
     m.height = this.canvas.height;
     m.resetToInitial();
     m.hubLevel = Math.max(this.newLevel, 20);
-    m.zoom = 0.85;
+    m.zoom = 1.0;
     m.camX = 0;
     m.camY = 0;
     m.activeTool = 'select';
     m.hoverTile = null;
 
-    const placeBelts = (coords, dir) => {
-      coords.forEach(([tx, ty]) => m.placeBuildingInternal(tx, ty, 'belt', dir, true));
+    // 데모 캔버스에서는 중앙 허브·잠긴 구역·랜덤 광물을 숨겨 순수 시범만 깔끔하게 표시
+    m.isHubTile = () => false;
+    m.isTileUnlocked = () => true;
+    m.getResourceAt = () => null;
+    m.drawHub = () => {};
+
+    const placeLine = (tx, yStart, yEnd, dir) => {
+      const step = yStart <= yEnd ? 1 : -1;
+      for (let ty = yStart; step > 0 ? ty <= yEnd : ty >= yEnd; ty += step) {
+        m.placeBuildingInternal(tx, ty, 'belt', dir, true);
+      }
+    };
+
+    const placeHLine = (xStart, xEnd, ty, dir) => {
+      const step = xStart <= xEnd ? 1 : -1;
+      for (let tx = xStart; step > 0 ? tx <= xEnd : tx >= xEnd; tx += step) {
+        m.placeBuildingInternal(tx, ty, 'belt', dir, true);
+      }
     };
 
     if (this.demoType === 'cutter') {
-      // 좌측: 절단기 + 두 출력 벨트 / 우측: 절단기 + 한쪽 폐기통
+      // 3개의 절단기를 한눈에 비교:
+      // 1) 좌측: 양쪽 출구 모두 벨트 연결 (정상 양분 출력)
+      // 2) 중앙: 한쪽은 벨트 + 한쪽은 폐기통 (정상 한쪽 출력)
+      // 3) 우측: 한쪽만 벨트 + 다른쪽 비움 (막혀서 작동 멈춤!)
       m.camX = 0;
-      m.camY = 5.0 * BASE_TILE_PX;
-      m.zoom = 0.82;
-      m.placeBuildingInternal(-2, 6, 'cutter', 0, true);
-      placeBelts([[-2, 7], [-2, 8]], 0);
-      placeBelts([[-2, 5], [-2, 4], [-1, 5], [-1, 4]], 0);
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 0.96;
 
-      m.placeBuildingInternal(1, 6, 'cutter', 0, true);
-      placeBelts([[1, 7], [1, 8]], 0);
-      placeBelts([[1, 5], [1, 4]], 0);
-      m.placeBuildingInternal(2, 5, 'trash', 0, true);
+      // 1. 좌측 절단기 (-5, 1)
+      m.placeBuildingInternal(-5, 1, 'cutter', 0, true);
+      placeLine(-5, 6, 2, 0);
+      placeLine(-5, 0, -5, 0);
+      placeLine(-4, 0, -5, 0);
+      m.placeBuildingInternal(-5, -6, 'trash', 0, true);
+      m.placeBuildingInternal(-4, -6, 'trash', 0, true);
 
-      // 입력 도형 지속 공급용
+      // 2. 중앙 절단기 (-1, 1) + 우측 출력 폐기통
+      m.placeBuildingInternal(-1, 1, 'cutter', 0, true);
+      placeLine(-1, 6, 2, 0);
+      placeLine(-1, 0, -5, 0);
+      m.placeBuildingInternal(-1, -6, 'trash', 0, true);
+      m.placeBuildingInternal(0, 0, 'trash', 0, true);
+
+      // 3. 우측 절단기 (3, 1) + 우측 출력 미연결 (막힘 시범)
+      m.placeBuildingInternal(3, 1, 'cutter', 0, true);
+      placeLine(3, 6, 2, 0);
+      placeLine(3, 0, -5, 0);
+      m.placeBuildingInternal(3, -6, 'trash', 0, true);
+
       this.feeders = [
-        { tx: -2, ty: 8, code: 'CuCuCuCu' },
-        { tx: 1, ty: 8, code: 'CuCuCuCu' }
+        { tx: -5, ty: 6, code: 'CuCuCuCu' },
+        { tx: -1, ty: 6, code: 'CuCuCuCu' },
+        { tx: 3, ty: 6, code: 'CuCuCuCu' }
       ];
+      this.prewarmDemo(1.4);
       return;
     }
 
     if (this.demoType === 'balancer') {
       m.camX = 0;
-      m.camY = 5.5 * BASE_TILE_PX;
-      m.placeBuildingInternal(-1, 6, 'balancer', 0, true);
-      placeBelts([[-1, 7], [-1, 8]], 0);
-      placeBelts([[-1, 5], [-1, 4], [0, 5], [0, 4]], 0);
-      this.feeders = [{ tx: -1, ty: 8, code: 'CuCuCuCu' }];
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.placeBuildingInternal(-1, 1, 'balancer', 0, true);
+      placeLine(-1, 6, 2, 0);
+      placeLine(-1, 0, -5, 0);
+      placeLine(0, 0, -5, 0);
+      m.placeBuildingInternal(-1, -6, 'trash', 0, true);
+      m.placeBuildingInternal(0, -6, 'trash', 0, true);
+      this.feeders = [{ tx: -1, ty: 6, code: 'CuCuCuCu' }];
+      this.prewarmDemo(1.5);
       return;
     }
 
     if (this.demoType === 'rotator' || this.demoType === 'rotator_ccw' || this.demoType === 'rotator_180') {
       m.camX = 0;
-      m.camY = 5.5 * BASE_TILE_PX;
-      m.placeBuildingInternal(0, 5, this.demoType, 0, true);
-      placeBelts([[0, 6], [0, 7], [0, 4], [0, 3]], 0);
-      this.feeders = [{ tx: 0, ty: 7, code: 'RuRu----' }];
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.placeBuildingInternal(0, 1, this.demoType, 0, true);
+      placeLine(0, 6, 2, 0);
+      placeLine(0, 0, -5, 0);
+      m.placeBuildingInternal(0, -6, 'trash', 0, true);
+      this.feeders = [{ tx: 0, ty: 6, code: 'RuRu----' }];
+      this.prewarmDemo(1.5);
       return;
     }
 
     if (this.demoType === 'tunnel') {
       m.camX = 0;
-      m.camY = 5.5 * BASE_TILE_PX;
-      placeBelts([[0, 8], [0, 7]], 0);
-      m.placeBuildingInternal(0, 6, 'tunnel', 0, true);
-      placeBelts([[-2, 5], [-1, 5], [0, 5], [1, 5], [2, 5]], 1);
-      m.placeBuildingInternal(0, 4, 'tunnel', 0, true);
-      placeBelts([[0, 3], [0, 2]], 0);
+      m.camY = 0.5 * BASE_TILE_PX;
+      placeLine(0, 6, 3, 0);
+      m.placeBuildingInternal(0, 2, 'tunnel', 0, true);
+      placeHLine(-6, 6, 0, 1);
+      m.placeBuildingInternal(7, 0, 'trash', 0, true);
+      m.placeBuildingInternal(0, -2, 'tunnel', 0, true);
+      placeLine(0, -3, -5, 0);
+      m.placeBuildingInternal(0, -6, 'trash', 0, true);
       this.feeders = [
-        { tx: 0, ty: 8, code: 'CuCuCuCu' },
-        { tx: -2, ty: 5, code: 'RuRuRuRu' }
+        { tx: 0, ty: 6, code: 'CuCuCuCu' },
+        { tx: -6, ty: 0, code: 'RuRuRuRu' }
       ];
+      this.prewarmDemo(1.5);
       return;
     }
 
     if (this.demoType === 'painter') {
       m.camX = 0;
-      m.camY = 5.5 * BASE_TILE_PX;
-      m.placeBuildingInternal(0, 5, 'painter', 0, true);
-      placeBelts([[0, 6], [0, 7], [0, 4], [0, 3]], 0);
-      placeBelts([[2, 5], [1, 5]], 3);
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.placeBuildingInternal(0, 1, 'painter', 0, true);
+      placeLine(0, 6, 2, 0);
+      placeLine(0, 0, -5, 0);
+      m.placeBuildingInternal(0, -6, 'trash', 0, true);
+      placeHLine(6, 1, 1, 3);
       this.feeders = [
-        { tx: 0, ty: 7, code: 'CuCuCuCu' },
-        { tx: 2, ty: 5, code: 'color:r' }
+        { tx: 0, ty: 6, code: 'CuCuCuCu' },
+        { tx: 6, ty: 1, code: 'color:r' }
       ];
+      this.prewarmDemo(1.5);
       return;
     }
 
     if (this.demoType === 'mixer') {
       m.camX = 0;
-      m.camY = 5.5 * BASE_TILE_PX;
-      m.placeBuildingInternal(0, 5, 'mixer', 0, true);
-      placeBelts([[0, 6], [0, 7], [0, 4], [0, 3]], 0);
-      placeBelts([[2, 5], [1, 5]], 3);
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.placeBuildingInternal(0, 1, 'mixer', 0, true);
+      placeLine(0, 6, 2, 0);
+      placeLine(0, 0, -5, 0);
+      m.placeBuildingInternal(0, -6, 'trash', 0, true);
+      placeHLine(6, 1, 1, 3);
       this.feeders = [
-        { tx: 0, ty: 7, code: 'color:r' },
-        { tx: 2, ty: 5, code: 'color:b' }
+        { tx: 0, ty: 6, code: 'color:r' },
+        { tx: 6, ty: 1, code: 'color:b' }
       ];
+      this.prewarmDemo(1.5);
       return;
     }
 
     if (this.demoType === 'stacker') {
       m.camX = 0;
-      m.camY = 5.5 * BASE_TILE_PX;
-      m.placeBuildingInternal(0, 5, 'stacker', 0, true);
-      placeBelts([[0, 6], [0, 7], [0, 4], [0, 3]], 0);
-      placeBelts([[1, 6], [1, 7]], 0);
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.placeBuildingInternal(0, 1, 'stacker', 0, true);
+      placeLine(0, 6, 2, 0);
+      placeLine(1, 6, 2, 0);
+      placeLine(0, 0, -5, 0);
+      m.placeBuildingInternal(0, -6, 'trash', 0, true);
       this.feeders = [
-        { tx: 0, ty: 7, code: 'CuCuCuCu' },
-        { tx: 1, ty: 7, code: 'RuRuRuRu' }
+        { tx: 0, ty: 6, code: 'CuCuCuCu' },
+        { tx: 1, ty: 6, code: 'RuRuRuRu' }
       ];
+      this.prewarmDemo(1.5);
       return;
     }
 
     this.feeders = [];
   }
 
+  prewarmDemo(seconds) {
+    const dt = 0.05;
+    const steps = Math.floor(seconds / dt);
+    let acc = 0;
+    for (let i = 0; i < steps; i++) {
+      acc += dt;
+      if (acc >= 0.65) {
+        acc = 0;
+        this.feedItems();
+      }
+      this.miniEngine.update(dt);
+    }
+    this.feedTimer = 0.4;
+  }
+
+  feedItems() {
+    if (!this.feeders?.length || !this.miniEngine) return;
+    this.feeders.forEach((f) => {
+      const b = this.miniEngine.buildings.get(`${f.tx},${f.ty}`);
+      if (b && b.type === 'belt') {
+        this.miniEngine.canInsertIntoBelt(b, f.code, 0.05);
+      }
+    });
+  }
+
   startLoop() {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.lastFrameTime = performance.now();
-    this.feedTimer = 0;
     const loop = (now) => {
       if (!this.overlayEl || this.overlayEl.classList.contains('hidden')) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
@@ -275,30 +353,51 @@ export class ShapezUnlockModal {
       ctx.stroke();
 
       if (this.demoType === 'balancer_merger' || this.demoType === 'balancer_splitter') {
-        drawBuildingGraphic(ctx, this.demoType, w / 2, h / 2, 72, { dir: 0 });
+        drawBuildingGraphic(ctx, this.demoType, w / 2, h / 2, 84, { dir: 0 });
       } else {
         const goal = getHubGoal(this.newLevel);
-        drawItemCached(ctx, goal.shape, w / 2, h / 2 - 8, 74);
+        drawItemCached(ctx, goal.shape, w / 2, h / 2 - 8, 86);
         ctx.fillStyle = '#334155';
-        ctx.font = '800 13px Pretendard, sans-serif';
+        ctx.font = '800 15px Pretendard, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`목표: ${goal.count}개`, w / 2, h / 2 + 54);
+        ctx.fillText(`목표: ${goal.count}개`, w / 2, h / 2 + 64);
       }
       return;
     }
 
     this.feedTimer += dt;
-    if (this.feedTimer >= 0.75 && this.feeders?.length) {
+    if (this.feedTimer >= 0.65) {
       this.feedTimer = 0;
-      this.feeders.forEach((f) => {
-        const b = this.miniEngine.buildings.get(`${f.tx},${f.ty}`);
-        if (b && b.type === 'belt') {
-          this.miniEngine.canInsertIntoBelt(b, f.code, 0.05);
-        }
-      });
+      this.feedItems();
     }
 
     this.miniEngine.update(dt);
     this.miniEngine.render();
+
+    if (this.demoType === 'cutter') {
+      const m = this.miniEngine;
+      const tilePx = BASE_TILE_PX * m.zoom;
+      const labelY = m.height / 2 + ((1 + 1.45) * tilePx - m.camY * m.zoom);
+      const labels = [
+        { tx: -4.5, text: '양쪽 연결', color: '#16a34a' },
+        { tx: -0.5, text: '폐기통 처리', color: '#0284c7' },
+        { tx: 3.5, text: '미연결 (멈춤)', color: '#dc2626' }
+      ];
+      ctx.save();
+      ctx.font = '800 12px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      labels.forEach((lb) => {
+        const lx = m.width / 2 + ((lb.tx + 0.5) * tilePx - m.camX * m.zoom);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(lx - 42, labelY - 11, 84, 22);
+        ctx.strokeStyle = lb.color;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(lx - 42, labelY - 11, 84, 22);
+        ctx.fillStyle = lb.color;
+        ctx.fillText(lb.text, lx, labelY);
+      });
+      ctx.restore();
+    }
   }
 }
