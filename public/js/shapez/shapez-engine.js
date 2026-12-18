@@ -519,6 +519,7 @@ export class ShapezEngine {
     this.enteringItems = []; // 허브/기계 안으로 빨려들어가는 진입 애니메이션 아이템
 
     this.hoverTile = null;
+    this.tutorialHighlightTile = null;
     this.penHoverPos = null;
     this.selectedTileKey = null;
     this.selectedKeys = new Set();
@@ -994,6 +995,24 @@ export class ShapezEngine {
   }
 
   // 결정적 자원 매장지 생성
+  findNearestResourceTile(targetCode = 'CuCuCuCu') {
+    let best = null;
+    let bestDist = Infinity;
+    for (let ty = -8; ty <= 7; ty++) {
+      for (let tx = -8; tx <= 7; tx++) {
+        if (this.isHubTile(tx, ty) || !this.isTileUnlocked(tx, ty)) continue;
+        if (this.buildings.has(keyOf(tx, ty))) continue;
+        if (this.getResourceAt(tx, ty) !== targetCode) continue;
+        const d = Math.abs(tx + 0.5) + Math.abs(ty + 0.5);
+        if (d < bestDist) {
+          bestDist = d;
+          best = { tx, ty };
+        }
+      }
+    }
+    return best;
+  }
+
   getResourceAt(tx, ty) {
     if (this.isHubTile(tx, ty)) return null;
 
@@ -2955,6 +2974,22 @@ export class ShapezEngine {
       ctx.lineWidth = 2;
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
       ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      ctx.restore();
+    }
+
+    // 7-2. 튜토리얼 대상 타일 초록색 펄스 하이라이트
+    if (this.tutorialHighlightTile) {
+      const { tx, ty } = this.tutorialHighlightTile;
+      const hx = toScreenX(tx);
+      const hy = toScreenY(ty);
+      const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 5.2);
+      ctx.save();
+      ctx.fillStyle = `rgba(34, 197, 94, ${0.16 + pulse * 0.16})`;
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = Math.max(2, tilePx * 0.06);
+      roundRectPath(ctx, hx + 2, hy + 2, tilePx - 4, tilePx - 4, Math.max(4, tilePx * 0.12));
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 

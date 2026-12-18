@@ -3613,3 +3613,134 @@ button:disabled {
   opacity: 0.38;
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 3l7 17 2.5-6.5L20 11 4 3z' fill='%23ffffff' stroke='%23111827' stroke-width='2.2' stroke-linecap='square' stroke-linejoin='miter'/%3E%3C/svg%3E") 4 3, default;
 }
+
+/* ====================================================
+   SHAPEZ 인터랙티브 튜토리얼 카드 & 독 하이라이트
+   ==================================================== */
+.shapez-tutorial-card {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  width: 272px;
+  padding: 10px 12px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 15;
+}
+
+.shapez-tutorial-card.hidden {
+  display: none;
+}
+
+.tutorial-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tutorial-step-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.tutorial-skip-btn {
+  margin-left: auto;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-dark);
+  border: 1.5px solid var(--border-frame);
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  outline: none;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.tutorial-skip-btn:hover {
+  color: var(--text-main);
+  border-color: var(--text-muted);
+}
+
+.tutorial-desc {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text-main);
+  word-break: keep-all;
+}
+
+.tutorial-desc .hl {
+  color: var(--accent-cyan);
+  font-weight: 800;
+}
+
+.tutorial-preview-wrap {
+  width: 100%;
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.tutorial-preview-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.tutorial-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tutorial-footer.hidden {
+  display: none;
+}
+
+@keyframes tutorialPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 2px #22c55e, 0 0 10px rgba(34, 197, 94, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 3px #4ade80, 0 0 18px rgba(34, 197, 94, 0.8);
+  }
+}
+
+@keyframes tutorialArrowBounce {
+  0%, 100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, 4px);
+  }
+}
+
+.shapez-tool-btn.is-tutorial-target {
+  background: rgba(34, 197, 94, 0.28);
+  animation: tutorialPulse 1.3s ease-in-out infinite;
+}
+
+.tutorial-dock-arrow {
+  position: absolute;
+  left: 50%;
+  bottom: -16px;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-bottom: 9px solid #22c55e;
+  filter: drop-shadow(0 1px 0 #000000);
+  pointer-events: none;
+  animation: tutorialArrowBounce 0.9s ease-in-out infinite;
+}

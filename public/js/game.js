@@ -9,6 +9,7 @@ import {
   createGeometricIconSvg
 } from './shop-items.js';
 import { ShapezEngine, getBuildingIconUrl } from './shapez/shapez-engine.js';
+import { ShapezTutorial } from './shapez/shapez-tutorial.js';
 import {
   DOCK_BUILDINGS,
   DIR_NAMES,
@@ -38,6 +39,7 @@ let saveTimerId = null;
 let dirty = false;
 let onStudentLogoutCallback = null;
 let shapezEngine = null;
+let shapezTutorial = null;
 let armyEngine = null;
 let leftMode = 'town'; // 'town' | 'dungeon'
 let notebook = null;
@@ -201,6 +203,7 @@ function renderShapezDock() {
   listEl.innerHTML = '';
   let activeVariantAnchor = null;
   let activeVariantSlotDef = null;
+  const tutorialTarget = shapezTutorial?.getHighlightedDockTool() || null;
 
   DOCK_BUILDINGS.forEach((b) => {
     const locked = shapezEngine.hubLevel < b.unlockLevel;
@@ -220,8 +223,15 @@ function renderShapezDock() {
     btn.className = 'shapez-tool-btn';
     btn.title = locked ? `${b.name} (LV.${b.unlockLevel} 해금)` : displayDef.name;
     btn.setAttribute('aria-label', displayDef.name);
-    if (isActive) btn.classList.add('active');
-    if (locked) btn.classList.add('is-locked');
+      if (isActive) btn.classList.add('active');
+      if (!locked && tutorialTarget === displayId && shapezEngine.activeTool !== displayId) {
+        btn.classList.add('is-tutorial-target');
+        const arrow = document.createElement('span');
+        arrow.className = 'tutorial-dock-arrow';
+        arrow.setAttribute('aria-hidden', 'true');
+        btn.appendChild(arrow);
+      }
+      if (locked) btn.classList.add('is-locked');
     btn.disabled = locked;
 
     if (locked) {
@@ -734,13 +744,20 @@ export function startGameSession(sessionData, onLogout) {
 
   const shapezCanvas = document.getElementById('shapez-canvas');
   if (shapezEngine) shapezEngine.stop();
+  if (shapezTutorial) shapezTutorial.stop();
   if (shapezCanvas) {
+    if (!shapezTutorial) {
+      shapezTutorial = new ShapezTutorial({
+        onUpdateDock: () => renderShapezDock()
+      });
+    }
     shapezEngine = new ShapezEngine(shapezCanvas, {
       onStateChange: () => {
         if (!session) return;
         session.student.gameState.shapezState = shapezEngine.exportState();
         markDirty();
         renderTopStats();
+        shapezTutorial?.evaluate();
       },
       onDelivery: () => {
         renderTopStats();
@@ -751,6 +768,7 @@ export function startGameSession(sessionData, onLogout) {
           updateChunkUnlockBar(pendingChunk);
         }
         markDirty();
+        shapezTutorial?.evaluate();
       },
       onHubLevelUp: (newLevel, rewardText) => {
         playBuySound();
@@ -759,6 +777,7 @@ export function startGameSession(sessionData, onLogout) {
         markDirty();
         flushSave();
         showToast(`허브 LV.${newLevel} 달성 · ${rewardText}`, 'success');
+        shapezTutorial?.evaluate();
       },
       onRotateDir: () => {
         renderShapezDock();
@@ -782,6 +801,7 @@ export function startGameSession(sessionData, onLogout) {
       }
     });
     shapezEngine.start(session.student.gameState.shapezState);
+    shapezTutorial.start(shapezEngine);
   }
 
   const armyCanvas = document.getElementById('army-canvas');
