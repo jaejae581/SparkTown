@@ -9,13 +9,13 @@ export const DIR_DY = [-1, 0, 1, 0];
 export const DOCK_BUILDINGS = [
   { id: 'belt', name: '벨트', desc: '도형을 화살표 방향으로 이동', unlockLevel: 1, size: [1, 1], rotatable: true },
   { id: 'balancer', name: '분배기', desc: '두 입력을 받아 앞쪽 두 출구로 균등 분배', unlockLevel: 4, size: [2, 1], rotatable: true },
-  { id: 'tunnel', name: '터널', desc: '최대 5칸 앞 같은 방향 터널로 통과', unlockLevel: 5, size: [1, 1], rotatable: true },
+  { id: 'tunnel', name: '터널', desc: '최대 5칸 앞 같은 방향 터널로 통과', unlockLevel: 6, size: [1, 1], rotatable: true },
   { id: 'extractor', name: '추출기', desc: '바닥의 광석에서 도형·색상 채굴', unlockLevel: 1, size: [1, 1], rotatable: true },
   { id: 'cutter', name: '절단기', desc: '도형을 왼쪽·오른쪽 절반으로 절단', unlockLevel: 2, size: [2, 1], rotatable: true },
-  { id: 'rotator', name: '회전기', desc: '도형을 시계 방향 90도 회전', unlockLevel: 3, size: [1, 1], rotatable: true },
-  { id: 'stacker', name: '합성기', desc: '두 도형을 위아래 레이어로 결합', unlockLevel: 8, size: [2, 1], rotatable: true },
-  { id: 'mixer', name: '혼합기', desc: '두 가지 색상을 섞어 새 색상 생성', unlockLevel: 7, size: [2, 1], rotatable: true },
-  { id: 'painter', name: '색칠기', desc: '도형 최상단 레이어에 색상 도색', unlockLevel: 6, size: [2, 1], rotatable: true },
+  { id: 'rotator', name: '회전기', desc: '도형을 시계 방향 90도 회전', unlockLevel: 5, size: [1, 1], rotatable: true },
+  { id: 'stacker', name: '합성기', desc: '두 도형을 위아래 레이어로 결합', unlockLevel: 11, size: [2, 1], rotatable: true },
+  { id: 'mixer', name: '혼합기', desc: '두 가지 색상을 섞어 새 색상 생성', unlockLevel: 9, size: [2, 1], rotatable: true },
+  { id: 'painter', name: '색칠기', desc: '도형 최상단 레이어에 색상 도색', unlockLevel: 7, size: [2, 1], rotatable: true },
   { id: 'trash', name: '폐기통', desc: '들어온 도형·색상을 즉시 폐기', unlockLevel: 2, size: [1, 1], rotatable: false }
 ];
 
@@ -31,28 +31,43 @@ export function getBuildingDef(id) {
   return BUILDINGS.find((b) => b.id === id) || null;
 }
 
-// Shapez 1 원본 허브 레벨 목표 (Lv.1~10 이후 동적 스케일링)
+// Shapez 1 원본 허브 레벨 목표 (Lv.1~20 이후 동적 스케일링)
 export const HUB_LEVELS = [
   { level: 1, shape: 'CuCuCuCu', count: 30, rewardText: '절단기 · 폐기통 해금' },
-  { level: 2, shape: '----CuCu', count: 40, rewardText: '회전기 해금' },
+  { level: 2, shape: '----CuCu', count: 40, rewardText: '업그레이드 해금' },
   { level: 3, shape: 'RuRuRuRu', count: 70, rewardText: '분배기 해금' },
-  { level: 4, shape: 'RuRu----', count: 70, rewardText: '터널 해금' },
-  { level: 5, shape: 'CrCrCrCr', count: 170, rewardText: '색칠기 해금' },
-  { level: 6, shape: 'CyCyCyCy', count: 270, rewardText: '혼합기 해금' },
-  { level: 7, shape: 'CwCwCwCw', count: 300, rewardText: '합성기 해금' },
-  { level: 8, shape: 'CuCuCuCu:RuRuRuRu', count: 400, rewardText: '허브 등급 상승' },
-  { level: 9, shape: 'SrSrSrSr', count: 500, rewardText: '허브 등급 상승' },
-  { level: 10, shape: 'CpCpCpCp:CyCyCyCy', count: 600, rewardText: '허브 등급 상승' }
+  { level: 4, shape: 'RuRu----', count: 125, rewardText: '회전기 해금' },
+  { level: 5, shape: 'Cu----Cu', count: 170, rewardText: '터널 해금' },
+  { level: 6, shape: 'Cu------', count: 270, rewardText: '색칠기 해금' },
+  { level: 7, shape: 'CrCrCrCr', count: 300, rewardText: '허브 등급 상승' },
+  { level: 8, shape: 'RbRb----', count: 480, rewardText: '혼합기 해금' },
+  { level: 9, shape: 'CpCpCpCp', count: 600, rewardText: '허브 등급 상승' },
+  { level: 10, shape: 'ScScScSc', count: 800, rewardText: '합성기 해금' },
+  { level: 11, shape: 'CgScScCg', count: 1000, rewardText: '허브 등급 상승' },
+  { level: 12, shape: 'CbCbCbRb:CwCwCwCw', count: 1000, rewardText: '허브 등급 상승' },
+  { level: 13, shape: 'RpRpRpRp:CwCwCwCw', count: 3800, rewardText: '허브 등급 상승' },
+  { level: 14, shape: '--Cg----:--Cr----', count: 4500, rewardText: '허브 등급 상승' },
+  { level: 15, shape: 'SrSrSrSr:CyCyCyCy', count: 10000, rewardText: '허브 등급 상승' },
+  { level: 16, shape: 'SrSrSrSr:CyCyCyCy:SwSwSwSw', count: 6000, rewardText: '허브 등급 상승' },
+  { level: 17, shape: 'CbRbRbCb:CwCwCwCw:WbWbWbWb', count: 20000, rewardText: '허브 등급 상승' },
+  { level: 18, shape: 'RuCw--Cw:----Ru--', count: 25000, rewardText: '허브 등급 상승' },
+  { level: 19, shape: 'CrCwCrCw:CwCrCwCr:CrCwCrCw:CwCrCwCr', count: 30000, rewardText: '허브 등급 상승' },
+  { level: 20, shape: 'CbCuCbCu:Sr------:--CrSrCr:CwCwCwCw', count: 40000, rewardText: '공장 마스터 달성' }
 ];
 
 export function getHubGoal(level) {
   const lv = Math.max(1, Number(level) || 1);
   if (lv <= HUB_LEVELS.length) return HUB_LEVELS[lv - 1];
-  const cycle = ['CuCuCuCu:RuRuRuRu', 'SrSrSrSr', 'CpCpCpCp:CyCyCyCy', 'WbWbWbWb:CrCrCrCr'];
+  const cycle = [
+    'RuCw--Cw:----Ru--',
+    'CrCwCrCw:CwCrCwCr:CrCwCrCw:CwCrCwCr',
+    'CbCuCbCu:Sr------:--CrSrCr:CwCwCwCw',
+    'CbRbRbCb:CwCwCwCw:WbWbWbWb'
+  ];
   return {
     level: lv,
     shape: cycle[(lv - 1) % cycle.length],
-    count: 600 + (lv - 10) * 150,
+    count: 40000 + (lv - HUB_LEVELS.length) * 10000,
     rewardText: '공장 등급 상승'
   };
 }
