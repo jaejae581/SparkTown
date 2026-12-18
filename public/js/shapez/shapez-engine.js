@@ -1301,6 +1301,9 @@ export class ShapezEngine {
     }
     b.dir = nextDir;
     b.fromDir = getBackDir(nextDir);
+    if (this.activeTool === b.type) {
+      this.placeDir = nextDir;
+    }
     this.pushUndo(before);
     this.callbacks.onStateChange?.();
     return true;
@@ -2769,7 +2772,7 @@ export class ShapezEngine {
         for (let i = b.items.length - 1; i >= 0; i--) {
           drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
         }
-      } else if ((b.type === 'balancer' || b.type === 'tunnel') && b.item) {
+      } else if (b.type === 'balancer' && b.item) {
         drawItemOnTile(b, b.item, b.progress, 'straight');
       }
     });
