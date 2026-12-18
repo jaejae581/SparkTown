@@ -3191,7 +3191,6 @@ button:disabled {
 
 .shapez-tool-btn.is-locked {
   opacity: 0.34;
-  cursor: not-allowed;
 }
 
 .shapez-tool-lock {
@@ -3449,5 +3448,4 @@ button:disabled {
 
 .shapez-quick-btn:disabled {
   opacity: 0.38;
-  cursor: not-allowed;
 }
