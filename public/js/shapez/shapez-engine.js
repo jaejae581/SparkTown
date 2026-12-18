@@ -1163,13 +1163,16 @@ export class ShapezEngine {
       const blocker = this.buildings.get(keyOf(sx, sy));
       if (blocker && !(sx === b.secX && sy === b.secY)) return false;
 
+      const wasSelected = this.selectedKeys.has(keyOf(b.tx, b.ty));
       const ok = this.placeBuildingInternal(b.tx, b.ty, 'cutter', nextDir, true);
       if (ok) {
         this.pushUndo(before);
-        const updated = this.buildings.get(keyOf(b.tx, b.ty));
-        if (updated) {
-          this.selectedTileKey = keyOf(updated.tx, updated.ty);
-          this.selectedKeys = new Set([this.selectedTileKey]);
+        if (wasSelected) {
+          const updated = this.buildings.get(keyOf(b.tx, b.ty));
+          if (updated) {
+            this.selectedTileKey = keyOf(updated.tx, updated.ty);
+            this.selectedKeys = new Set([this.selectedTileKey]);
+          }
         }
         this.callbacks.onStateChange?.();
       }

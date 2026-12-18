@@ -2780,7 +2780,7 @@ button:disabled {
 
 .infinitode-canvas[data-tool="build"],
 .infinitode-canvas[data-tool="erase"] {
-  cursor: crosshair;
+  cursor: none;
 }
 
 .grid-placement-bar {
