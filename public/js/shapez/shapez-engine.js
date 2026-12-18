@@ -145,18 +145,6 @@ const HUD_ICON_BUILDINGS = new Set([
   'display'
 ]);
 const buildingSprites = new Map();
-const beltFrameSprites = new Map();
-
-function getBeltFrameSprite(kind, frame) {
-  const key = `${kind}_${frame}`;
-  let img = beltFrameSprites.get(key);
-  if (!img) {
-    img = new Image();
-    img.src = `/assets/shapez/belt/${key}.png`;
-    beltFrameSprites.set(key, img);
-  }
-  return img;
-}
 
 function getBuildingSprite(type) {
   if (!SPRITE_BUILDINGS.has(type)) return null;
@@ -242,13 +230,13 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   }
 
   if (type === 'belt') {
-    const tw = s * 0.58;
+    const tw = s * 0.755;
     const h = opts.squareIcon ? s * 0.88 : s;
     const hh = h / 2;
-    ctx.fillStyle = ghostColor === '#ef476f' ? 'rgba(239, 71, 111, 0.22)' : '#d2d6de';
+    ctx.fillStyle = ghostColor === '#ef476f' ? 'rgba(239, 71, 111, 0.22)' : '#d2d4d9';
     ctx.fillRect(-tw / 2, -hh, tw, h);
-    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#a4acb8');
-    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#91949e');
+    ctx.lineWidth = Math.max(1.4, s * 0.026);
     ctx.beginPath();
     ctx.moveTo(-tw / 2, -hh);
     ctx.lineTo(-tw / 2, hh);
@@ -256,19 +244,17 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(tw / 2, hh);
     ctx.stroke();
 
-    const chevW = tw * 0.19;
-    const chevH = Math.max(2, s * 0.055);
-    ctx.strokeStyle = ghostColor === '#ef476f' ? '#ef476f' : '#8c96a8';
-    ctx.lineWidth = Math.max(1.5, s * 0.045);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    [-0.25, 0, 0.25].forEach((yy) => {
+    const chevW = s * 0.156;
+    const chevH = s * 0.078;
+    ctx.fillStyle = ghostColor || '#c0c2c7';
+    [-1 / 3, 0, 1 / 3].forEach((yy) => {
       const py = h * yy;
       ctx.beginPath();
       ctx.moveTo(-chevW, py + chevH);
       ctx.lineTo(0, py - chevH);
       ctx.lineTo(chevW, py + chevH);
-      ctx.stroke();
+      ctx.closePath();
+      ctx.fill();
     });
     ctx.restore();
     return;
@@ -3448,55 +3434,6 @@ export class ShapezEngine {
       tilePx + 1 + extFront + extBack
     );
     ctx.clip();
-
-    const frameIdx = Math.floor(phaseFrac * 14) % 14;
-    const beltKind = turn === 'left' ? 'left' : turn === 'right' ? 'right' : 'forward';
-    const beltSprite = !opts.railColor ? getBeltFrameSprite(beltKind, frameIdx) : null;
-    if (beltSprite && beltSprite.complete && beltSprite.naturalWidth > 0) {
-      if (extFront > 0) {
-        ctx.fillStyle = trackFill;
-        ctx.fillRect(-trackW / 2, -half - extFront, trackW, extFront + 1);
-        ctx.strokeStyle = railColor;
-        ctx.lineWidth = railWidth;
-        ctx.beginPath();
-        ctx.moveTo(-trackW / 2, -half - extFront);
-        ctx.lineTo(-trackW / 2, -half + 1);
-        ctx.moveTo(trackW / 2, -half - extFront);
-        ctx.lineTo(trackW / 2, -half + 1);
-        ctx.stroke();
-      }
-      if (extIn > 0) {
-        const isLeft = turn === 'left';
-        const isRight = turn === 'right';
-        if (isLeft || isRight) {
-          const rx = isLeft ? -half - extIn : half - 1;
-          ctx.fillStyle = trackFill;
-          ctx.fillRect(rx, -trackW / 2, extIn + 1, trackW);
-          ctx.strokeStyle = railColor;
-          ctx.lineWidth = railWidth;
-          ctx.beginPath();
-          ctx.moveTo(rx, -trackW / 2);
-          ctx.lineTo(rx + extIn + 1, -trackW / 2);
-          ctx.moveTo(rx, trackW / 2);
-          ctx.lineTo(rx + extIn + 1, trackW / 2);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = trackFill;
-          ctx.fillRect(-trackW / 2, half - 1, trackW, extIn + 1);
-          ctx.strokeStyle = railColor;
-          ctx.lineWidth = railWidth;
-          ctx.beginPath();
-          ctx.moveTo(-trackW / 2, half - 1);
-          ctx.lineTo(-trackW / 2, half + extIn);
-          ctx.moveTo(trackW / 2, half - 1);
-          ctx.lineTo(trackW / 2, half + extIn);
-          ctx.stroke();
-        }
-      }
-      ctx.drawImage(beltSprite, -half, -half, tilePx, tilePx);
-      ctx.restore();
-      return;
-    }
 
     if (turn === 'straight') {
       const topY = -half - 1 - extFront;
