@@ -198,16 +198,47 @@ export class ShapezUnlockModal {
     }
 
     if (this.demoType === 'balancer') {
+      // 3개의 분배기 비교:
+      // 1) 좌측: 1줄 입력 → 2줄 분배
+      // 2) 중앙: 동그라미+네모 2줄 입력 → 2줄 교차 분배
+      // 3) 우측: 동그라미+네모 2줄 입력 → 1줄 병합
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = 0.96;
+
+      // 1. 좌측 분배기 (-5, 1)
+      m.placeBuildingInternal(-5, 1, 'balancer', 0, true);
+      placeLine(-5, 6, 2, 0);
+      placeLine(-5, 0, -5, 0);
+      placeLine(-4, 0, -5, 0);
+      m.placeBuildingInternal(-5, -6, 'trash', 0, true);
+      m.placeBuildingInternal(-4, -6, 'trash', 0, true);
+
+      // 2. 중앙 분배기 (-1, 1)
       m.placeBuildingInternal(-1, 1, 'balancer', 0, true);
       placeLine(-1, 6, 2, 0);
+      placeLine(0, 6, 2, 0);
       placeLine(-1, 0, -5, 0);
       placeLine(0, 0, -5, 0);
       m.placeBuildingInternal(-1, -6, 'trash', 0, true);
       m.placeBuildingInternal(0, -6, 'trash', 0, true);
-      this.feeders = [{ tx: -1, ty: 6, code: 'CuCuCuCu' }];
-      this.prewarmDemo(1.5);
+
+      // 3. 우측 분배기 (3, 1)
+      m.placeBuildingInternal(3, 1, 'balancer', 0, true);
+      placeLine(3, 6, 2, 0);
+      placeLine(4, 6, 2, 0);
+      placeLine(3, 0, -5, 0);
+      m.placeBuildingInternal(3, -6, 'trash', 0, true);
+
+      this.feeders = [
+        { tx: -5, ty: 6, code: 'CuCuCuCu', phase: 0 },
+        { tx: -1, ty: 6, code: 'CuCuCuCu', phase: 0 },
+        { tx: 0, ty: 6, code: 'RuRuRuRu', phase: 1 },
+        { tx: 3, ty: 6, code: 'CuCuCuCu', phase: 0 },
+        { tx: 4, ty: 6, code: 'RuRuRuRu', phase: 1 }
+      ];
+      this.feedPhase = 0;
+      this.prewarmDemo(1.8);
       return;
     }
 
@@ -309,7 +340,9 @@ export class ShapezUnlockModal {
 
   feedItems() {
     if (!this.feeders?.length || !this.miniEngine) return;
+    this.feedPhase = ((this.feedPhase || 0) + 1) % 2;
     this.feeders.forEach((f) => {
+      if (f.phase !== undefined && f.phase !== this.feedPhase) return;
       const b = this.miniEngine.buildings.get(`${f.tx},${f.ty}`);
       if (b && b.type === 'belt') {
         if (!Array.isArray(b.items)) b.items = [];
@@ -370,8 +403,9 @@ export class ShapezUnlockModal {
       return;
     }
 
+    const feedInterval = this.demoType === 'balancer' ? 0.45 : 0.65;
     this.feedTimer += dt;
-    if (this.feedTimer >= 0.65) {
+    if (this.feedTimer >= feedInterval) {
       this.feedTimer = 0;
       this.feedItems();
     }
@@ -379,26 +413,33 @@ export class ShapezUnlockModal {
     this.miniEngine.update(dt);
     this.miniEngine.render();
 
-    if (this.demoType === 'cutter') {
+    if (this.demoType === 'cutter' || this.demoType === 'balancer') {
       const m = this.miniEngine;
       const tilePx = BASE_TILE_PX * m.zoom;
       const labelY = m.height / 2 + ((1 + 1.45) * tilePx - m.camY * m.zoom);
-      const labels = [
-        { tx: -4.5, text: '양쪽 연결', color: '#16a34a' },
-        { tx: -0.5, text: '폐기통 처리', color: '#0284c7' },
-        { tx: 3.5, text: '미연결 (멈춤)', color: '#dc2626' }
-      ];
+      const labels =
+        this.demoType === 'cutter'
+          ? [
+              { tx: -4.5, text: '양쪽 연결', color: '#16a34a' },
+              { tx: -0.5, text: '폐기통 처리', color: '#0284c7' },
+              { tx: 3.5, text: '미연결 (멈춤)', color: '#dc2626' }
+            ]
+          : [
+              { tx: -4.5, text: '1줄 → 2줄 분배', color: '#16a34a' },
+              { tx: -0.5, text: '2줄 교차 분배', color: '#0284c7' },
+              { tx: 3.5, text: '2줄 → 1줄 병합', color: '#7c3aed' }
+            ];
       ctx.save();
-      ctx.font = '800 12px Pretendard, sans-serif';
+      ctx.font = '800 11px Pretendard, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       labels.forEach((lb) => {
         const lx = m.width / 2 + ((lb.tx + 0.5) * tilePx - m.camX * m.zoom);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-        ctx.fillRect(lx - 42, labelY - 11, 84, 22);
+        ctx.fillRect(lx - 46, labelY - 11, 92, 22);
         ctx.strokeStyle = lb.color;
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(lx - 42, labelY - 11, 84, 22);
+        ctx.strokeRect(lx - 46, labelY - 11, 92, 22);
         ctx.fillStyle = lb.color;
         ctx.fillText(lb.text, lx, labelY);
       });
