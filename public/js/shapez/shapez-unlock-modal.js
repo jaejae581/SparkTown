@@ -112,8 +112,8 @@ export class ShapezUnlockModal {
       this.descEl.textContent = guide.desc;
     }
 
-    this.setupDemo();
     this.overlayEl.classList.remove('hidden');
+    this.setupDemo();
     this.startLoop();
   }
 
@@ -128,6 +128,11 @@ export class ShapezUnlockModal {
   setupDemo() {
     if (!this.miniEngine || !this.canvas) return;
     const m = this.miniEngine;
+    const wrap = this.canvas.parentElement;
+    if (wrap && wrap.clientWidth > 0 && wrap.clientHeight > 0) {
+      this.canvas.width = Math.floor(wrap.clientWidth);
+      this.canvas.height = Math.floor(wrap.clientHeight);
+    }
     m.width = this.canvas.width;
     m.height = this.canvas.height;
     m.resetToInitial();
@@ -165,35 +170,35 @@ export class ShapezUnlockModal {
       // 3) 우측: 한쪽만 벨트 + 다른쪽 비움 (막혀서 작동 멈춤!)
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.28;
+      m.zoom = 1.42;
 
       // 1. 좌측 절단기 (-5, 1)
       m.placeBuildingInternal(-5, 1, 'cutter', 0, true);
-      placeLine(-5, 6, 2, 0);
-      placeLine(-5, 0, -5, 0);
-      placeLine(-4, 0, -5, 0);
-      m.placeBuildingInternal(-5, -6, 'trash', 0, true);
-      m.placeBuildingInternal(-4, -6, 'trash', 0, true);
+      placeLine(-5, 7, 2, 0);
+      placeLine(-5, 0, -6, 0);
+      placeLine(-4, 0, -6, 0);
+      m.placeBuildingInternal(-5, -7, 'trash', 0, true);
+      m.placeBuildingInternal(-4, -7, 'trash', 0, true);
 
       // 2. 중앙 절단기 (-1, 1) + 우측 출력 폐기통
       m.placeBuildingInternal(-1, 1, 'cutter', 0, true);
-      placeLine(-1, 6, 2, 0);
-      placeLine(-1, 0, -5, 0);
-      m.placeBuildingInternal(-1, -6, 'trash', 0, true);
+      placeLine(-1, 7, 2, 0);
+      placeLine(-1, 0, -6, 0);
+      m.placeBuildingInternal(-1, -7, 'trash', 0, true);
       m.placeBuildingInternal(0, 0, 'trash', 0, true);
 
       // 3. 우측 절단기 (3, 1) + 우측 출력 미연결 (막힘 시범)
       m.placeBuildingInternal(3, 1, 'cutter', 0, true);
-      placeLine(3, 6, 2, 0);
-      placeLine(3, 0, -5, 0);
-      m.placeBuildingInternal(3, -6, 'trash', 0, true);
+      placeLine(3, 7, 2, 0);
+      placeLine(3, 0, -6, 0);
+      m.placeBuildingInternal(3, -7, 'trash', 0, true);
 
       this.feeders = [
-        { tx: -5, ty: 6, code: 'CuCuCuCu' },
-        { tx: -1, ty: 6, code: 'CuCuCuCu' },
-        { tx: 3, ty: 6, code: 'CuCuCuCu' }
+        { tx: -5, ty: 7, code: 'CuCuCuCu' },
+        { tx: -1, ty: 7, code: 'CuCuCuCu' },
+        { tx: 3, ty: 7, code: 'CuCuCuCu' }
       ];
-      this.prewarmDemo(1.4);
+      this.prewarmDemo(1.8);
       return;
     }
 
@@ -204,40 +209,40 @@ export class ShapezUnlockModal {
       // 3) 우측: 동그라미+네모 2줄 입력 → 1줄 병합
       m.camX = 0;
       m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.28;
+      m.zoom = 1.42;
 
       // 1. 좌측 분배기 (-5, 1)
       m.placeBuildingInternal(-5, 1, 'balancer', 0, true);
-      placeLine(-5, 6, 2, 0);
-      placeLine(-5, 0, -5, 0);
-      placeLine(-4, 0, -5, 0);
-      m.placeBuildingInternal(-5, -6, 'trash', 0, true);
-      m.placeBuildingInternal(-4, -6, 'trash', 0, true);
+      placeLine(-5, 7, 2, 0);
+      placeLine(-5, 0, -6, 0);
+      placeLine(-4, 0, -6, 0);
+      m.placeBuildingInternal(-5, -7, 'trash', 0, true);
+      m.placeBuildingInternal(-4, -7, 'trash', 0, true);
 
       // 2. 중앙 분배기 (-1, 1)
       m.placeBuildingInternal(-1, 1, 'balancer', 0, true);
-      placeLine(-1, 6, 2, 0);
-      placeLine(0, 6, 2, 0);
-      placeLine(-1, 0, -5, 0);
-      placeLine(0, 0, -5, 0);
-      m.placeBuildingInternal(-1, -6, 'trash', 0, true);
-      m.placeBuildingInternal(0, -6, 'trash', 0, true);
+      placeLine(-1, 7, 2, 0);
+      placeLine(0, 7, 2, 0);
+      placeLine(-1, 0, -6, 0);
+      placeLine(0, 0, -6, 0);
+      m.placeBuildingInternal(-1, -7, 'trash', 0, true);
+      m.placeBuildingInternal(0, -7, 'trash', 0, true);
 
       // 3. 우측 분배기 (3, 1)
       m.placeBuildingInternal(3, 1, 'balancer', 0, true);
-      placeLine(3, 6, 2, 0);
-      placeLine(4, 6, 2, 0);
-      placeLine(3, 0, -5, 0);
-      m.placeBuildingInternal(3, -6, 'trash', 0, true);
+      placeLine(3, 7, 2, 0);
+      placeLine(4, 7, 2, 0);
+      placeLine(3, 0, -6, 0);
+      m.placeBuildingInternal(3, -7, 'trash', 0, true);
 
       this.feeders = [
-        { tx: -5, ty: 6, code: 'CuCuCuCu' },
-        { tx: -1, ty: 6, code: 'CuCuCuCu' },
-        { tx: 0, ty: 6, code: 'RuRuRuRu' },
-        { tx: 3, ty: 6, code: 'CuCuCuCu' },
-        { tx: 4, ty: 6, code: 'RuRuRuRu' }
+        { tx: -5, ty: 7, code: 'CuCuCuCu' },
+        { tx: -1, ty: 7, code: 'CuCuCuCu' },
+        { tx: 0, ty: 7, code: 'RuRuRuRu' },
+        { tx: 3, ty: 7, code: 'CuCuCuCu' },
+        { tx: 4, ty: 7, code: 'RuRuRuRu' }
       ];
-      this.prewarmDemo(2.4);
+      this.prewarmDemo(2.8);
       return;
     }
 
