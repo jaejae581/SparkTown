@@ -2669,7 +2669,18 @@ export class ShapezEngine {
   }
 
   // 붙여넣기/이동 고스트 묶음을 실제 연결/90도 커브/동적 벨트 화살표로 렌더링
-  drawGhostCluster(ctx, items, baseDx, baseDy, tilePx, toScreenX, toScreenY, validColor, ignoreKeys = null) {
+  drawGhostCluster(
+    ctx,
+    items,
+    baseDx,
+    baseDy,
+    tilePx,
+    toScreenX,
+    toScreenY,
+    validColor,
+    ignoreKeys = null,
+    allowSameBelt = false
+  ) {
     const ghostMap = new Map();
     items.forEach((it) => {
       const tx = (it.tx !== undefined ? it.tx : it.dx) + baseDx;
@@ -2681,7 +2692,10 @@ export class ShapezEngine {
       const nx = tx + DIR_DX[fromDir];
       const ny = ty + DIR_DY[fromDir];
       const nb = ghostMap.get(keyOf(nx, ny));
-      if (!nb || nb.type === 'trash') return false;
+      if (!nb) {
+        return allowSameBelt ? this.hasFeederFrom(tx, ty, fromDir) : false;
+      }
+      if (nb.type === 'trash') return false;
       const towardDir = getBackDir(fromDir);
       return nb.dir === towardDir;
     };
@@ -2700,7 +2714,7 @@ export class ShapezEngine {
     ghostMap.forEach((it) => {
       const sx = toScreenX(it.tx);
       const sy = toScreenY(it.ty);
-      const valid = this.canPlaceAt(it.tx, it.ty, it.type, it.dir, ignoreKeys, false);
+      const valid = this.canPlaceAt(it.tx, it.ty, it.type, it.dir, ignoreKeys, allowSameBelt);
       const ghostColor = valid ? validColor : '#ef476f';
 
       if (it.type === 'belt') {
@@ -2949,7 +2963,7 @@ export class ShapezEngine {
     if (this.pointerMode === 'belt-plan' && this.beltPlan) {
       const planItems = this.computeBeltPlanPath();
       if (planItems.length > 0) {
-        this.drawGhostCluster(ctx, planItems, 0, 0, tilePx, toScreenX, toScreenY, '#22c55e');
+        this.drawGhostCluster(ctx, planItems, 0, 0, tilePx, toScreenX, toScreenY, '#22c55e', null, true);
       }
       this.drawPenHoverCursor(ctx);
       return;
