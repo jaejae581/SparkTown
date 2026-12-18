@@ -182,7 +182,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         dw = s * 2;
         dh = s * 2;
       } else if (isTwoTile(type) && !opts.squareIcon) {
-        dw = type === 'balancer' ? s * 2.12 : s * 2;
+        dw = s * 2.08;
         dh = dw * (hSrc / wSrc);
       } else {
         const ratio = hSrc / wSrc;
@@ -230,7 +230,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   }
 
   if (type === 'belt') {
-    const tw = s * 0.755;
+    const tw = s * 0.56;
     const h = opts.squareIcon ? s * 0.88 : s;
     const hh = h / 2;
     ctx.fillStyle = ghostColor === '#ef476f' ? 'rgba(239, 71, 111, 0.22)' : '#d2d4d9';
@@ -3487,7 +3487,7 @@ export class ShapezEngine {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
-    const trackW = tilePx * 0.755;
+    const trackW = tilePx * 0.56;
     const turn = opts.turn || this.getBeltTurn(b);
     const trackFill = opts.trackFill || '#d2d4d9';
     const railColor = opts.railColor || '#91949e';
@@ -3632,7 +3632,7 @@ export class ShapezEngine {
 
   drawMachineConnectors(ctx, b, sx, sy, tilePx) {
     // 인접 기계(또는 허브) 입·출력 포트가 벨트 없이 바로 맞닿아 있을 때 연결 벨트 슈트 표시
-    const trackW = tilePx * 0.755;
+    const trackW = tilePx * 0.56;
     const half = tilePx / 2;
     const railWidth = Math.max(1.4, tilePx * 0.026);
     const drawStub = (dir, extOut, extIn) => {
