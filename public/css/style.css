@@ -3135,9 +3135,10 @@ button:disabled {
   left: 12px;
   top: 12px;
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 5px;
   background: var(--surface-panel);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
@@ -3146,14 +3147,22 @@ button:disabled {
   white-space: nowrap;
 }
 
+.shapez-dev-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .shapez-dev-btn {
-  padding: 4px 8px;
+  flex: 1;
+  padding: 3px 6px;
   background: var(--surface-header);
   color: var(--text-dark);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
-  font-size: 0.78rem;
-  font-weight: 800;
+  font-size: 0.85rem;
+  font-weight: 900;
+  line-height: 1.1;
   white-space: nowrap;
   user-select: none;
   cursor: var(--app-pointer);

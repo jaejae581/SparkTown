@@ -363,12 +363,14 @@
 
             <!-- 좌측 상단: 개발용 허브 레벨 테스트 버튼 -->
             <div id="shapez-dev-level-bar" class="shapez-dev-level-bar">
-              <button type="button" id="btn-dev-prev-lv" class="shapez-dev-btn" title="이전 레벨">이전</button>
               <label class="shapez-dev-lv-wrap" title="레벨 직접 입력">
                 <span class="shapez-dev-prefix">LV.</span>
                 <input type="number" id="dev-hub-level-input" class="shapez-dev-input tabular-nums" min="1" step="1" value="1" />
               </label>
-              <button type="button" id="btn-dev-next-lv" class="shapez-dev-btn" title="다음 레벨">다음</button>
+              <div class="shapez-dev-nav-row">
+                <button type="button" id="btn-dev-prev-lv" class="shapez-dev-btn" title="이전 레벨" aria-label="이전 레벨">←</button>
+                <button type="button" id="btn-dev-next-lv" class="shapez-dev-btn" title="다음 레벨" aria-label="다음 레벨">→</button>
+              </div>
             </div>
 
             <!-- 상단 중앙: Shapez 1 건물 아이콘 전용 독 -->
