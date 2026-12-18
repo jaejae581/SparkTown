@@ -106,12 +106,18 @@ function renderTopStats() {
     const imgEl = document.getElementById('hub-goal-img');
     const progEl = document.getElementById('hub-goal-progress');
     const chunkEl = document.getElementById('stat-chunk-count');
-    const devLvEl = document.getElementById('dev-hub-level-badge');
+    const devLvInput = document.getElementById('dev-hub-level-input');
 
     if (lvEl) lvEl.textContent = `LV.${shapezEngine.hubLevel}`;
-    if (devLvEl) devLvEl.textContent = `LV.${shapezEngine.hubLevel}`;
+    if (devLvInput && document.activeElement !== devLvInput) {
+      devLvInput.value = String(shapezEngine.hubLevel);
+    }
     if (imgEl) imgEl.src = getShapePreviewUrl(goal.shape, 32);
-    if (progEl) progEl.textContent = `${shapezEngine.hubProgress} / ${goal.count}`;
+    if (progEl) {
+      progEl.textContent = goal.throughputOnly
+        ? `${shapezEngine.hubProgress} / ${goal.count}/s`
+        : `${shapezEngine.hubProgress} / ${goal.count}`;
+    }
     if (chunkEl) chunkEl.textContent = String(shapezEngine.unlockedChunks.size);
   }
 }
@@ -896,9 +902,10 @@ export function initGameEvents() {
   document.getElementById('shapez-dock')?.addEventListener('contextmenu', (e) => e.preventDefault());
   document.getElementById('shapez-quick-bar')?.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  const adjustDevHubLevel = (delta) => {
+  const setDevHubLevel = (targetLv) => {
     if (!shapezEngine || !session) return;
-    shapezEngine.hubLevel = Math.max(1, shapezEngine.hubLevel + delta);
+    const parsed = Math.max(1, Math.floor(Number(targetLv) || 1));
+    shapezEngine.hubLevel = parsed;
     shapezEngine.hubProgress = 0;
     renderShapezDock();
     renderTopStats();
@@ -906,8 +913,25 @@ export function initGameEvents() {
     markDirty();
     flushSave();
   };
-  document.getElementById('btn-dev-prev-lv')?.addEventListener('click', () => adjustDevHubLevel(-1));
-  document.getElementById('btn-dev-next-lv')?.addEventListener('click', () => adjustDevHubLevel(1));
+  document.getElementById('btn-dev-prev-lv')?.addEventListener('click', () =>
+    setDevHubLevel(shapezEngine ? shapezEngine.hubLevel - 1 : 1)
+  );
+  document.getElementById('btn-dev-next-lv')?.addEventListener('click', () =>
+    setDevHubLevel(shapezEngine ? shapezEngine.hubLevel + 1 : 1)
+  );
+  const devLvInputEl = document.getElementById('dev-hub-level-input');
+  if (devLvInputEl) {
+    const commitDevInput = () => setDevHubLevel(devLvInputEl.value);
+    devLvInputEl.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commitDevInput();
+        devLvInputEl.blur();
+      }
+    });
+    devLvInputEl.addEventListener('change', commitDevInput);
+  }
 
   document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
     const selectQuick = () => {
@@ -1157,7 +1181,7 @@ export function initGameEvents() {
     if (document.getElementById('panel-tab-math').classList.contains('hidden')) return;
     if (!document.getElementById('student-settings-modal').classList.contains('hidden')) return;
     if (!document.getElementById('modal-overlay').classList.contains('hidden')) return;
-    if (document.activeElement === answerInputEl) return;
+    if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
 
     if (e.key >= '0' && e.key <= '9') {
       e.preventDefault();

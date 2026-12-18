@@ -3164,13 +3164,39 @@ button:disabled {
   background: var(--primary-color);
 }
 
-.shapez-dev-lv {
-  min-width: 44px;
-  text-align: center;
+.shapez-dev-lv-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  background: var(--surface-dark);
+  border: 2px solid var(--border-frame);
+  border-radius: 4px;
+}
+
+.shapez-dev-prefix {
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: var(--accent-mint);
+}
+
+.shapez-dev-input {
+  width: 52px;
+  border: none;
+  background: transparent;
+  color: var(--text-dark);
+  font-family: 'Pretendard', sans-serif;
   font-size: 0.82rem;
   font-weight: 900;
-  color: var(--text-dark);
   font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+
+.shapez-dev-input::-webkit-outer-spin-button,
+.shapez-dev-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .shapez-dock {

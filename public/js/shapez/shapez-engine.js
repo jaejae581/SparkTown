@@ -3557,7 +3557,8 @@ export class ShapezEngine {
 
     ctx.fillStyle = '#111827';
     ctx.font = `900 ${Math.max(12, Math.round(size * 0.1))}px Pretendard, sans-serif`;
-    ctx.fillText(`${this.hubProgress} / ${goal.count}`, sx + size / 2, sy + size * 0.78);
+    const goalText = goal.throughputOnly ? `${this.hubProgress} / ${goal.count}/s` : `${this.hubProgress} / ${goal.count}`;
+    ctx.fillText(goalText, sx + size / 2, sy + size * 0.78);
     ctx.restore();
   }
 }
