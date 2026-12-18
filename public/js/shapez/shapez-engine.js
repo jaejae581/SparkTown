@@ -182,7 +182,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         dw = s * 2;
         dh = s * 2;
       } else if (isTwoTile(type) && !opts.squareIcon) {
-        dw = s * 2;
+        dw = type === 'balancer' ? s * 2.12 : s * 2;
         dh = dw * (hSrc / wSrc);
       } else {
         const ratio = hSrc / wSrc;
@@ -2937,8 +2937,6 @@ export class ShapezEngine {
         for (let i = b.items.length - 1; i >= 0; i--) {
           drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
         }
-      } else if (b.type === 'balancer' && b.item) {
-        drawItemOnTile(b, b.item, b.progress, 'straight');
       }
     });
 
