@@ -24,12 +24,22 @@ const STEPS = [
   }
 ];
 
-function hasBuildingType(engine, type) {
-  if (!engine?.buildings) return false;
+function countBuildingType(engine, type) {
+  if (!engine?.buildings) return 0;
+  let count = 0;
   for (const b of engine.buildings.values()) {
-    if (!b.isSecondary && b.type === type) return true;
+    if (!b.isSecondary && b.type === type) count += 1;
   }
-  return false;
+  return count;
+}
+
+function getTotalDelivered(engine) {
+  if (!engine?.delivered) return 0;
+  let sum = 0;
+  for (const v of Object.values(engine.delivered)) {
+    sum += Number(v) || 0;
+  }
+  return sum;
 }
 
 function drawRoundedBox(ctx, x, y, w, h, r) {
@@ -62,6 +72,9 @@ export class ShapezTutorial {
     this.engine = null;
     this.stepIndex = 0;
     this.active = false;
+    this.isReplay = false;
+    this.baseExtractors = 0;
+    this.baseDelivered = 0;
     this.rafId = null;
     this.startTime = performance.now();
 
@@ -101,7 +114,27 @@ export class ShapezTutorial {
       return;
     }
 
-    this.stepIndex = hasBuildingType(engine, 'extractor') ? 1 : 0;
+    this.isReplay = false;
+    this.baseExtractors = 0;
+    this.baseDelivered = 0;
+    this.stepIndex = countBuildingType(engine, 'extractor') > 0 ? 1 : 0;
+    this.active = true;
+    this.startTime = performance.now();
+    this.cardEl.classList.remove('hidden');
+    this.syncStepUI();
+    this.startLoop();
+  }
+
+  replay(engine) {
+    this.engine = engine;
+    if (!engine || !this.cardEl) return;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
+    this.isReplay = true;
+    this.baseExtractors = countBuildingType(engine, 'extractor');
+    this.baseDelivered = getTotalDelivered(engine);
+    this.stepIndex = 0;
     this.active = true;
     this.startTime = performance.now();
     this.cardEl.classList.remove('hidden');
@@ -139,22 +172,32 @@ export class ShapezTutorial {
   evaluate() {
     if (!this.active || !this.engine) return;
 
-    if (this.engine.hubLevel > 1) {
+    if (!this.isReplay && this.engine.hubLevel > 1) {
       this.complete();
       return;
     }
 
-    if (this.stepIndex === 0 && hasBuildingType(this.engine, 'extractor')) {
-      this.stepIndex = 1;
-      this.startTime = performance.now();
-      this.syncStepUI();
+    if (this.stepIndex === 0) {
+      const curExtractors = countBuildingType(this.engine, 'extractor');
+      if (curExtractors < this.baseExtractors) {
+        this.baseExtractors = curExtractors;
+      }
+      if (curExtractors > this.baseExtractors) {
+        this.stepIndex = 1;
+        this.baseDelivered = getTotalDelivered(this.engine);
+        this.startTime = performance.now();
+        this.syncStepUI();
+      }
       return;
     }
 
-    if (this.stepIndex === 1 && (this.engine.hubProgress > 0 || this.engine.hubLevel > 1)) {
-      this.stepIndex = 2;
-      this.startTime = performance.now();
-      this.syncStepUI();
+    if (this.stepIndex === 1) {
+      const curDelivered = getTotalDelivered(this.engine);
+      if (curDelivered > this.baseDelivered) {
+        this.stepIndex = 2;
+        this.startTime = performance.now();
+        this.syncStepUI();
+      }
     }
   }
 

@@ -519,6 +519,8 @@ function renderSettingsInfo() {
   if (!session) return;
   document.getElementById('setting-stu-name').textContent = session.student.name || '-';
   document.getElementById('setting-class-name').textContent = session.teacherName || session.classCode || '-';
+  const codeEl = document.getElementById('setting-class-code');
+  if (codeEl) codeEl.textContent = session.classCode || '-';
   document.getElementById('setting-total-solved').textContent = (
     session.student.gameState.totalSolved || 0
   ).toLocaleString('ko-KR');
@@ -1234,6 +1236,14 @@ export function initGameEvents() {
 
   document.getElementById('setting-sound-toggle').addEventListener('change', (e) => {
     setSoundEnabled(e.target.checked);
+  });
+
+  document.getElementById('btn-replay-tutorial')?.addEventListener('click', () => {
+    settingsModal.classList.add('hidden');
+    if (leftMode !== 'town') {
+      setLeftMode('town');
+    }
+    shapezTutorial?.replay(shapezEngine);
   });
 
   document.getElementById('btn-student-logout').addEventListener('click', async () => {
