@@ -1415,8 +1415,8 @@ export class ShapezEngine {
       if (isColorItem(code)) return false;
       const [rightHalf, leftHalf] = cutShape(code);
       this.spawnEnteringItem(tx, ty, fromDir, code);
-      target.item = rightHalf;
-      target.secItem = leftHalf;
+      target.item = leftHalf;
+      target.secItem = rightHalf;
       target.progress = 0;
       return true;
     }
