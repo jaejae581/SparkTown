@@ -143,8 +143,8 @@ export class ShapezUnlockModal {
     m.activeTool = 'select';
     m.hoverTile = null;
 
-    // 데모 캔버스에서는 중앙 허브·잠긴 구역·랜덤 광물을 숨겨 순수 시범만 깔끔하게 표시
-    m.isHubTile = () => false;
+    // 데모 캔버스에서는 잠긴 구역·랜덤 광물을 숨기고 순수 시범만 깔끔하게 표시
+    m.isChunkUnlocked = () => true;
     m.isTileUnlocked = () => true;
     m.getResourceAt = () => null;
     m.drawHub = () => {};
@@ -163,42 +163,47 @@ export class ShapezUnlockModal {
       }
     };
 
+    const configureTopHub = (zoom) => {
+      m.camX = 0;
+      m.camY = 0.5 * BASE_TILE_PX;
+      m.zoom = zoom;
+      const tilePx = BASE_TILE_PX * m.zoom;
+      const hubBottomTy = Math.floor((m.camY * m.zoom - m.height / 2 + 34) / tilePx);
+      this.hubEdgeY = m.height / 2 + ((hubBottomTy + 1) * tilePx - m.camY * m.zoom);
+      m.isHubTile = (tx, ty) => ty <= hubBottomTy;
+      return hubBottomTy + 1;
+    };
+
     if (this.demoType === 'cutter') {
       // 3개의 절단기를 한눈에 비교:
       // 1) 좌측: 양쪽 출구 모두 벨트 연결 (정상 양분 출력)
       // 2) 중앙: 한쪽은 벨트 + 한쪽은 폐기통 (정상 한쪽 출력)
       // 3) 우측: 한쪽만 벨트 + 다른쪽 비움 (막혀서 작동 멈춤!)
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.42;
+      const topOutTy = configureTopHub(1.42);
 
       // 1. 좌측 절단기 (-5, 1)
       m.placeBuildingInternal(-5, 1, 'cutter', 0, true);
-      placeLine(-5, 7, 2, 0);
-      placeLine(-5, 0, -6, 0);
-      placeLine(-4, 0, -6, 0);
-      m.placeBuildingInternal(-5, -7, 'trash', 0, true);
-      m.placeBuildingInternal(-4, -7, 'trash', 0, true);
+      placeLine(-5, 9, 2, 0);
+      placeLine(-5, 0, topOutTy, 0);
+      placeLine(-4, 0, topOutTy, 0);
 
       // 2. 중앙 절단기 (-1, 1) + 우측 출력 폐기통
       m.placeBuildingInternal(-1, 1, 'cutter', 0, true);
-      placeLine(-1, 7, 2, 0);
-      placeLine(-1, 0, -6, 0);
-      m.placeBuildingInternal(-1, -7, 'trash', 0, true);
+      placeLine(-1, 9, 2, 0);
+      placeLine(-1, 0, topOutTy, 0);
       m.placeBuildingInternal(0, 0, 'trash', 0, true);
 
       // 3. 우측 절단기 (3, 1) + 우측 출력 미연결 (막힘 시범)
       m.placeBuildingInternal(3, 1, 'cutter', 0, true);
-      placeLine(3, 7, 2, 0);
-      placeLine(3, 0, -6, 0);
-      m.placeBuildingInternal(3, -7, 'trash', 0, true);
+      placeLine(3, 9, 2, 0);
+      placeLine(3, 0, topOutTy, 0);
 
       this.feeders = [
-        { tx: -5, ty: 7, code: 'CuCuCuCu' },
-        { tx: -1, ty: 7, code: 'CuCuCuCu' },
-        { tx: 3, ty: 7, code: 'CuCuCuCu' }
+        { tx: -5, ty: 9, code: 'CuCuCuCu' },
+        { tx: -1, ty: 9, code: 'CuCuCuCu' },
+        { tx: 3, ty: 9, code: 'CuCuCuCu' }
       ];
-      this.prewarmDemo(1.8);
+      this.prewarmDemo(2.4);
       return;
     }
 
@@ -207,128 +212,107 @@ export class ShapezUnlockModal {
       // 1) 좌측: 1줄 입력 → 2줄 분배
       // 2) 중앙: 동그라미+네모 2줄 입력 → 2줄 교차 분배
       // 3) 우측: 동그라미+네모 2줄 입력 → 1줄 병합
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.42;
+      const topOutTy = configureTopHub(1.42);
 
       // 1. 좌측 분배기 (-5, 1)
       m.placeBuildingInternal(-5, 1, 'balancer', 0, true);
-      placeLine(-5, 7, 2, 0);
-      placeLine(-5, 0, -6, 0);
-      placeLine(-4, 0, -6, 0);
-      m.placeBuildingInternal(-5, -7, 'trash', 0, true);
-      m.placeBuildingInternal(-4, -7, 'trash', 0, true);
+      placeLine(-5, 9, 2, 0);
+      placeLine(-5, 0, topOutTy, 0);
+      placeLine(-4, 0, topOutTy, 0);
 
       // 2. 중앙 분배기 (-1, 1)
       m.placeBuildingInternal(-1, 1, 'balancer', 0, true);
-      placeLine(-1, 7, 2, 0);
-      placeLine(0, 7, 2, 0);
-      placeLine(-1, 0, -6, 0);
-      placeLine(0, 0, -6, 0);
-      m.placeBuildingInternal(-1, -7, 'trash', 0, true);
-      m.placeBuildingInternal(0, -7, 'trash', 0, true);
+      placeLine(-1, 9, 2, 0);
+      placeLine(0, 9, 2, 0);
+      placeLine(-1, 0, topOutTy, 0);
+      placeLine(0, 0, topOutTy, 0);
 
       // 3. 우측 분배기 (3, 1)
       m.placeBuildingInternal(3, 1, 'balancer', 0, true);
-      placeLine(3, 7, 2, 0);
-      placeLine(4, 7, 2, 0);
-      placeLine(3, 0, -6, 0);
-      m.placeBuildingInternal(3, -7, 'trash', 0, true);
+      placeLine(3, 9, 2, 0);
+      placeLine(4, 9, 2, 0);
+      placeLine(3, 0, topOutTy, 0);
 
       this.feeders = [
-        { tx: -5, ty: 7, code: 'CuCuCuCu' },
-        { tx: -1, ty: 7, code: 'CuCuCuCu' },
-        { tx: 0, ty: 7, code: 'RuRuRuRu' },
-        { tx: 3, ty: 7, code: 'CuCuCuCu' },
-        { tx: 4, ty: 7, code: 'RuRuRuRu' }
+        { tx: -5, ty: 9, code: 'CuCuCuCu' },
+        { tx: -1, ty: 9, code: 'CuCuCuCu' },
+        { tx: 0, ty: 9, code: 'RuRuRuRu' },
+        { tx: 3, ty: 9, code: 'CuCuCuCu' },
+        { tx: 4, ty: 9, code: 'RuRuRuRu' }
+      ];
+      this.prewarmDemo(3.0);
+      return;
+    }
+
+    if (this.demoType === 'rotator' || this.demoType === 'rotator_ccw' || this.demoType === 'rotator_180') {
+      const topOutTy = configureTopHub(1.38);
+      m.placeBuildingInternal(0, 1, this.demoType, 0, true);
+      placeLine(0, 9, 2, 0);
+      placeLine(0, 0, topOutTy, 0);
+      this.feeders = [{ tx: 0, ty: 9, code: 'RuRu----' }];
+      this.prewarmDemo(2.4);
+      return;
+    }
+
+    if (this.demoType === 'tunnel') {
+      const topOutTy = configureTopHub(1.35);
+      placeLine(0, 9, 3, 0);
+      m.placeBuildingInternal(0, 2, 'tunnel', 0, true, { tunnelKind: 'entry' });
+      placeHLine(-11, 10, 0, 1);
+      m.placeBuildingInternal(11, 0, 'trash', 0, true);
+      m.placeBuildingInternal(0, -2, 'tunnel', 0, true, { tunnelKind: 'exit' });
+      placeLine(0, -3, topOutTy, 0);
+      this.feeders = [
+        { tx: 0, ty: 9, code: 'CuCuCuCu' },
+        { tx: -11, ty: 0, code: 'RuRuRuRu' }
+      ];
+      this.prewarmDemo(3.2);
+      return;
+    }
+
+    if (this.demoType === 'painter') {
+      const topOutTy = configureTopHub(1.38);
+      m.placeBuildingInternal(0, 1, 'painter', 0, true);
+      placeLine(0, 9, 2, 0);
+      placeLine(0, 0, topOutTy, 0);
+      placeHLine(10, 1, 1, 3);
+      this.feeders = [
+        { tx: 0, ty: 9, code: 'CuCuCuCu' },
+        { tx: 10, ty: 1, code: 'color:r' }
       ];
       this.prewarmDemo(2.8);
       return;
     }
 
-    if (this.demoType === 'rotator' || this.demoType === 'rotator_ccw' || this.demoType === 'rotator_180') {
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.35;
-      m.placeBuildingInternal(0, 1, this.demoType, 0, true);
-      placeLine(0, 6, 2, 0);
-      placeLine(0, 0, -5, 0);
-      m.placeBuildingInternal(0, -6, 'trash', 0, true);
-      this.feeders = [{ tx: 0, ty: 6, code: 'RuRu----' }];
-      this.prewarmDemo(1.5);
-      return;
-    }
-
-    if (this.demoType === 'tunnel') {
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.3;
-      placeLine(0, 6, 3, 0);
-      m.placeBuildingInternal(0, 2, 'tunnel', 0, true, { tunnelKind: 'entry' });
-      placeHLine(-8, 7, 0, 1);
-      m.placeBuildingInternal(8, 0, 'trash', 0, true);
-      m.placeBuildingInternal(0, -2, 'tunnel', 0, true, { tunnelKind: 'exit' });
-      placeLine(0, -3, -5, 0);
-      m.placeBuildingInternal(0, -6, 'trash', 0, true);
-      this.feeders = [
-        { tx: 0, ty: 6, code: 'CuCuCuCu' },
-        { tx: -8, ty: 0, code: 'RuRuRuRu' }
-      ];
-      this.prewarmDemo(2.0);
-      return;
-    }
-
-    if (this.demoType === 'painter') {
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.35;
-      m.placeBuildingInternal(0, 1, 'painter', 0, true);
-      placeLine(0, 6, 2, 0);
-      placeLine(0, 0, -5, 0);
-      m.placeBuildingInternal(0, -6, 'trash', 0, true);
-      placeHLine(6, 1, 1, 3);
-      this.feeders = [
-        { tx: 0, ty: 6, code: 'CuCuCuCu' },
-        { tx: 6, ty: 1, code: 'color:r' }
-      ];
-      this.prewarmDemo(1.5);
-      return;
-    }
-
     if (this.demoType === 'mixer') {
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.35;
+      const topOutTy = configureTopHub(1.38);
       m.placeBuildingInternal(0, 1, 'mixer', 0, true);
-      placeLine(0, 6, 2, 0);
-      placeLine(0, 0, -5, 0);
-      m.placeBuildingInternal(0, -6, 'trash', 0, true);
-      placeHLine(6, 1, 1, 3);
+      placeLine(0, 9, 2, 0);
+      placeLine(0, 0, topOutTy, 0);
+      placeHLine(10, 1, 1, 3);
       this.feeders = [
-        { tx: 0, ty: 6, code: 'color:r' },
-        { tx: 6, ty: 1, code: 'color:b' }
+        { tx: 0, ty: 9, code: 'color:r' },
+        { tx: 10, ty: 1, code: 'color:b' }
       ];
-      this.prewarmDemo(1.5);
+      this.prewarmDemo(2.8);
       return;
     }
 
     if (this.demoType === 'stacker') {
-      m.camX = 0;
-      m.camY = 0.5 * BASE_TILE_PX;
-      m.zoom = 1.35;
+      const topOutTy = configureTopHub(1.38);
       m.placeBuildingInternal(0, 1, 'stacker', 0, true);
-      placeLine(0, 6, 2, 0);
-      placeLine(1, 6, 2, 0);
-      placeLine(0, 0, -5, 0);
-      m.placeBuildingInternal(0, -6, 'trash', 0, true);
+      placeLine(0, 9, 2, 0);
+      placeLine(1, 9, 2, 0);
+      placeLine(0, 0, topOutTy, 0);
       this.feeders = [
-        { tx: 0, ty: 6, code: 'CuCuCuCu' },
-        { tx: 1, ty: 6, code: 'RuRuRuRu' }
+        { tx: 0, ty: 9, code: 'CuCuCuCu' },
+        { tx: 1, ty: 9, code: 'RuRuRuRu' }
       ];
-      this.prewarmDemo(1.5);
+      this.prewarmDemo(2.8);
       return;
     }
 
+    this.hubEdgeY = 0;
     this.feeders = [];
   }
 
@@ -419,6 +403,50 @@ export class ShapezUnlockModal {
 
     this.miniEngine.update(dt);
     this.miniEngine.render();
+
+    // 상단 끝 허브 끄트머리 바 (도형이 자연스럽게 들어가는 느낌)
+    if (this.hubEdgeY > 0) {
+      const m = this.miniEngine;
+      const tilePx = BASE_TILE_PX * m.zoom;
+      const hY = this.hubEdgeY;
+      ctx.save();
+      ctx.fillStyle = '#dfe5ef';
+      ctx.fillRect(0, 0, w, hY);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, hY);
+      ctx.lineTo(w, hY);
+      ctx.stroke();
+
+      // 타일 간격마다 허브 입구 포트(어두운 슬롯 + 위쪽 화살표) 표시
+      const minTx = Math.floor((m.camX * m.zoom - w / 2) / tilePx) - 1;
+      const maxTx = Math.ceil((m.camX * m.zoom + w / 2) / tilePx) + 1;
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        const sx = w / 2 + (tx * tilePx - m.camX * m.zoom);
+        const portW = tilePx * 0.72;
+        const portH = Math.min(26, hY * 0.72);
+        const px = sx + (tilePx - portW) / 2;
+        const py = hY - portH + 2;
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 2;
+        ctx.fillRect(px, py, portW, portH);
+        ctx.strokeRect(px, py, portW, portH);
+
+        // 입구 화살표
+        const ax = sx + tilePx / 2;
+        const ay = hY - 3;
+        ctx.fillStyle = '#64748b';
+        ctx.beginPath();
+        ctx.moveTo(ax, ay - 8);
+        ctx.lineTo(ax - 6, ay + 1);
+        ctx.lineTo(ax + 6, ay + 1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     if (this.demoType === 'cutter' || this.demoType === 'balancer') {
       const m = this.miniEngine;
