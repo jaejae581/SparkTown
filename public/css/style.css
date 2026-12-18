@@ -43,6 +43,20 @@
   --pixel-shadow: 4px 4px 0px #cbd5e1;
   --pixel-shadow-sm: 2px 2px 0px #cbd5e1;
   --pixel-shadow-btn: 3px 3px 0px #cbd5e1;
+  --app-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 3l7 17 2.5-6.5L20 11 4 3z' fill='%23ffffff' stroke='%23111827' stroke-width='2.2' stroke-linecap='square' stroke-linejoin='miter'/%3E%3C/svg%3E") 4 3, default;
+}
+
+html,
+body {
+  cursor: var(--app-pointer);
+}
+
+button,
+button:hover,
+button:disabled,
+[role="button"],
+a {
+  cursor: var(--app-pointer);
 }
 
 * {
@@ -62,6 +76,7 @@ input,
 textarea {
   user-select: text;
   -webkit-user-select: text;
+  cursor: text;
 }
 
 ::-webkit-scrollbar {
@@ -123,7 +138,7 @@ body {
   font-family: inherit;
   font-weight: 800;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .btn-primary:hover {
@@ -175,7 +190,7 @@ body {
   font-family: inherit;
   font-weight: 800;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   padding: 10px 14px;
   font-size: 0.92rem;
 }
@@ -227,7 +242,7 @@ body {
 
 button:disabled {
   opacity: 0.48;
-  cursor: not-allowed;
+  cursor: var(--app-pointer);
   transform: none !important;
 }
 
@@ -349,7 +364,7 @@ button:disabled {
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 800;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   white-space: nowrap;
 }
 
@@ -393,7 +408,7 @@ button:disabled {
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .btn-window-close:hover {
@@ -420,7 +435,7 @@ button:disabled {
   font-size: 0.92rem;
   font-weight: 800;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   z-index: 50;
 }
 
@@ -596,7 +611,7 @@ button:disabled {
   box-shadow: 2px 2px 0 #000;
   font-family: inherit;
   font-weight: 800;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   white-space: nowrap;
 }
 
@@ -643,7 +658,7 @@ button:disabled {
   background: var(--surface-dark);
   border: 2px solid var(--border-frame);
   border-radius: 4px;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   font-weight: 800;
   font-size: 0.9rem;
 }
@@ -683,7 +698,7 @@ button:disabled {
   font-size: 0.88rem;
   font-weight: 700;
   color: var(--text-main);
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .check-row input {
@@ -794,7 +809,7 @@ button:disabled {
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .btn-icon-gear:hover {
@@ -852,7 +867,7 @@ button:disabled {
   font-family: inherit;
   font-size: 0.84rem;
   font-weight: 800;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   white-space: nowrap;
 }
 
@@ -906,7 +921,7 @@ button:disabled {
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  cursor: pointer;
+  cursor: var(--app-pointer);
   touch-action: none;
   transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
 }
@@ -1178,7 +1193,7 @@ button:disabled {
   background: var(--surface-panel);
   border: 2px solid var(--border-frame);
   border-radius: 4px;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   padding: 6px;
 }
 
@@ -1394,7 +1409,7 @@ button:disabled {
   font-size: 1.2rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   min-height: 44px;
 }
 
@@ -1453,7 +1468,7 @@ button:disabled {
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .nb-float-btn:hover {
@@ -1729,7 +1744,7 @@ button:disabled {
   font-size: 0.95rem;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .nb-key-btn:hover {
@@ -1970,7 +1985,7 @@ button:disabled {
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  cursor: pointer;
+  cursor: var(--app-pointer);
   touch-action: manipulation;
 }
 
@@ -2245,7 +2260,7 @@ button:disabled {
 }
 
 .board-cell.is-clickable {
-  cursor: pointer;
+  cursor: var(--app-pointer);
 }
 
 .board-cell.is-clickable:hover {
@@ -2277,7 +2292,7 @@ button:disabled {
   background: transparent;
   border: none;
   box-shadow: none;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   touch-action: none;
   position: relative;
 }
@@ -2423,7 +2438,7 @@ button:disabled {
   background: var(--primary-color);
   color: #111528;
   border: 1px solid #000000;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   z-index: 4;
 }
 
@@ -2507,7 +2522,7 @@ button:disabled {
   border: 1.5px solid var(--border-hard);
   border-radius: 4px;
   color: var(--text-main);
-  cursor: pointer;
+  cursor: var(--app-pointer);
   flex-shrink: 0;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
@@ -2726,7 +2741,7 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   z-index: 1000;
   white-space: nowrap;
   user-select: none;
@@ -2931,7 +2946,7 @@ button:disabled {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   user-select: none;
 }
 
@@ -2946,7 +2961,7 @@ button:disabled {
 
 .army-wave-btn:disabled {
   opacity: 0.4;
-  cursor: not-allowed;
+  cursor: var(--app-pointer);
 }
 
 .army-cost-pill {
@@ -2989,7 +3004,7 @@ button:disabled {
   font-size: 0.78rem;
   font-weight: 800;
   white-space: nowrap;
-  cursor: pointer;
+  cursor: var(--app-pointer);
   user-select: none;
 }
 
