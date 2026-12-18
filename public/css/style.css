@@ -3778,8 +3778,12 @@ button:disabled {
   flex-direction: column;
 }
 
+.unlock-modal-box .sys-tag {
+  font-size: 0.95rem;
+}
+
 .unlock-done-badge {
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-weight: 800;
   color: #16a34a;
 }
@@ -3790,12 +3794,12 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 20px 24px;
 }
 
 .unlock-modal-title {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.55rem;
   font-weight: 900;
   color: #0284c7;
   word-break: keep-all;
@@ -3803,7 +3807,7 @@ button:disabled {
 
 .unlock-modal-desc {
   margin: 0;
-  font-size: 0.98rem;
+  font-size: 1.12rem;
   font-weight: 600;
   line-height: 1.55;
   color: var(--text-main);

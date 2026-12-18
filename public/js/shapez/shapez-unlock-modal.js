@@ -275,7 +275,7 @@ export class ShapezUnlockModal {
       m.placeBuildingInternal(0, 1, 'painter', 0, true);
       placeLine(0, 9, 2, 0);
       placeLine(0, 0, topOutTy, 0);
-      placeHLine(10, 1, 1, 3);
+      placeHLine(10, 2, 1, 3);
       this.feeders = [
         { tx: 0, ty: 9, code: 'CuCuCuCu' },
         { tx: 10, ty: 1, code: 'color:r' }
@@ -289,7 +289,7 @@ export class ShapezUnlockModal {
       m.placeBuildingInternal(0, 1, 'mixer', 0, true);
       placeLine(0, 9, 2, 0);
       placeLine(0, 0, topOutTy, 0);
-      placeHLine(10, 1, 1, 3);
+      placeHLine(10, 2, 1, 3);
       this.feeders = [
         { tx: 0, ty: 9, code: 'color:r' },
         { tx: 10, ty: 1, code: 'color:b' }
