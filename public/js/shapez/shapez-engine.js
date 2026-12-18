@@ -3397,12 +3397,12 @@ export class ShapezEngine {
     const cx = sx + tilePx / 2;
     const cy = sy + tilePx / 2;
     const half = tilePx / 2;
-    const trackW = tilePx * 0.58;
+    const trackW = tilePx * 0.755;
     const turn = opts.turn || this.getBeltTurn(b);
-    const trackFill = opts.trackFill || '#c4c8d0';
-    const railColor = opts.railColor || '#6b707c';
-    const chevronColor = opts.chevronColor || '#7d8390';
-    const railWidth = Math.max(1.8, tilePx * 0.045);
+    const trackFill = opts.trackFill || '#d2d4d9';
+    const railColor = opts.railColor || '#91949e';
+    const chevronColor = opts.chevronColor || '#c0c2c7';
+    const railWidth = Math.max(1.4, tilePx * 0.026);
 
     // 실제로 입·출력 포트가 연결되는 기계·허브 쪽으로만 벨트 끝을 알맞게 연장 (직선 + 90도 커브 모두 지원)
     const nextIsHub = !opts.turn && this.isHubTile(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir]);
@@ -3418,11 +3418,11 @@ export class ShapezEngine {
     const extRight = turn === 'right' ? extIn : 0;
     const extBack = turn === 'straight' ? extIn : 0;
 
-    // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 화살표 1개, 끊김 없는 무한 스크롤)
+    // 실제 벨트 이동 속도(2.0 * beltMult)와 1:1 동기화 (1칸당 원작 3개 삼각 화살표, 끊김 없는 무한 스크롤)
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed) % 1;
-    const chevW = trackW * 0.19;
-    const chevH = Math.max(2, tilePx * 0.055);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const chevW = tilePx * 0.156;
+    const chevH = tilePx * 0.078;
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -3452,20 +3452,18 @@ export class ShapezEngine {
       ctx.lineTo(trackW / 2, botY);
       ctx.stroke();
 
-      // 1칸당 작고 얇은 화살표 1개 간격으로 부드럽게 흐름
-      const step = tilePx;
+      // 1칸당 원작 3개 삼각 화살표 간격으로 부드럽게 흐름
+      const step = tilePx / 3;
       const offset = phaseFrac * step;
-      ctx.strokeStyle = chevronColor;
-      ctx.lineWidth = Math.max(1.5, tilePx * 0.045);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      ctx.fillStyle = chevronColor;
       for (let y = half + step; y >= -half - step; y -= step) {
         const py = y - offset;
         ctx.beginPath();
         ctx.moveTo(-chevW, py + chevH);
         ctx.lineTo(0, py - chevH);
         ctx.lineTo(chevW, py + chevH);
-        ctx.stroke();
+        ctx.closePath();
+        ctx.fill();
       }
     } else {
       if (extFront > 0) {
@@ -3518,13 +3516,10 @@ export class ShapezEngine {
         ctx.stroke();
       }
 
-      ctx.strokeStyle = chevronColor;
-      ctx.lineWidth = Math.max(1.5, tilePx * 0.045);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let k = -1; k <= 1; k++) {
-        const t = k + phaseFrac;
-        if (t < -0.25 || t > 1.25) continue;
+      ctx.fillStyle = chevronColor;
+      for (let k = -1; k <= 3; k++) {
+        const t = (k + phaseFrac) / 3;
+        if (t < -0.15 || t > 1.15) continue;
         const ang = isLeft ? (Math.PI / 2) * (1 - t) : (Math.PI / 2) * (1 + t);
         const ax = px + half * Math.cos(ang);
         const ay = py + half * Math.sin(ang);
@@ -3536,7 +3531,8 @@ export class ShapezEngine {
         ctx.moveTo(-chevW, chevH);
         ctx.lineTo(0, -chevH);
         ctx.lineTo(chevW, chevH);
-        ctx.stroke();
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
     }
@@ -3546,18 +3542,18 @@ export class ShapezEngine {
 
   drawMachineConnectors(ctx, b, sx, sy, tilePx) {
     // 인접 기계(또는 허브) 입·출력 포트가 벨트 없이 바로 맞닿아 있을 때 연결 벨트 슈트 표시
-    const trackW = tilePx * 0.58;
+    const trackW = tilePx * 0.755;
     const half = tilePx / 2;
-    const railWidth = Math.max(1.8, tilePx * 0.045);
+    const railWidth = Math.max(1.4, tilePx * 0.026);
     const drawStub = (dir, extOut, extIn) => {
       const topY = -half - extOut;
       const botY = -half + extIn;
       ctx.save();
       ctx.translate(sx + half, sy + half);
       ctx.rotate((dir * Math.PI) / 2);
-      ctx.fillStyle = '#c4c8d0';
+      ctx.fillStyle = '#d2d4d9';
       ctx.fillRect(-trackW / 2, topY, trackW, botY - topY);
-      ctx.strokeStyle = '#6b707c';
+      ctx.strokeStyle = '#91949e';
       ctx.lineWidth = railWidth;
       ctx.beginPath();
       ctx.moveTo(-trackW / 2, topY);
@@ -3644,7 +3640,8 @@ export class ShapezEngine {
 
     ctx.save();
     if (hubImg && hubImg.complete && hubImg.naturalWidth > 0) {
-      ctx.drawImage(hubImg, sx, sy, size, size);
+      const pad = size * 0.04;
+      ctx.drawImage(hubImg, sx - pad, sy - pad, size + pad * 2, size + pad * 2);
     } else {
       ctx.fillStyle = '#dfe5ef';
       ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
