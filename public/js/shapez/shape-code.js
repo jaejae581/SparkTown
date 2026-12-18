@@ -183,10 +183,39 @@ function traceQuadrant(ctx, shapeType, quadIdx, r) {
 const spriteCache = new Map();
 const dataUrlCache = new Map();
 
+const COLOR_NAME_MAP = {
+  r: 'red',
+  g: 'green',
+  b: 'blue',
+  y: 'yellow',
+  p: 'purple',
+  c: 'cyan',
+  w: 'white',
+  u: 'uncolored'
+};
+const colorSprites = new Map();
+
+function getColorSprite(colorCode) {
+  const name = COLOR_NAME_MAP[colorCode] || 'uncolored';
+  let img = colorSprites.get(name);
+  if (!img) {
+    img = new Image();
+    img.src = `/assets/shapez/colors/${name}.png`;
+    colorSprites.set(name, img);
+  }
+  return img;
+}
+
 export function renderItemToContext(ctx, code, cx, cy, size) {
   if (!code) return;
   if (isColorItem(code)) {
-    const col = SHAPE_COLORS[getColorFromItem(code)] || SHAPE_COLORS.u;
+    const colorCode = getColorFromItem(code);
+    const img = getColorSprite(colorCode);
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, cx - size * 0.48, cy - size * 0.48, size * 0.96, size * 0.96);
+      return;
+    }
+    const col = SHAPE_COLORS[colorCode] || SHAPE_COLORS.u;
     const r = size * 0.25;
     const blobs = [
       { x: -size * 0.14, y: -size * 0.14 },
@@ -241,6 +270,16 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
 }
 
 export function drawItemCached(ctx, code, cx, cy, size) {
+  if (isColorItem(code)) {
+    const img = getColorSprite(getColorFromItem(code));
+    if (img && img.complete && img.naturalWidth > 0) {
+      const ds = size * 0.96;
+      ctx.drawImage(img, (cx - ds / 2) | 0, (cy - ds / 2) | 0, ds, ds);
+      return;
+    }
+    renderItemToContext(ctx, code, cx, cy, size);
+    return;
+  }
   const bucket = Math.max(16, Math.round(size));
   const key = `${code}@${bucket}`;
   let offscreen = spriteCache.get(key);
