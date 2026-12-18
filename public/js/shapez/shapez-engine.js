@@ -532,6 +532,7 @@ export class ShapezEngine {
     this.undoStack = [];
     this.redoStack = [];
     this.strokeBeforeSnapshot = null;
+    this.beltPlan = null;
 
     this.isPointerDown = false;
     this.pointerMode = null; // 'pan' | 'build' | 'erase' | 'select' | 'drag-move'
@@ -2277,10 +2278,69 @@ export class ShapezEngine {
       return;
     }
 
+    if (this.activeTool === 'belt') {
+      this.pointerMode = 'belt-plan';
+      this.beltPlan = {
+        startTx: tx,
+        startTy: ty,
+        endTx: tx,
+        endTy: ty,
+        primaryAxis: null
+      };
+      return;
+    }
+
     this.strokeBeforeSnapshot = this.snapshotBuildings();
     this.pointerMode = 'build';
     this.lastDragTile = { tx, ty };
     this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
+  }
+
+  computeBeltPlanPath() {
+    if (!this.beltPlan) return [];
+    const { startTx, startTy, endTx, endTy, primaryAxis } = this.beltPlan;
+    if (startTx === endTx && startTy === endTy) {
+      return [{ tx: startTx, ty: startTy, type: 'belt', dir: this.placeDir }];
+    }
+    const pts = [{ tx: startTx, ty: startTy }];
+    const stepAxis = (fromX, fromY, toX, toY) => {
+      let cx = fromX;
+      let cy = fromY;
+      const sx = toX > cx ? 1 : toX < cx ? -1 : 0;
+      const sy = toY > cy ? 1 : toY < cy ? -1 : 0;
+      while (cx !== toX) {
+        cx += sx;
+        pts.push({ tx: cx, ty: cy });
+      }
+      while (cy !== toY) {
+        cy += sy;
+        pts.push({ tx: cx, ty: cy });
+      }
+    };
+
+    if (primaryAxis === 'y') {
+      stepAxis(startTx, startTy, startTx, endTy);
+      stepAxis(startTx, endTy, endTx, endTy);
+    } else {
+      stepAxis(startTx, startTy, endTx, startTy);
+      stepAxis(endTx, startTy, endTx, endTy);
+    }
+
+    const items = [];
+    for (let i = 0; i < pts.length; i++) {
+      const cur = pts[i];
+      let dir = this.placeDir;
+      if (i < pts.length - 1) {
+        const nxt = pts[i + 1];
+        const dx = nxt.tx - cur.tx;
+        const dy = nxt.ty - cur.ty;
+        dir = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
+      } else if (i > 0) {
+        dir = items[i - 1].dir;
+      }
+      items.push({ tx: cur.tx, ty: cur.ty, type: 'belt', dir });
+    }
+    return items;
   }
 
   moveSinglePointer(e) {
@@ -2336,26 +2396,22 @@ export class ShapezEngine {
       return;
     }
 
+    if (this.pointerMode === 'belt-plan' && this.beltPlan) {
+      this.beltPlan.endTx = tx;
+      this.beltPlan.endTy = ty;
+      if (tx === this.beltPlan.startTx && ty === this.beltPlan.startTy) {
+        this.beltPlan.primaryAxis = null;
+      } else if (!this.beltPlan.primaryAxis) {
+        const dx = Math.abs(tx - this.beltPlan.startTx);
+        const dy = Math.abs(ty - this.beltPlan.startTy);
+        this.beltPlan.primaryAxis = dx >= dy ? 'x' : 'y';
+      }
+      return;
+    }
+
     if (this.pointerMode === 'build' && this.lastDragTile) {
       if (tx === this.lastDragTile.tx && ty === this.lastDragTile.ty) return;
-      if (this.activeTool === 'belt') {
-        const dx = tx - this.lastDragTile.tx;
-        const dy = ty - this.lastDragTile.ty;
-        let dir = this.placeDir;
-        if (Math.abs(dx) >= Math.abs(dy)) {
-          dir = dx > 0 ? 1 : 3;
-        } else {
-          dir = dy > 0 ? 2 : 0;
-        }
-        // 이전 벨트 방향도 드래그 방향으로 맞춰 자연스러운 코너 연결
-        const prevB = this.buildings.get(keyOf(this.lastDragTile.tx, this.lastDragTile.ty));
-        if (prevB && prevB.type === 'belt') {
-          prevB.dir = dir;
-        }
-        this.placeDir = dir;
-        this.callbacks.onRotateDir?.(dir);
-        this.placeBuildingInternal(tx, ty, 'belt', dir);
-      } else if (this.activeTool === 'extractor' || this.activeTool === 'trash') {
+      if (this.activeTool === 'extractor' || this.activeTool === 'trash') {
         this.placeBuildingInternal(tx, ty, this.activeTool, this.placeDir);
       }
       this.lastDragTile = { tx, ty };
@@ -2364,6 +2420,30 @@ export class ShapezEngine {
 
   endSinglePointer(e) {
     if (!this.isPointerDown) return;
+
+    if (this.pointerMode === 'belt-plan' && this.beltPlan) {
+      const planItems = this.computeBeltPlanPath();
+      this.beltPlan = null;
+      if (planItems.length > 0) {
+        const before = this.snapshotBuildings();
+        let placedAny = false;
+        let lastDir = this.placeDir;
+        planItems.forEach((it) => {
+          if (this.canPlaceAt(it.tx, it.ty, 'belt', it.dir)) {
+            if (this.placeBuildingInternal(it.tx, it.ty, 'belt', it.dir, true)) {
+              placedAny = true;
+              lastDir = it.dir;
+            }
+          }
+        });
+        if (placedAny) {
+          this.placeDir = lastDir;
+          this.callbacks.onRotateDir?.(lastDir);
+          this.pushUndo(before);
+          this.callbacks.onStateChange?.();
+        }
+      }
+    }
 
     if (this.pointerMode === 'build' || this.pointerMode === 'erase') {
       if (this.strokeBeforeSnapshot) {
@@ -2863,6 +2943,16 @@ export class ShapezEngine {
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
       ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
       ctx.restore();
+    }
+
+    // 8-0. 원작 벨트 플래너: 드래그 중 초록색 L자 경로 미리보기 (손 떼면 확정 설치)
+    if (this.pointerMode === 'belt-plan' && this.beltPlan) {
+      const planItems = this.computeBeltPlanPath();
+      if (planItems.length > 0) {
+        this.drawGhostCluster(ctx, planItems, 0, 0, tilePx, toScreenX, toScreenY, '#22c55e');
+      }
+      this.drawPenHoverCursor(ctx);
+      return;
     }
 
     // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기 (연결·동적 벨트 포함)
