@@ -155,13 +155,12 @@ const HUD_ICON_BUILDINGS = new Set([
 const buildingSprites = new Map();
 
 function getBuildingSprite(type) {
-  const spriteKey = type === 'painter_mirrored' ? 'painter' : type;
-  if (!SPRITE_BUILDINGS.has(spriteKey)) return null;
-  let img = buildingSprites.get(spriteKey);
+  if (!SPRITE_BUILDINGS.has(type)) return null;
+  let img = buildingSprites.get(type);
   if (!img) {
     img = new Image();
-    img.src = `/assets/shapez/buildings/${spriteKey}.png`;
-    buildingSprites.set(spriteKey, img);
+    img.src = `/assets/shapez/buildings/${type}.png`;
+    buildingSprites.set(type, img);
   }
   return img;
 }
@@ -178,9 +177,6 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   if (isPainterType(type)) {
     if (!opts.squareIcon) {
       ctx.rotate(((opts.dir - 1) * Math.PI) / 2);
-    }
-    if (type === 'painter_mirrored') {
-      ctx.scale(1, -1);
     }
   } else if (opts.dir && type !== 'trash' && type !== 'erase') {
     ctx.rotate((opts.dir * Math.PI) / 2);
@@ -485,9 +481,6 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 }
 
 export function getBuildingIconUrl(type, size = 28) {
-  if (type === 'painter_mirrored') {
-    return '/assets/shapez/icons/painter.png';
-  }
   if (HUD_ICON_BUILDINGS.has(type)) {
     return `/assets/shapez/icons/${type}.png`;
   }
