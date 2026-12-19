@@ -184,41 +184,47 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   if (isRotatorType(type)) {
     const drawDualArcArrows = (radius, ccw, is180) => {
-      const arcW = Math.max(2.2, s * 0.11);
-      const headLen = Math.max(3.5, s * 0.14);
-      const pairs = [
-        { start: -Math.PI * 0.78, end: -Math.PI * 0.12, fill: '#94a3b8' },
-        { start: Math.PI * 0.22, end: Math.PI * 0.88, fill: '#f1f5f9' }
-      ];
-      pairs.forEach((p) => {
-        const a0 = ccw ? -p.start : p.start;
-        const a1 = ccw ? -p.end : p.end;
-        const sweep = is180 ? 1.18 : 1.0;
-        const endA = a0 + (a1 - a0) * sweep;
+      const arcW = Math.max(2.2, s * 0.115);
+      const headLen = Math.max(3.4, s * 0.135);
+      const pairs = is180
+        ? [
+            { start: -Math.PI * 0.55, end: Math.PI * 0.45, fill: '#64748b' },
+            { start: Math.PI * 0.45, end: Math.PI * 1.45, fill: '#f1f5f9' }
+          ]
+        : ccw
+          ? [
+              { start: -Math.PI * 0.52, end: -Math.PI * 0.96, fill: '#64748b' },
+              { start: Math.PI * 0.48, end: Math.PI * 0.04, fill: '#f1f5f9' }
+            ]
+          : [
+              { start: -Math.PI * 0.48, end: -Math.PI * 0.04, fill: '#64748b' },
+              { start: Math.PI * 0.52, end: Math.PI * 0.96, fill: '#f1f5f9' }
+            ];
 
+      pairs.forEach((p) => {
         ctx.save();
-        ctx.lineCap = 'round';
+        ctx.lineCap = 'butt';
         ctx.beginPath();
-        ctx.arc(0, 0, radius, a0, endA, ccw);
+        ctx.arc(0, 0, radius, p.start, p.end, ccw);
         ctx.strokeStyle = ghostColor || '#4b5260';
         ctx.lineWidth = arcW + Math.max(2, s * 0.06);
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(0, 0, radius, a0, endA, ccw);
+        ctx.arc(0, 0, radius, p.start, p.end, ccw);
         ctx.strokeStyle = ghostColor ? '#e2e8f0' : p.fill;
         ctx.lineWidth = arcW;
         ctx.stroke();
 
-        const tipX = Math.cos(endA) * radius;
-        const tipY = Math.sin(endA) * radius;
-        const tan = endA + (ccw ? -Math.PI / 2 : Math.PI / 2);
+        const tipX = Math.cos(p.end) * radius;
+        const tipY = Math.sin(p.end) * radius;
+        const tan = p.end + (ccw ? -Math.PI / 2 : Math.PI / 2);
         ctx.translate(tipX, tipY);
         ctx.rotate(tan);
         ctx.beginPath();
-        ctx.moveTo(headLen * 0.9, 0);
-        ctx.lineTo(-headLen * 0.45, -headLen * 0.75);
-        ctx.lineTo(-headLen * 0.45, headLen * 0.75);
+        ctx.moveTo(headLen * 0.85, 0);
+        ctx.lineTo(-headLen * 0.4, -headLen * 0.72);
+        ctx.lineTo(-headLen * 0.4, headLen * 0.72);
         ctx.closePath();
         ctx.fillStyle = ghostColor ? '#e2e8f0' : p.fill;
         ctx.strokeStyle = ghostColor || '#4b5260';
