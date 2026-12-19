@@ -244,12 +244,6 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
   ctx.translate(cx, cy);
 
   // 배경 베이스 원
-  const baseR = size * 0.44;
-  ctx.beginPath();
-  ctx.arc(0, 0, baseR, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(203, 213, 225, 0.42)';
-  ctx.fill();
-
   const layerScales = [0.42, 0.31, 0.22, 0.14];
   layers.forEach((quads, layerIdx) => {
     const r = size * (layerScales[layerIdx] || 0.14);

@@ -23,7 +23,18 @@ export const DOCK_BUILDINGS = [
   },
   { id: 'tunnel', name: '터널', desc: '최대 5칸 앞 같은 방향 터널로 통과', unlockLevel: 6, size: [1, 1], rotatable: true },
   { id: 'extractor', name: '추출기', desc: '바닥의 광석에서 도형·색상 채굴', unlockLevel: 1, size: [1, 1], rotatable: true },
-  { id: 'cutter', name: '절단기', desc: '도형을 왼쪽·오른쪽 절반으로 절단', unlockLevel: 2, size: [2, 1], rotatable: true },
+  {
+    id: 'cutter',
+    name: '절단기',
+    desc: '도형을 왼쪽·오른쪽 절반으로 절단',
+    unlockLevel: 2,
+    size: [2, 1],
+    rotatable: true,
+    variants: [
+      { id: 'cutter', name: '절단기', desc: '도형을 왼쪽·오른쪽 절반으로 절단', unlockLevel: 2, size: [2, 1], rotatable: true },
+      { id: 'half_destroyer', name: '반쪽 파쇄기', desc: '진행 방향 기준 오른쪽 절반을 파쇄하고 왼쪽만 남김', unlockLevel: 2, size: [1, 1], rotatable: true }
+    ]
+  },
   {
     id: 'rotator',
     name: '회전기',
