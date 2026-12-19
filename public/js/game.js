@@ -950,7 +950,7 @@ export function initGameEvents() {
     session.student.gameState.shapezState = shapezEngine.exportState();
     markDirty();
     flushSave();
-    if (parsed >= 2 && parsed !== prevLv) {
+    if (parsed > prevLv) {
       const completedGoal = getHubGoal(parsed - 1);
       shapezUnlockModal?.show(parsed - 1, parsed, completedGoal.rewardText);
     }

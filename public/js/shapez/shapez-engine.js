@@ -57,6 +57,10 @@ function isPainterType(type) {
   return type === 'painter' || type === 'painter_mirrored';
 }
 
+function isRotatorType(type) {
+  return type === 'rotator' || type === 'rotator_ccw' || type === 'rotator_180';
+}
+
 function isFourTile(type) {
   return type === 'storage';
 }
@@ -116,9 +120,6 @@ const SPRITE_BUILDINGS = new Set([
   'balancer_merger',
   'balancer_splitter',
   'cutter',
-  'rotator',
-  'rotator_ccw',
-  'rotator_180',
   'tunnel',
   'tunnel_entry',
   'tunnel_exit',
@@ -141,7 +142,6 @@ const HUD_ICON_BUILDINGS = new Set([
   'tunnel',
   'extractor',
   'cutter',
-  'rotator',
   'stacker',
   'mixer',
   'painter',
@@ -180,6 +180,94 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     }
   } else if (opts.dir && type !== 'trash' && type !== 'erase') {
     ctx.rotate((opts.dir * Math.PI) / 2);
+  }
+
+  if (isRotatorType(type)) {
+    const drawDualArcArrows = (radius, ccw, is180) => {
+      const arcW = Math.max(2.2, s * 0.11);
+      const headLen = Math.max(3.5, s * 0.14);
+      const pairs = [
+        { start: -Math.PI * 0.78, end: -Math.PI * 0.12, fill: '#94a3b8' },
+        { start: Math.PI * 0.22, end: Math.PI * 0.88, fill: '#f1f5f9' }
+      ];
+      pairs.forEach((p) => {
+        const a0 = ccw ? -p.start : p.start;
+        const a1 = ccw ? -p.end : p.end;
+        const sweep = is180 ? 1.18 : 1.0;
+        const endA = a0 + (a1 - a0) * sweep;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, a0, endA, ccw);
+        ctx.strokeStyle = ghostColor || '#4b5260';
+        ctx.lineWidth = arcW + Math.max(2, s * 0.06);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, a0, endA, ccw);
+        ctx.strokeStyle = ghostColor ? '#e2e8f0' : p.fill;
+        ctx.lineWidth = arcW;
+        ctx.stroke();
+
+        const tipX = Math.cos(endA) * radius;
+        const tipY = Math.sin(endA) * radius;
+        const tan = endA + (ccw ? -Math.PI / 2 : Math.PI / 2);
+        ctx.translate(tipX, tipY);
+        ctx.rotate(tan);
+        ctx.beginPath();
+        ctx.moveTo(headLen * 0.9, 0);
+        ctx.lineTo(-headLen * 0.45, -headLen * 0.75);
+        ctx.lineTo(-headLen * 0.45, headLen * 0.75);
+        ctx.closePath();
+        ctx.fillStyle = ghostColor ? '#e2e8f0' : p.fill;
+        ctx.strokeStyle = ghostColor || '#4b5260';
+        ctx.lineWidth = Math.max(1.5, s * 0.045);
+        ctx.stroke();
+        ctx.fill();
+        ctx.restore();
+      });
+    };
+
+    if (opts.squareIcon) {
+      drawDualArcArrows(s * 0.3, type === 'rotator_ccw', type === 'rotator_180');
+      ctx.restore();
+      return;
+    }
+
+    const box = s * 0.84;
+    const hb = box / 2;
+    roundRectPath(ctx, -hb, -hb, box, box, s * 0.16);
+    ctx.fillStyle = ghostColor ? 'rgba(226, 232, 240, 0.45)' : '#dfe3ec';
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, s * 0.07);
+    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#5a606d');
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, -hb - s * 0.08);
+    ctx.lineTo(s * 0.15, -hb + s * 0.08);
+    ctx.lineTo(-s * 0.15, -hb + s * 0.08);
+    ctx.closePath();
+    ctx.fillStyle = ghostColor || '#8b92a1';
+    ctx.strokeStyle = ghostColor || '#4b5260';
+    ctx.lineWidth = Math.max(1.4, s * 0.04);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.2, s * 0.035);
+    ctx.strokeStyle = 'rgba(90, 96, 109, 0.35)';
+    ctx.stroke();
+
+    if (!opts.hasActiveItem) {
+      drawDualArcArrows(s * 0.23, type === 'rotator_ccw', type === 'rotator_180');
+    }
+    ctx.restore();
+    return;
   }
 
   // GitHub shapez.io 공식 건물 스프라이트 우선 렌더링 (다크 메탈 톤 변환)
@@ -1512,6 +1600,7 @@ export class ShapezEngine {
             : rotateShapeCW(code);
       if (!rotated) return false;
       this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.rawItem = code;
       target.item = rotated;
       target.progress = 0;
       return true;
@@ -1712,8 +1801,9 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
             b.item = null;
+            b.rawItem = null;
             b.progress = 0;
           }
         }
@@ -1726,8 +1816,9 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
             b.item = null;
+            b.rawItem = null;
             b.progress = 0;
           }
         }
@@ -1766,8 +1857,9 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
             b.item = null;
+            b.rawItem = null;
             b.progress = 0;
           }
         }
@@ -1800,8 +1892,9 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
             b.item = null;
+            b.rawItem = null;
             b.progress = 0;
           }
         }
@@ -3564,8 +3657,8 @@ export class ShapezEngine {
     const nb = this.buildings.get(keyOf(nx, ny));
     if (!nb || nb.type === 'belt') return 0;
     if (!this.hasFeederFrom(tx, ty, fromDir)) return 0;
-    // 추출기는 내부가 투명해 과도하게 들어가면 광석을 가리므로 테두리까지만(0.06) 연장
-    return nb.type === 'extractor' ? tilePx * 0.06 : tilePx * 0.16;
+    // 추출기는 내부가 투명해 과도하게 들어가면 광석을 가리므로 테두리까지만(0.08) 연장
+    return nb.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.28;
   }
 
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
@@ -3584,7 +3677,7 @@ export class ShapezEngine {
     const extFront = nextIsHub
       ? tilePx * 0.28
       : !opts.turn && this.hasConnectedInputMachineAt(b.tx, b.ty, b.dir)
-        ? tilePx * 0.16
+        ? tilePx * 0.28
         : 0;
     const inDir =
       turn === 'left' ? getLeftDir(b.dir) : turn === 'right' ? getRightDir(b.dir) : getBackDir(b.dir);
@@ -3744,8 +3837,8 @@ export class ShapezEngine {
       if (!this.hasFeederFrom(b.tx, b.ty, d)) continue;
       const nb = this.buildings.get(keyOf(b.tx + DIR_DX[d], b.ty + DIR_DY[d]));
       if (!nb || nb.type === 'belt') continue;
-      const extOut = nb.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
-      drawStub(d, extOut, tilePx * 0.22);
+      const extOut = nb.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.28;
+      drawStub(d, extOut, tilePx * 0.28);
     }
 
     // 허브로 직접 출력하는 기계도 연결 벨트 슈트 표시
@@ -3810,8 +3903,22 @@ export class ShapezEngine {
       b.type === 'tunnel' ? (b.tunnelKind === 'exit' ? 'tunnel_exit' : 'tunnel_entry') : b.type;
     drawBuildingGraphic(ctx, spriteType, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
-      selected: isSelected
+      selected: isSelected,
+      hasActiveItem: isRotatorType(b.type) && Boolean(b.item)
     });
+    if (isRotatorType(b.type) && b.item) {
+      const p = Math.min(1, Math.max(0, (b.progress - 0.12) / 0.72));
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const targetAngle =
+        b.type === 'rotator_ccw' ? -Math.PI / 2 : b.type === 'rotator_180' ? Math.PI : Math.PI / 2;
+      const cx = sx + tilePx / 2;
+      const cy = sy + tilePx / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(targetAngle * eased);
+      drawItemCached(ctx, b.rawItem || b.item, 0, 0, tilePx * BELT_ITEM_SIZE_RATIO);
+      ctx.restore();
+    }
     if (b.type === 'reader' && b.rate > 0) {
       ctx.save();
       ctx.fillStyle = '#0f172a';
