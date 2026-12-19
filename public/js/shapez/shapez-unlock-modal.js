@@ -302,14 +302,24 @@ export class ShapezUnlockModal {
     }
 
     if (this.demoType === 'mixer') {
-      const topOutTy = configureTopHub(1.38);
-      m.placeBuildingInternal(0, 1, 'mixer', 0, true);
-      placeLine(0, 9, 2, 0);
-      placeLine(0, 0, topOutTy, 0);
-      placeHLine(10, 2, 1, 3);
+      const topOutTy = configureTopHub(1.42);
+      // 좌측 혼합기 (-3, 1): 빨강 + 파랑 -> 보라
+      m.placeBuildingInternal(-3, 1, 'mixer', 0, true);
+      placeLine(-3, 9, 2, 0);
+      placeLine(-2, 9, 2, 0);
+      placeLine(-3, 0, topOutTy, 0);
+
+      // 우측 혼합기 (1, 1): 빨강 + 초록 -> 노랑
+      m.placeBuildingInternal(1, 1, 'mixer', 0, true);
+      placeLine(1, 9, 2, 0);
+      placeLine(2, 9, 2, 0);
+      placeLine(1, 0, topOutTy, 0);
+
       this.feeders = [
-        { tx: 0, ty: 9, code: 'color:r' },
-        { tx: 10, ty: 1, code: 'color:b' }
+        { tx: -3, ty: 9, code: 'color:r' },
+        { tx: -2, ty: 9, code: 'color:b' },
+        { tx: 1, ty: 9, code: 'color:r' },
+        { tx: 2, ty: 9, code: 'color:g' }
       ];
       this.prewarmDemo(2.8);
       return;
