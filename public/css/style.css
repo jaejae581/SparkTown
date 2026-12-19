@@ -3313,12 +3313,12 @@ button:disabled {
 
 .shapez-variant-bar {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 6px);
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 5px;
+  padding: 5px 8px;
   background: rgba(226, 232, 240, 0.94);
   backdrop-filter: blur(4px);
   border: 1.5px solid rgba(100, 116, 139, 0.35);
@@ -3335,8 +3335,8 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 68px;
-  height: 68px;
+  width: 49px;
+  height: 49px;
   padding: 0;
   background: transparent;
   border: none;
@@ -3361,8 +3361,8 @@ button:disabled {
 }
 
 .shapez-variant-icon {
-  width: 50px;
-  height: 50px;
+  width: 43px;
+  height: 43px;
   object-fit: contain;
   pointer-events: none;
 }

@@ -589,7 +589,7 @@ export function getBuildingIconUrl(type, size = 28, opts = {}) {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  drawBuildingGraphic(ctx, type, size / 2, size / 2, size * 0.86, {
+  drawBuildingGraphic(ctx, type, size / 2, size / 2, actualShape ? size * 0.96 : size * 0.88, {
     dir: 0,
     squareIcon: !actualShape && !isRotatorType(type)
   });
