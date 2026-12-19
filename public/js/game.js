@@ -162,7 +162,7 @@ function renderShapezVariantBar(dockEl, anchorBtn, slotDef) {
     } else {
       const img = document.createElement('img');
       img.className = 'shapez-variant-icon';
-      img.src = getBuildingIconUrl(v.id, 30);
+      img.src = getBuildingIconUrl(v.id, 52, { actualShape: true });
       img.alt = v.name;
       img.draggable = false;
       vBtn.appendChild(img);

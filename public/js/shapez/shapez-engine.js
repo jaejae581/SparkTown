@@ -142,6 +142,7 @@ const HUD_ICON_BUILDINGS = new Set([
   'tunnel',
   'extractor',
   'cutter',
+  'rotator',
   'stacker',
   'mixer',
   'painter',
@@ -574,20 +575,24 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   ctx.restore();
 }
 
-export function getBuildingIconUrl(type, size = 28) {
-  if (HUD_ICON_BUILDINGS.has(type)) {
+export function getBuildingIconUrl(type, size = 28, opts = {}) {
+  const actualShape = Boolean(opts.actualShape);
+  if (!actualShape && HUD_ICON_BUILDINGS.has(type)) {
     return `/assets/shapez/icons/${type}.png`;
   }
   if (SPRITE_BUILDINGS.has(type)) {
     return `/assets/shapez/buildings/${type}.png`;
   }
-  const key = `${type}@${size}`;
+  const key = `${type}@${size}@${actualShape ? 'shape' : 'icon'}`;
   if (buildingIconCache.has(key)) return buildingIconCache.get(key);
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  drawBuildingGraphic(ctx, type, size / 2, size / 2, size * 0.9, { dir: 0, squareIcon: true });
+  drawBuildingGraphic(ctx, type, size / 2, size / 2, size * 0.86, {
+    dir: 0,
+    squareIcon: !actualShape && !isRotatorType(type)
+  });
   const url = canvas.toDataURL('image/png');
   buildingIconCache.set(key, url);
   return url;
