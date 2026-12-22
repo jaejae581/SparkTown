@@ -101,15 +101,14 @@
             />
           </div>
           <div class="field-group">
-            <label for="stu-pin" class="field-label">비밀번호 4자리</label>
+            <label for="stu-pin" class="field-label">비밀번호</label>
             <input
               id="stu-pin"
               type="password"
-              inputmode="numeric"
-              pattern="\d{4}"
-              maxlength="4"
+              minlength="4"
+              maxlength="20"
               class="clean-input tabular-nums"
-              placeholder="숫자 4자리"
+              placeholder="4자 이상"
               autocomplete="off"
               required
             />
@@ -622,16 +621,12 @@
               <strong id="setting-stu-name">-</strong>
             </div>
             <div class="account-row">
-              <span class="field-label">학급</span>
+              <span class="field-label">학급 이름</span>
               <strong id="setting-class-name" class="tabular-nums">-</strong>
             </div>
             <div class="account-row">
               <span class="field-label">학급 코드</span>
               <strong id="setting-class-code" class="tabular-nums">-</strong>
-            </div>
-            <div class="account-row">
-              <span class="field-label">누적 정답</span>
-              <strong id="setting-total-solved" class="tabular-nums">0</strong>
             </div>
           </div>
 
@@ -641,8 +636,43 @@
           </label>
 
           <button type="button" id="btn-replay-tutorial" class="btn-sky btn-full">튜토리얼 다시보기</button>
+          <button type="button" id="btn-open-pw-change" class="btn-secondary btn-full">비밀번호 변경</button>
           <button type="button" id="btn-student-logout" class="btn-danger btn-full">로그아웃</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 학생 비밀번호 변경 모달 -->
+    <div id="student-pw-modal" class="modal-overlay hidden">
+      <div class="modal-box retro-window">
+        <div class="window-header">
+          <span class="sys-tag">■ 비밀번호 변경</span>
+          <button type="button" id="btn-close-pw-modal" class="btn-window-close" aria-label="닫기">
+            <svg viewBox="0 0 12 12" width="12" height="12" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" fill="none" aria-hidden="true">
+              <line x1="2" y1="2" x2="10" y2="10"></line>
+              <line x1="10" y1="2" x2="2" y2="10"></line>
+            </svg>
+          </button>
+        </div>
+        <form id="form-student-pw-change" class="login-form teacher-modal-form" novalidate>
+          <div class="field-group">
+            <label for="stu-pw-current" class="field-label">현재 비밀번호</label>
+            <input id="stu-pw-current" type="password" class="clean-input" maxlength="20" placeholder="현재 비밀번호" autocomplete="off" />
+          </div>
+          <div class="field-group">
+            <label for="stu-pw-new" class="field-label">새 비밀번호</label>
+            <input id="stu-pw-new" type="password" class="clean-input" maxlength="20" placeholder="4자 이상" autocomplete="off" />
+          </div>
+          <div class="field-group">
+            <label for="stu-pw-confirm" class="field-label">비밀번호 확인</label>
+            <input id="stu-pw-confirm" type="password" class="clean-input" maxlength="20" placeholder="새 비밀번호 재입력" autocomplete="off" />
+          </div>
+          <div id="stu-pw-error" class="pw-error-msg hidden"></div>
+          <div class="modal-actions">
+            <button type="button" id="btn-cancel-pw-modal" class="btn-secondary">취소</button>
+            <button type="submit" class="btn-primary">확인</button>
+          </div>
+        </form>
       </div>
     </div>
   </main>

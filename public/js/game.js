@@ -1,4 +1,4 @@
-import { saveStudentGameState, createInitialGameState } from './firebase-service.js';
+import { saveStudentGameState, createInitialGameState, changeStudentPassword } from './firebase-service.js';
 import { generateMathProblem } from './math-engine.js';
 import {
   ARMY_UNITS,
@@ -532,9 +532,6 @@ function renderSettingsInfo() {
   document.getElementById('setting-class-name').textContent = session.teacherName || session.classCode || '-';
   const codeEl = document.getElementById('setting-class-code');
   if (codeEl) codeEl.textContent = session.classCode || '-';
-  document.getElementById('setting-total-solved').textContent = (
-    session.student.gameState.totalSolved || 0
-  ).toLocaleString('ko-KR');
   document.getElementById('setting-sound-toggle').checked = isSoundEnabled();
 }
 
@@ -1264,6 +1261,79 @@ export function initGameEvents() {
       setLeftMode('town');
     }
     shapezTutorial?.replay(shapezEngine);
+  });
+
+  const pwModal = document.getElementById('student-pw-modal');
+  const pwForm = document.getElementById('form-student-pw-change');
+  const pwCurInput = document.getElementById('stu-pw-current');
+  const pwNewInput = document.getElementById('stu-pw-new');
+  const pwConfirmInput = document.getElementById('stu-pw-confirm');
+  const pwErrorEl = document.getElementById('stu-pw-error');
+
+  const setPwError = (msg) => {
+    if (!pwErrorEl) return;
+    if (!msg) {
+      pwErrorEl.textContent = '';
+      pwErrorEl.classList.add('hidden');
+    } else {
+      pwErrorEl.textContent = msg;
+      pwErrorEl.classList.remove('hidden');
+    }
+  };
+
+  const closePwModal = () => {
+    pwModal?.classList.add('hidden');
+    setPwError('');
+  };
+
+  document.getElementById('btn-open-pw-change')?.addEventListener('click', () => {
+    if (!pwModal) return;
+    pwCurInput.value = '';
+    pwNewInput.value = '';
+    pwConfirmInput.value = '';
+    setPwError('');
+    settingsModal.classList.add('hidden');
+    pwModal.classList.remove('hidden');
+    pwCurInput.focus();
+  });
+
+  document.getElementById('btn-close-pw-modal')?.addEventListener('click', closePwModal);
+  document.getElementById('btn-cancel-pw-modal')?.addEventListener('click', closePwModal);
+  pwModal?.addEventListener('click', (e) => {
+    if (e.target === pwModal) closePwModal();
+  });
+
+  pwForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!session) return;
+    const cur = pwCurInput.value.trim();
+    const next = pwNewInput.value.trim();
+    const confirm = pwConfirmInput.value.trim();
+
+    if (!cur) {
+      setPwError('현재 비밀번호 미입력');
+      pwCurInput.focus();
+      return;
+    }
+    if (next.length < 4) {
+      setPwError('새 비밀번호 4자 이상 필요');
+      pwNewInput.focus();
+      return;
+    }
+    if (next !== confirm) {
+      setPwError('새 비밀번호 확인 불일치');
+      pwConfirmInput.focus();
+      return;
+    }
+
+    try {
+      await changeStudentPassword(session.teacherUid, session.student.id, cur, next);
+      closePwModal();
+      showToast('비밀번호 변경 완료', 'success');
+    } catch (err) {
+      setPwError(err.message || '비밀번호 변경 실패');
+      pwCurInput.focus();
+    }
   });
 
   document.getElementById('btn-student-logout').addEventListener('click', async () => {

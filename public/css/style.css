@@ -3929,3 +3929,17 @@ button:disabled {
   padding: 10px 22px;
   font-size: 1rem;
 }
+
+.pw-error-msg {
+  padding: 8px 10px;
+  background: rgba(239, 71, 111, 0.12);
+  border: 2px solid var(--danger-color);
+  border-radius: 4px;
+  color: var(--danger-color);
+  font-size: 0.84rem;
+  font-weight: 800;
+}
+
+.pw-error-msg.hidden {
+  display: none;
+}

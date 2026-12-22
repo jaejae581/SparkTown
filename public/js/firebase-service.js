@@ -327,20 +327,48 @@ export async function createStudent(teacherUid, name, pin) {
 }
 
 export async function updateStudentPin(teacherUid, studentId, newPin) {
-  if (!/^\d{4}$/.test(newPin)) throw new Error('비밀번호는 숫자 4자리여야 합니다.');
+  const cleanPin = String(newPin || '').trim();
+  if (cleanPin.length < 4) throw new Error('비밀번호는 4자 이상이어야 합니다.');
   if (!usingFirebase) {
     const local = readLocalDb();
     const stu = local.teachers[teacherUid]?.students?.[studentId];
     if (stu) {
-      stu.pin = newPin;
+      stu.pin = cleanPin;
       writeLocalDb(local);
     }
     return;
   }
   await updateDoc(doc(db, COL_TEACHERS, teacherUid, 'students', studentId), {
-    pin: newPin,
+    pin: cleanPin,
     updatedAt: serverTimestamp()
   });
+}
+
+export async function changeStudentPassword(teacherUid, studentId, currentPin, newPin) {
+  const cur = String(currentPin || '').trim();
+  const next = String(newPin || '').trim();
+  if (!cur) throw new Error('현재 비밀번호를 입력하세요.');
+
+  let actualPin = '';
+  if (!usingFirebase) {
+    const local = readLocalDb();
+    const stu = local.teachers[teacherUid]?.students?.[studentId];
+    if (!stu) throw new Error('학생 정보를 찾을 수 없습니다.');
+    actualPin = String(stu.pin || '');
+  } else {
+    const snap = await getDoc(doc(db, COL_TEACHERS, teacherUid, 'students', studentId));
+    if (!snap.exists()) throw new Error('학생 정보를 찾을 수 없습니다.');
+    actualPin = String(snap.data().pin || '');
+  }
+
+  if (cur !== actualPin) {
+    throw new Error('현재 비밀번호가 일치하지 않습니다.');
+  }
+  if (next.length < 4) {
+    throw new Error('새 비밀번호는 4자 이상이어야 합니다.');
+  }
+
+  await updateStudentPin(teacherUid, studentId, next);
 }
 
 export async function deleteStudent(teacherUid, studentId) {
@@ -391,7 +419,7 @@ export async function loginStudent(classCode, name, pin) {
   const cleanName = name.trim();
   const cleanPin = pin.trim();
   if (!cleanName) throw new Error('이름을 입력하세요.');
-  if (!/^\d{4}$/.test(cleanPin)) throw new Error('비밀번호 4자리를 입력하세요.');
+  if (cleanPin.length < 4) throw new Error('비밀번호 4자 이상을 입력하세요.');
 
   const classInfo = await resolveClassCode(classCode);
   const teacherUid = classInfo.teacherUid;
