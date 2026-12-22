@@ -2052,7 +2052,14 @@ export class ShapezEngine {
 
       if (b.type === 'half_destroyer') {
         if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * cutterSpeed * 0.65);
+        // 진입(0~0.25)과 배출(0.72~1.0)은 벨트 속도에 맞추고, 중앙 절단 공정(0.25~0.72)만 묵직하게 진행
+        const stepSpeed =
+          b.progress < 0.25
+            ? beltSpeed * 0.5
+            : b.progress >= 0.72
+              ? beltSpeed * 0.56
+              : cutterSpeed * 0.55;
+        b.progress = Math.min(1, b.progress + dt * stepSpeed);
         if (b.progress >= 1) {
           if (!b.leftOut) {
             b.item = null;
@@ -4155,6 +4162,10 @@ export class ShapezEngine {
         if (!code || alpha <= 0.02 || scale <= 0.05) return;
         const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
         const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+        if (scale === 1 && alpha === 1) {
+          drawItemCached(ctx, code, wx, wy, itemSize);
+          return;
+        }
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.translate(wx, wy);

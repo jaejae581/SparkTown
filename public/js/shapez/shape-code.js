@@ -268,7 +268,7 @@ export function drawItemCached(ctx, code, cx, cy, size) {
     const img = getColorSprite(getColorFromItem(code));
     if (img && img.complete && img.naturalWidth > 0) {
       const ds = size * 0.96;
-      ctx.drawImage(img, (cx - ds / 2) | 0, (cy - ds / 2) | 0, ds, ds);
+      ctx.drawImage(img, cx - ds / 2, cy - ds / 2, ds, ds);
       return;
     }
     renderItemToContext(ctx, code, cx, cy, size);
@@ -287,7 +287,7 @@ export function drawItemCached(ctx, code, cx, cy, size) {
     spriteCache.set(key, offscreen);
   }
   const half = offscreen.width / 2;
-  ctx.drawImage(offscreen, (cx - half) | 0, (cy - half) | 0);
+  ctx.drawImage(offscreen, cx - half, cy - half);
 }
 
 export function getShapePreviewUrl(code, size = 40) {
