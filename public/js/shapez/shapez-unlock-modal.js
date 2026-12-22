@@ -6,8 +6,8 @@ const BASE_TILE_PX = 48;
 
 const UNLOCK_GUIDES = {
   2: {
-    title: '절단기 · 폐기통 해금',
-    desc: '절단기는 들어온 도형을 세로로 반으로 자릅니다. 한쪽 출구라도 연결되지 않으면 작동을 멈추므로, 쓰지 않는 반쪽은 폐기통으로 처리해야 합니다.',
+    title: '절단기 · 반쪽 파쇄기 · 폐기통 해금',
+    desc: '절단기(2×1)는 도형을 반으로 자르며 한쪽이라도 막히면 멈추므로 남는 반쪽은 폐기통으로 처리합니다. 반쪽 파쇄기(1×1)는 오른쪽 절반을 레이저로 바로 파쇄합니다.',
     demo: 'cutter'
   },
   3: {
@@ -175,33 +175,41 @@ export class ShapezUnlockModal {
     };
 
     if (this.demoType === 'cutter') {
-      // 3개의 절단기를 한눈에 비교:
-      // 1) 좌측: 양쪽 출구 모두 벨트 연결 (정상 양분 출력)
-      // 2) 중앙: 한쪽은 벨트 + 한쪽은 폐기통 (정상 한쪽 출력)
-      // 3) 우측: 한쪽만 벨트 + 다른쪽 비움 (막혀서 작동 멈춤!)
-      const topOutTy = configureTopHub(1.42);
+      // 4가지 절단기·파쇄기 비교:
+      // 1) 좌측: 절단기 양쪽 연결 (정상 양분 출력)
+      // 2) 중앙좌: 절단기 + 폐기통 처리 (정상 한쪽 출력)
+      // 3) 중앙우: 절단기 미연결 (멈춤)
+      // 4) 우측: 1x1 반쪽 파쇄기 (오른쪽 절반 레이저 파쇄)
+      const topOutTy = configureTopHub(1.28);
+      m.camX = 0.5 * BASE_TILE_PX;
 
-      // 1. 좌측 절단기 (-5, 1)
-      m.placeBuildingInternal(-5, 1, 'cutter', 0, true);
-      placeLine(-5, 9, 2, 0);
+      // 1. 좌측 절단기 (-6, 1)
+      m.placeBuildingInternal(-6, 1, 'cutter', 0, true);
+      placeLine(-6, 9, 2, 0);
+      placeLine(-6, 0, topOutTy, 0);
       placeLine(-5, 0, topOutTy, 0);
-      placeLine(-4, 0, topOutTy, 0);
 
-      // 2. 중앙 절단기 (-1, 1) + 우측 출력 폐기통
-      m.placeBuildingInternal(-1, 1, 'cutter', 0, true);
-      placeLine(-1, 9, 2, 0);
-      placeLine(-1, 0, topOutTy, 0);
-      m.placeBuildingInternal(0, 0, 'trash', 0, true);
+      // 2. 중앙좌 절단기 (-2, 1) + 우측 출력 폐기통
+      m.placeBuildingInternal(-2, 1, 'cutter', 0, true);
+      placeLine(-2, 9, 2, 0);
+      placeLine(-2, 0, topOutTy, 0);
+      m.placeBuildingInternal(-1, 0, 'trash', 0, true);
 
-      // 3. 우측 절단기 (3, 1) + 우측 출력 미연결 (막힘 시범)
-      m.placeBuildingInternal(3, 1, 'cutter', 0, true);
-      placeLine(3, 9, 2, 0);
-      placeLine(3, 0, topOutTy, 0);
+      // 3. 중앙우 절단기 (2, 1) + 우측 출력 미연결 (막힘 시범)
+      m.placeBuildingInternal(2, 1, 'cutter', 0, true);
+      placeLine(2, 9, 2, 0);
+      placeLine(2, 0, topOutTy, 0);
+
+      // 4. 우측 1x1 반쪽 파쇄기 (6, 1)
+      m.placeBuildingInternal(6, 1, 'half_destroyer', 0, true);
+      placeLine(6, 9, 2, 0);
+      placeLine(6, 0, topOutTy, 0);
 
       this.feeders = [
-        { tx: -5, ty: 9, code: 'CuCuCuCu' },
-        { tx: -1, ty: 9, code: 'CuCuCuCu' },
-        { tx: 3, ty: 9, code: 'CuCuCuCu' }
+        { tx: -6, ty: 9, code: 'CuCuCuCu' },
+        { tx: -2, ty: 9, code: 'CuCuCuCu' },
+        { tx: 2, ty: 9, code: 'CuCuCuCu' },
+        { tx: 6, ty: 9, code: 'CuCuCuCu' }
       ];
       this.prewarmDemo(2.4);
       return;
@@ -508,9 +516,10 @@ export class ShapezUnlockModal {
       const labels =
         this.demoType === 'cutter'
           ? [
-              { tx: -4.5, text: '양쪽 연결', color: '#16a34a' },
-              { tx: -0.5, text: '폐기통 처리', color: '#0284c7' },
-              { tx: 3.5, text: '미연결 (멈춤)', color: '#dc2626' }
+              { tx: -5.5, text: '양쪽 연결', color: '#16a34a' },
+              { tx: -1.5, text: '폐기통 처리', color: '#0284c7' },
+              { tx: 2.5, text: '미연결 (멈춤)', color: '#dc2626' },
+              { tx: 6.0, text: '반쪽 파쇄기', color: '#7c3aed' }
             ]
           : [
               { tx: -4.5, text: '1줄 → 2줄 분배', color: '#16a34a' },

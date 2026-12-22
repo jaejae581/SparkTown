@@ -115,9 +115,6 @@ const SPRITE_BUILDINGS = new Set([
   'belt',
   'belt_left',
   'belt_right',
-  'balancer',
-  'balancer_merger',
-  'balancer_splitter',
   'cutter',
   'tunnel',
   'tunnel_entry',
@@ -840,6 +837,292 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(0, ch * 0.38);
     ctx.stroke();
 
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'balancer') {
+    const isSq = !!opts.squareIcon;
+    const leftX = isSq ? -s * 0.22 : -s * 0.5;
+    const rightX = isSq ? s * 0.22 : s * 0.5;
+    const beltW = isSq ? s * 0.34 : s * 0.56;
+    const railW = Math.max(1.4, s * 0.026);
+    const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
+    const railStroke = selected ? '#ffd166' : ghostColor || '#91949e';
+
+    ctx.save();
+    ctx.beginPath();
+    if (isSq) {
+      ctx.rect(-s * 0.5, -s * 0.5, s, s);
+    } else {
+      ctx.rect(-s, -s * 0.5, s * 2, s);
+    }
+    ctx.clip();
+
+    const drawRoads = (width, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      // X자 교차 도로
+      ctx.moveTo(leftX, s * 0.42);
+      ctx.lineTo(rightX, -s * 0.42);
+      ctx.moveTo(rightX, s * 0.42);
+      ctx.lineTo(leftX, -s * 0.42);
+      // 좌·우 1자 직선 도로
+      ctx.moveTo(leftX, s * 0.52);
+      ctx.lineTo(leftX, -s * 0.52);
+      ctx.moveTo(rightX, s * 0.52);
+      ctx.lineTo(rightX, -s * 0.52);
+      ctx.stroke();
+    };
+
+    // 외곽 레일 먼저 그린 뒤 내부 벨트 트랙을 채워 교차 부위가 매끄럽게 연결
+    drawRoads(beltW + railW, railStroke);
+    drawRoads(beltW - railW, '#d2d4d9');
+
+    // 직선 벨트 화살표 (원본 벨트 규격과 동일)
+    ctx.fillStyle = '#c0c2c7';
+    const step = s / 3;
+    const offset = phaseFrac * step;
+    const chevW = isSq ? s * 0.095 : s * 0.156;
+    const chevH = isSq ? s * 0.048 : s * 0.078;
+    for (const bx of [leftX, rightX]) {
+      for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+        const py = y - offset;
+        ctx.beginPath();
+        ctx.moveTo(bx - chevW, py + chevH);
+        ctx.lineTo(bx, py - chevH);
+        ctx.lineTo(bx + chevW, py + chevH);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // X자 교차 도로 위 진행 방향 화살표 (phaseFrac에 맞춰 대각선으로 부드럽게 스크롤)
+    const diagChevW = chevW * 0.72;
+    const diagChevH = chevH * 0.72;
+    const diagAngL2R = Math.atan2(-s * 0.84, rightX - leftX);
+    const diagAngR2L = Math.atan2(-s * 0.84, leftX - rightX);
+    for (let k = -1; k <= 3; k++) {
+      const t = (k + phaseFrac) / 3;
+      if (t < 0.08 || t > 0.92) continue;
+
+      const lx = leftX + (rightX - leftX) * t;
+      const ly = s * 0.42 - s * 0.84 * t;
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(diagAngL2R + Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(-diagChevW, diagChevH);
+      ctx.lineTo(0, -diagChevH);
+      ctx.lineTo(diagChevW, diagChevH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      const rx = rightX + (leftX - rightX) * t;
+      const ry = s * 0.42 - s * 0.84 * t;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(diagAngR2L + Math.PI / 2);
+      ctx.beginPath();
+      ctx.moveTo(-diagChevW, diagChevH);
+      ctx.lineTo(0, -diagChevH);
+      ctx.lineTo(diagChevW, diagChevH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3) 절단기/파쇄기와 차별화된 분배기 전용 파츠:
+    //    - 좌·우 벨트 사이 중앙 X교차부에 슬림 다이버터 허브 + 4방향 분기 레일 캡
+    //    - 양쪽 출입구는 세로 바 대신 짧은 코너 꺾쇠 가이드만 배치
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    ctx.lineCap = 'round';
+
+    // 좌·우 타일 외곽 상·하단 짧은 가이드 꺾쇠
+    const outerX = isSq ? s * 0.44 : s * 0.88;
+    const arm = s * 0.14;
+    for (const sxSign of [-1, 1]) {
+      for (const sySign of [-1, 1]) {
+        const gx = sxSign * outerX;
+        const gy = sySign * s * 0.38;
+        ctx.beginPath();
+        ctx.moveTo(gx - sxSign * arm * 0.6, gy);
+        ctx.lineTo(gx, gy);
+        ctx.lineTo(gx, gy - sySign * arm);
+        ctx.stroke();
+      }
+    }
+
+    // 중앙 교차 분배 로터 (다이아몬드형 다이버터 + 중앙 축)
+    const hubR = isSq ? s * 0.095 : s * 0.125;
+    ctx.save();
+    ctx.rotate(Math.PI / 4);
+    roundRectPath(ctx, -hubR, -hubR, hubR * 2, hubR * 2, s * 0.035);
+    ctx.fillStyle = '#e2e7f0';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, s * 0.038);
+    ctx.strokeStyle = frameStroke;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#64748b';
+    ctx.beginPath();
+    ctx.arc(0, 0, isSq ? s * 0.03 : s * 0.04, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'balancer_merger') {
+    const beltW = s * 0.56;
+    const railW = Math.max(1.4, s * 0.026);
+    const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
+    const railStroke = selected ? '#ffd166' : ghostColor || '#91949e';
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-s * 0.5, -s * 0.5, s, s);
+    ctx.clip();
+
+    const drawCross = (width, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.52);
+      ctx.lineTo(0, -s * 0.52);
+      ctx.moveTo(-s * 0.52, 0);
+      ctx.lineTo(s * 0.52, 0);
+      ctx.stroke();
+    };
+
+    drawCross(beltW + railW, railStroke);
+    drawCross(beltW - railW, '#d2d4d9');
+
+    // 화살표: 좌·우·하 -> 중앙 -> 상 (원본 벨트 규격)
+    const chevW = s * 0.156;
+    const chevH = s * 0.078;
+    const off = phaseFrac * (s / 3);
+    const drawChev = (x, y, ang, color) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-chevW, chevH);
+      ctx.lineTo(0, -chevH);
+      ctx.lineTo(chevW, chevH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // 하 -> 상
+    for (let y = s * 0.5 + s / 3; y >= -s * 0.5 - s / 3; y -= s / 3) {
+      drawChev(0, y - off, 0, '#c0c2c7');
+    }
+    // 좌 -> 중앙
+    drawChev(-s * 0.34 + off * 0.55, 0, Math.PI / 2, '#c0c2c7');
+    // 우 -> 중앙
+    drawChev(s * 0.34 - off * 0.55, 0, -Math.PI / 2, '#c0c2c7');
+    // 상단 출구 강조 쉐브론
+    drawChev(0, -s * 0.34, 0, '#64748b');
+
+    // 4개 코너 기계식 브라켓 (벨트 밖 여백만 감싸는 프레임)
+    const cornerSize = s * 0.16;
+    const cornerOff = beltW / 2 + railW * 0.5;
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    ctx.fillStyle = '#e2e7f0';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.4, s * 0.036);
+    for (const [cxSign, cySign] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const bx = cxSign > 0 ? cornerOff : -cornerOff - cornerSize;
+      const by = cySign > 0 ? cornerOff : -cornerOff - cornerSize;
+      roundRectPath(ctx, bx, by, cornerSize, cornerSize, s * 0.04);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'balancer_splitter') {
+    const beltW = s * 0.56;
+    const railW = Math.max(1.4, s * 0.026);
+    const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
+    const railStroke = selected ? '#ffd166' : ghostColor || '#91949e';
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-s * 0.5, -s * 0.5, s, s);
+    ctx.clip();
+
+    const drawCross = (width, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.52);
+      ctx.lineTo(0, -s * 0.52);
+      ctx.moveTo(-s * 0.52, 0);
+      ctx.lineTo(s * 0.52, 0);
+      ctx.stroke();
+    };
+
+    drawCross(beltW + railW, railStroke);
+    drawCross(beltW - railW, '#d2d4d9');
+
+    // 화살표: 하 -> 중앙 -> 좌·상·우 (원본 벨트 규격)
+    const chevW = s * 0.156;
+    const chevH = s * 0.078;
+    const off = phaseFrac * (s / 3);
+    const drawChev = (x, y, ang, color) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-chevW, chevH);
+      ctx.lineTo(0, -chevH);
+      ctx.lineTo(chevW, chevH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    for (let y = s * 0.5 + s / 3; y >= -s * 0.5 - s / 3; y -= s / 3) {
+      drawChev(0, y - off, 0, '#c0c2c7');
+    }
+    // 중앙 -> 좌·우·상 출구 강조 쉐브론
+    drawChev(-s * 0.3 - off * 0.55, 0, -Math.PI / 2, '#64748b');
+    drawChev(s * 0.3 + off * 0.55, 0, Math.PI / 2, '#64748b');
+    drawChev(0, -s * 0.34, 0, '#64748b');
+
+    // 4개 코너 기계식 브라켓
+    const cornerSize = s * 0.16;
+    const cornerOff = beltW / 2 + railW * 0.5;
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    ctx.fillStyle = '#e2e7f0';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.4, s * 0.036);
+    for (const [cxSign, cySign] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const bx = cxSign > 0 ? cornerOff : -cornerOff - cornerSize;
+      const by = cySign > 0 ? cornerOff : -cornerOff - cornerSize;
+      roundRectPath(ctx, bx, by, cornerSize, cornerSize, s * 0.04);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
     ctx.restore();
     return;
   }
@@ -1856,9 +2139,9 @@ export class ShapezEngine {
       if (main.type === 'balancer') {
         if (fromDir !== getBackDir(main.dir)) return false;
         if (main.item || this.shouldYieldBalancerInput(main, 1, 0.99)) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
         main.item = code;
         main.progress = 0;
+        main.inSlot = 1;
         main.inToggle = 0;
         return true;
       }
@@ -1916,10 +2199,10 @@ export class ShapezEngine {
     if (target.type === 'balancer') {
       if (fromDir !== getBackDir(target.dir)) return false;
       if (target.item || this.shouldYieldBalancerInput(target, 0, 0.99)) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
+      target.inSlot = 0;
       target.inToggle = 1;
       return true;
     }
@@ -1978,16 +2261,15 @@ export class ShapezEngine {
     if (target.type === 'balancer_merger') {
       if (fromDir === target.dir) return false;
       if (target.item) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
       target.progress = 0;
+      target.fromDir = fromDir;
       return true;
     }
 
     if (target.type === 'balancer_splitter') {
       if (fromDir !== getBackDir(target.dir)) return false;
       if (target.item) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
       target.item = code;
       target.progress = 0;
       return true;
@@ -2156,17 +2438,21 @@ export class ShapezEngine {
         if (!b.item) return;
         b.progress = Math.min(1, b.progress + dt * beltSpeed);
         if (b.progress >= 1) {
-          // 2x1 분배기: 메인 칸 앞(0) / 보조 칸 앞(1) 두 출구로 번갈아 출력
-          const slots = b.toggle % 2 === 0 ? [0, 1] : [1, 0];
+          // 입력 라인별 독립 출력 토글로 양쪽 입력이 겹쳐도 좌·우 출구에 골고루 교차 분배
+          const inSlot = b.inSlot || 0;
+          const toggleKey = inSlot === 0 ? 'outToggleLeft' : 'outToggleRight';
+          const defaultSlot = inSlot === 0 ? 0 : 1;
+          const pref = b[toggleKey] !== undefined ? b[toggleKey] : defaultSlot;
+          const slots = pref === 0 ? [0, 1] : [1, 0];
           for (const slot of slots) {
             const baseX = slot === 0 ? b.tx : b.secX;
             const baseY = slot === 0 ? b.ty : b.secY;
             const nx = baseX + DIR_DX[b.dir];
             const ny = baseY + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
               b.progress = 0;
-              b.toggle = (b.toggle + 1) % 2;
+              b[toggleKey] = (slot + 1) % 2;
               break;
             }
           }
@@ -2203,7 +2489,7 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
             b.item = null;
             b.progress = 0;
           }
@@ -2217,7 +2503,7 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
             b.item = null;
             b.progress = 0;
           }
@@ -2257,7 +2543,7 @@ export class ShapezEngine {
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.3)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
             b.item = null;
             b.progress = 0;
           }
@@ -2274,7 +2560,7 @@ export class ShapezEngine {
             const outDir = dirs[(b.toggle + i) % 3];
             const nx = b.tx + DIR_DX[outDir];
             const ny = b.ty + DIR_DY[outDir];
-            if (this.tryPushItem(nx, ny, getBackDir(outDir), b.item)) {
+            if (this.tryPushItem(nx, ny, getBackDir(outDir), b.item, 0)) {
               b.item = null;
               b.progress = 0;
               b.toggle = (b.toggle + i + 1) % 3;
@@ -2378,7 +2664,7 @@ export class ShapezEngine {
             const outY = b.secY !== undefined ? b.secY : b.ty;
             const nx = outX + DIR_DX[b.dir];
             const ny = outY + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
               b.progress = 0;
             }
@@ -2399,7 +2685,7 @@ export class ShapezEngine {
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
               b.progress = 0;
             }
@@ -2420,7 +2706,7 @@ export class ShapezEngine {
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, -0.38)) {
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
               b.progress = 0;
             }
@@ -3475,6 +3761,8 @@ export class ShapezEngine {
         this.drawHalfDestroyerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'cutter') {
         this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'balancer' || b.type === 'balancer_merger' || b.type === 'balancer_splitter') {
+        this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'extractor') {
         this.drawExtractorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       }
@@ -4396,6 +4684,28 @@ export class ShapezEngine {
     });
   }
 
+  drawBalancerBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    if (b.type === 'balancer') {
+      const rDir = getRightDir(b.dir);
+      const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+      const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+      drawBuildingGraphic(ctx, 'balancer', cx, cy, tilePx, {
+        dir: b.dir,
+        selected: isSelected,
+        phaseFrac
+      });
+    } else {
+      drawBuildingGraphic(ctx, b.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+        dir: b.dir,
+        selected: isSelected,
+        phaseFrac
+      });
+    }
+  }
+
   drawExtractorBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const nx = b.tx + DIR_DX[b.dir];
@@ -4539,16 +4849,135 @@ export class ShapezEngine {
             drawAtLocal(tilePx * eased, 0, b.secItem);
           }
         } else {
-          // 왼쪽·오른쪽 반쪽 동시에 앞쪽 출구로 배출
-          const ly = -((p - 0.72) / 0.28) * 0.5 * tilePx;
-          if (b.item) drawAtLocal(0, ly, b.item);
-          if (b.secItem) drawAtLocal(tilePx, ly, b.secItem);
+          // 왼쪽·오른쪽 반쪽 동시에 앞쪽 출구로 배출 (미연결·막힘 시 경계 안쪽 -0.22에서 정지)
+          const lyBase = -((p - 0.72) / 0.28) * 0.5 * tilePx;
+          const canExitLeft =
+            this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+          const canExitRight =
+            this.getBeltFrontLimit(b.secX + DIR_DX[b.dir], b.secY + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+          const lyLeft = canExitLeft ? lyBase : Math.max(-0.22 * tilePx, lyBase);
+          const lyRight = canExitRight ? lyBase : Math.max(-0.22 * tilePx, lyBase);
+          if (b.item) drawAtLocal(0, lyLeft, b.item);
+          if (b.secItem) drawAtLocal(tilePx, lyRight, b.secItem);
         }
       }
 
       // 왼쪽 칸 중앙 위 공중 길로틴 칼날
       const hitProgress = (b.item || b.secItem) && p >= 0.35 && p < 0.46 ? (p - 0.35) / 0.11 : -1;
       this.drawGuillotineBlade(ctx, sx + tilePx / 2, sy + tilePx / 2, tilePx, rad, bladeLift, hitProgress);
+      return;
+    }
+
+    if (b.type === 'balancer') {
+      if (!b.item) return;
+      const p = b.progress;
+      const rad = (b.dir * Math.PI) / 2;
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const inSlot = b.inSlot || 0;
+      const toggleKey = inSlot === 0 ? 'outToggleLeft' : 'outToggleRight';
+      const defaultSlot = inSlot === 0 ? 0 : 1;
+      const pref = b[toggleKey] !== undefined ? b[toggleKey] : defaultSlot;
+      const alt = (pref + 1) % 2;
+
+      const checkExitOpen = (slot) => {
+        const bx = slot === 0 ? b.tx : b.secX;
+        const by = slot === 0 ? b.ty : b.secY;
+        return this.getBeltFrontLimit(bx + DIR_DX[b.dir], by + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+      };
+      const canPref = checkExitOpen(pref);
+      const canAlt = checkExitOpen(alt);
+      const outSlot = canPref ? pref : canAlt ? alt : pref;
+      const canExit = outSlot === pref ? canPref : canAlt;
+
+      // 막힘 시 -0.22 지점에서 정지하도록 유효 진행도 클램프
+      const pEff = canExit ? p : Math.min(p, 0.1 + 0.8 * ((0.42 + 0.22) / 0.84));
+      let lx = inSlot * tilePx;
+      let ly = 0;
+      if (pEff < 0.1) {
+        ly = (0.5 - (pEff / 0.1) * 0.08) * tilePx;
+      } else if (pEff < 0.9) {
+        const t = (pEff - 0.1) / 0.8;
+        lx = (inSlot + (outSlot - inSlot) * t) * tilePx;
+        ly = (0.42 - 0.84 * t) * tilePx;
+      } else {
+        lx = outSlot * tilePx;
+        ly = (-0.42 - ((pEff - 0.9) / 0.1) * 0.08) * tilePx;
+      }
+
+      const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+      const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+      drawItemCached(ctx, b.item, wx, wy, itemSize);
+      return;
+    }
+
+    if (b.type === 'balancer_merger') {
+      if (!b.item) return;
+      const p = b.progress;
+      const rad = (b.dir * Math.PI) / 2;
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const fromDir = b.fromDir !== undefined ? b.fromDir : getBackDir(b.dir);
+      const canExit =
+        this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+
+      let lx = 0;
+      let ly = 0;
+      if (p < 0.45) {
+        const t = 1 - p / 0.45;
+        if (fromDir === getLeftDir(b.dir)) {
+          lx = -0.5 * t * tilePx;
+        } else if (fromDir === getRightDir(b.dir)) {
+          lx = 0.5 * t * tilePx;
+        } else {
+          ly = 0.5 * t * tilePx;
+        }
+      } else {
+        const lyBase = -((p - 0.45) / 0.55) * 0.5 * tilePx;
+        ly = canExit ? lyBase : Math.max(-0.22 * tilePx, lyBase);
+      }
+
+      const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+      const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+      drawItemCached(ctx, b.item, wx, wy, itemSize);
+      return;
+    }
+
+    if (b.type === 'balancer_splitter') {
+      if (!b.item) return;
+      const p = b.progress;
+      const rad = (b.dir * Math.PI) / 2;
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const dirs = [b.dir, getLeftDir(b.dir), getRightDir(b.dir)];
+
+      let chosenIdx = b.toggle % 3;
+      let canExit = false;
+      for (let i = 0; i < 3; i++) {
+        const idx = (b.toggle + i) % 3;
+        const od = dirs[idx];
+        if (this.getBeltFrontLimit(b.tx + DIR_DX[od], b.ty + DIR_DY[od], getBackDir(od)) >= 1.0) {
+          chosenIdx = idx;
+          canExit = true;
+          break;
+        }
+      }
+
+      let lx = 0;
+      let ly = 0;
+      if (p < 0.45) {
+        ly = (0.5 - (p / 0.45) * 0.5) * tilePx;
+      } else {
+        const t = ((p - 0.45) / 0.55) * 0.5 * tilePx;
+        if (chosenIdx === 0) {
+          ly = canExit ? -t : Math.max(-0.22 * tilePx, -t);
+        } else if (chosenIdx === 1) {
+          lx = canExit ? -t : Math.max(-0.22 * tilePx, -t);
+        } else {
+          lx = canExit ? t : Math.min(0.22 * tilePx, t);
+        }
+      }
+
+      const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+      const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+      drawItemCached(ctx, b.item, wx, wy, itemSize);
       return;
     }
 
@@ -4631,7 +5060,10 @@ export class ShapezEngine {
             );
           }
         } else if (b.leftOut) {
-          const ly = -((p - 0.72) / 0.28) * 0.5 * tilePx;
+          const lyBase = -((p - 0.72) / 0.28) * 0.5 * tilePx;
+          const canExit =
+            this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+          const ly = canExit ? lyBase : Math.max(-0.22 * tilePx, lyBase);
           drawAtLocal(0, ly, b.leftOut, 1, 1);
         }
       }
