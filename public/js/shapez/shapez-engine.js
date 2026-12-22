@@ -598,56 +598,73 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   if (type === 'extractor') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    const railCol = ghostColor || '#91949e';
+    const chevronCol = ghostColor || '#c0c2c7';
+
     const outer = s * 0.88;
     const ho = outer / 2;
     const inner = s * 0.68;
     const hi = inner / 2;
     const rOut = s * 0.13;
-    const rIn = s * 0.08;
+    const tw = s * 0.56;
+    const ht = tw / 2;
+    const hh = s / 2;
 
-    const traceRoundRect = (x, y, w, h, r, ccw = false) => {
-      const rad = Math.min(r, w / 2, h / 2);
-      if (!ccw) {
-        ctx.moveTo(x + rad, y);
-        ctx.lineTo(x + w - rad, y);
-        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-        ctx.lineTo(x + w, y + h - rad);
-        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-        ctx.lineTo(x + rad, y + h);
-        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-        ctx.lineTo(x, y + rad);
-        ctx.quadraticCurveTo(x, y, x + rad, y);
-      } else {
-        ctx.moveTo(x + rad, y);
-        ctx.quadraticCurveTo(x, y, x, y + rad);
-        ctx.lineTo(x, y + h - rad);
-        ctx.quadraticCurveTo(x, y + h, x + rad, y + h);
-        ctx.lineTo(x + w - rad, y + h);
-        ctx.quadraticCurveTo(x + w, y + h, x + w, y + h - rad);
-        ctx.lineTo(x + w, y + rad);
-        ctx.quadraticCurveTo(x + w, y, x + w - rad, y);
-        ctx.lineTo(x + rad, y);
-      }
-      ctx.closePath();
-    };
-
-    // 1. 슬림 메탈 프레임 (중앙 개방, 사각형 광석과 여유 간격 확보)
+    // 1. 앞쪽 배출구에서 타일 끝까지 이어지는 벨트 슈트 (진행 방향 개방 연결)
+    const beltStartY = -hi;
+    const beltEndY = -hh;
+    ctx.fillStyle = beltFill;
+    ctx.fillRect(-ht, beltEndY, tw, beltStartY - beltEndY + 1);
+    ctx.strokeStyle = railCol;
+    ctx.lineWidth = Math.max(1.4, s * 0.026);
     ctx.beginPath();
-    traceRoundRect(-ho, -ho, outer, outer, rOut, false);
-    traceRoundRect(-hi, -hi, inner, inner, rIn, true);
-    ctx.fillStyle = metalFill;
-    ctx.fill('evenodd');
+    ctx.moveTo(-ht, beltStartY);
+    ctx.lineTo(-ht, beltEndY);
+    ctx.moveTo(ht, beltStartY);
+    ctx.lineTo(ht, beltEndY);
+    ctx.stroke();
 
+    // 배출 벨트 위 방향 화살표 (컨베이어 벨트와 동일 규격)
+    const chevW = s * 0.156;
+    const chevH = s * 0.078;
+    const cy = -ho + (ho - hi) * 0.15;
+    ctx.fillStyle = chevronCol;
+    ctx.beginPath();
+    ctx.moveTo(0, cy - chevH);
+    ctx.lineTo(chevW, cy + chevH);
+    ctx.lineTo(-chevW, cy + chevH);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. U자형 슬림 메탈 프레임 (진행 방향 앞쪽은 벨트 폭만큼 뚫려 있음)
+    ctx.beginPath();
+    ctx.moveTo(-ht, -hi);
+    ctx.lineTo(-hi, -hi);
+    ctx.lineTo(-hi, hi);
+    ctx.lineTo(hi, hi);
+    ctx.lineTo(hi, -hi);
+    ctx.lineTo(ht, -hi);
+    ctx.lineTo(ht, -ho);
+    ctx.lineTo(ho - rOut, -ho);
+    ctx.quadraticCurveTo(ho, -ho, ho, -ho + rOut);
+    ctx.lineTo(ho, ho - rOut);
+    ctx.quadraticCurveTo(ho, ho, ho - rOut, ho);
+    ctx.lineTo(-ho + rOut, ho);
+    ctx.quadraticCurveTo(-ho, ho, -ho, ho - rOut);
+    ctx.lineTo(-ho, -ho + rOut);
+    ctx.quadraticCurveTo(-ho, -ho, -ho + rOut, -ho);
+    ctx.lineTo(-ht, -ho);
+    ctx.closePath();
+
+    ctx.fillStyle = metalFill;
+    ctx.fill();
     ctx.lineWidth = Math.max(1.3, s * 0.032);
     ctx.strokeStyle = strokeCol;
-    roundRectPath(ctx, -ho, -ho, outer, outer, rOut);
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
-    ctx.lineWidth = Math.max(1.1, s * 0.024);
-    roundRectPath(ctx, -hi, -hi, inner, inner, rIn);
-    ctx.stroke();
-
-    // 2. 네 모서리 채굴 클램프 리벳 포인트
+    // 3. 프레임 4포인트 리벳 디테일
     ctx.fillStyle = ghostColor || '#949aa6';
     const rivOff = (ho + hi) / 2;
     [
@@ -657,29 +674,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       [rivOff, rivOff]
     ].forEach(([rx, ry]) => {
       ctx.beginPath();
-      ctx.arc(rx, ry, Math.max(1.1, s * 0.026), 0, Math.PI * 2);
+      ctx.arc(rx, ry, Math.max(1.1, s * 0.025), 0, Math.PI * 2);
       ctx.fill();
     });
-
-    // 3. 앞쪽(위) 배출 노즐 탭 + 방향 삼각형
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.14, -hi + s * 0.02);
-    ctx.lineTo(0, -ho - s * 0.075);
-    ctx.lineTo(s * 0.14, -hi + s * 0.02);
-    ctx.closePath();
-    ctx.fillStyle = ghostColor || '#d2d4d9';
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.2, s * 0.028);
-    ctx.strokeStyle = strokeCol;
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(0, -ho - s * 0.035);
-    ctx.lineTo(s * 0.07, -hi - s * 0.005);
-    ctx.lineTo(-s * 0.07, -hi - s * 0.005);
-    ctx.closePath();
-    ctx.fillStyle = ghostColor || '#6b707c';
-    ctx.fill();
 
     ctx.restore();
     return;
