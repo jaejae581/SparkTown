@@ -358,9 +358,10 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     }
     ctx.restore();
 
-    // 4. 직각 벨트 위에서 화살표만 곡선(교량 -> 둥근 90° -> 출구)으로 부드럽게 이어지는 흐름
-    const pathR = tw * 0.45;
-    const cornerCx = x2 - pathR;
+    // 4. 직각 벨트 위에서 화살표만 곡선(교량 -> 둥근 90° -> 바깥쪽 반쪽 레일)으로 부드럽게 이어지는 흐름
+    const outLaneX = x2 + tw * 0.3;
+    const pathR = tw * 0.42;
+    const cornerCx = outLaneX - pathR;
     const cornerCy = -pathR;
     const straightStart = x1 + tw * 0.25;
     const hLen = Math.max(0.01, cornerCx - straightStart);
@@ -390,7 +391,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ay = cornerCy + Math.sin(ang) * pathR;
         rot = ang;
       } else {
-        ax = x2;
+        ax = outLaneX;
         ay = cornerCy - (dist - hLen - arcLen);
         rot = 0;
       }
