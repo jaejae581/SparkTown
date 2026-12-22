@@ -312,9 +312,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     // 왼쪽 순항 반쪽 레일: 입구부터 출구까지 반쪽 화살표만 쭉 이어지며 흐름
     const chevW = s * 0.156;
     const chevH = s * 0.078;
-    const laneX = -tw * 0.25;
-    const halfChevW = chevW * 0.54;
-    const halfChevH = chevH * 0.54;
+    const laneX = -tw * 0.3;
+    const halfChevW = chevW * 0.46;
+    const halfChevH = chevH * 0.46;
     const laneStep = s / 5;
     const lanePhase = opts.phaseFrac ?? 0;
     ctx.save();
@@ -365,10 +365,10 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineWidth = Math.max(1.2, s * 0.028);
     ctx.stroke();
 
-    // 낙하구 중앙 은은한 회색 X 표시 (버려지는 방향 직관화)
-    const xCx = pitX + pitW / 2;
+    // 낙하구 중앙 은은한 회색 X 표시 (길로틴 칼날·그림자와 겹치지 않게 바깥쪽 여백 확보)
+    const xCx = pitX + pitW * 0.56;
     const xCy = pitY + pitH / 2;
-    const xR = pitW * 0.22;
+    const xR = pitW * 0.17;
     ctx.strokeStyle = ghostColor || 'rgba(148, 163, 184, 0.55)';
     ctx.lineWidth = Math.max(1.3, s * 0.032);
     ctx.lineCap = 'round';
