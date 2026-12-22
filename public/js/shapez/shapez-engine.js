@@ -293,6 +293,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   if (type === 'half_destroyer') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const chevronCol = ghostColor || '#c0c2c7';
 
     // 1. 관통 벨트 (실제 컨베이어 벨트 폭 0.56 · 색상과 1:1 일치)
     const tw = s * 0.56;
@@ -308,48 +309,70 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(tw / 2, hh);
     ctx.stroke();
 
-    // 입구(아래) · 출구(위) 화살표
-    ctx.fillStyle = ghostColor || '#9ca3af';
-    [-hh + s * 0.12, hh - s * 0.05].forEach((cy) => {
+    // 입구(아래) · 출구(위) 삼각 화살표 (컨베이어 벨트와 크기·색상 100% 통일)
+    const chevW = s * 0.156;
+    const chevH = s * 0.078;
+    ctx.fillStyle = chevronCol;
+    [-hh + s * 0.14, hh - s * 0.1].forEach((cy) => {
       ctx.beginPath();
-      ctx.moveTo(0, cy - s * 0.065);
-      ctx.lineTo(s * 0.12, cy + s * 0.03);
-      ctx.lineTo(-s * 0.12, cy + s * 0.03);
+      ctx.moveTo(0, cy - chevH);
+      ctx.lineTo(chevW, cy + chevH);
+      ctx.lineTo(-chevW, cy + chevH);
       ctx.closePath();
       ctx.fill();
     });
 
-    // 2. 오른쪽 절반: 깊은 낙하구 + 은은한 소각 열선
-    const pitX = s * 0.02;
+    // 왼쪽 순항 반쪽 레일: 반틈 크기 화살표가 컨베이어 벨트처럼 흐름
+    const laneX = -tw * 0.25;
+    const halfChevW = chevW * 0.54;
+    const halfChevH = chevH * 0.54;
+    const laneStep = s * 0.18;
+    const lanePhase = opts.phaseFrac ?? 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-tw / 2 + 1, -s * 0.26, tw / 2 - 1, s * 0.52);
+    ctx.clip();
+    ctx.fillStyle = chevronCol;
+    for (let y = s * 0.28 + laneStep; y >= -s * 0.28 - laneStep; y -= laneStep) {
+      const py = y - lanePhase * laneStep;
+      ctx.beginPath();
+      ctx.moveTo(laneX, py - halfChevH);
+      ctx.lineTo(laneX + halfChevW, py + halfChevH);
+      ctx.lineTo(laneX - halfChevW, py + halfChevH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. 오른쪽 절반: 그라데이션으로 깊어 보이는 폐기물 낙하구
+    const pitX = s * 0.015;
     const pitY = -s * 0.24;
-    const pitW = s * 0.25;
+    const pitW = s * 0.255;
     const pitH = s * 0.48;
     ctx.save();
     roundRectPath(ctx, pitX, pitY, pitW, pitH, s * 0.045);
-    ctx.fillStyle = ghostColor ? 'rgba(51, 65, 85, 0.35)' : '#334155';
-    ctx.fill();
-    ctx.clip();
+    if (ghostColor) {
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.35)';
+      ctx.fill();
+    } else {
+      const depthGrad = ctx.createLinearGradient(pitX, pitY, pitX + pitW * 0.65, pitY + pitH);
+      depthGrad.addColorStop(0, '#0f172a');
+      depthGrad.addColorStop(0.45, '#1e293b');
+      depthGrad.addColorStop(1, '#475569');
+      ctx.fillStyle = depthGrad;
+      ctx.fill();
 
-    if (!ghostColor) {
-      // 안쪽 상단 깊이 그림자
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
-      ctx.fillRect(pitX, pitY, pitW, pitH * 0.26);
-
-      // 은은한 소각 열선 3줄
-      ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
-      ctx.lineWidth = Math.max(1.2, s * 0.028);
-      ctx.lineCap = 'round';
-      [-s * 0.1, 0, s * 0.1].forEach((hy) => {
-        ctx.beginPath();
-        ctx.moveTo(pitX + s * 0.045, hy);
-        ctx.lineTo(pitX + pitW - s * 0.045, hy);
-        ctx.stroke();
-      });
+      // 안쪽 입구 테두리 음영 그라데이션
+      const rimGrad = ctx.createLinearGradient(pitX, pitY, pitX, pitY + pitH * 0.32);
+      rimGrad.addColorStop(0, 'rgba(2, 6, 23, 0.62)');
+      rimGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+      ctx.fillStyle = rimGrad;
+      ctx.fillRect(pitX, pitY, pitW, pitH * 0.32);
     }
     ctx.restore();
 
     roundRectPath(ctx, pitX, pitY, pitW, pitH, s * 0.045);
-    ctx.strokeStyle = ghostColor || '#475569';
+    ctx.strokeStyle = ghostColor || '#64748b';
     ctx.lineWidth = Math.max(1.2, s * 0.028);
     ctx.stroke();
 
@@ -4061,9 +4084,12 @@ export class ShapezEngine {
 
   drawHalfDestroyerBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     drawBuildingGraphic(ctx, 'half_destroyer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
-      selected: isSelected
+      selected: isSelected,
+      phaseFrac
     });
   }
 
