@@ -365,6 +365,20 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineWidth = Math.max(1.2, s * 0.028);
     ctx.stroke();
 
+    // 낙하구 중앙 은은한 회색 X 표시 (버려지는 방향 직관화)
+    const xCx = pitX + pitW / 2;
+    const xCy = pitY + pitH / 2;
+    const xR = pitW * 0.22;
+    ctx.strokeStyle = ghostColor || 'rgba(148, 163, 184, 0.55)';
+    ctx.lineWidth = Math.max(1.3, s * 0.032);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xCx - xR, xCy - xR);
+    ctx.lineTo(xCx + xR, xCy + xR);
+    ctx.moveTo(xCx + xR, xCy - xR);
+    ctx.lineTo(xCx - xR, xCy + xR);
+    ctx.stroke();
+
     // 3. 양쪽 프레스 기둥 (벨트 폭 0.56 외곽에 맞춘 대칭 메탈 필러)
     ctx.fillStyle = metalFill;
     ctx.strokeStyle = strokeCol;
