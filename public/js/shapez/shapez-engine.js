@@ -303,35 +303,24 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const railW = Math.max(1.4, s * 0.026);
     const lanePhase = opts.phaseFrac ?? 0;
 
-    // 1. 교량 + 오른쪽 90도 커브 출구 벨트 (평소 벨트 두께 tw와 1:1 동일)
-    const curveCenterX = 0;
-    const curveCenterY = -hh;
-    const curveR = s * 0.5;
-    const rOut = curveR + tw / 2;
-    const rIn = curveR - tw / 2;
-
-    // 1-a. 가로 교량 직선부 (x1 -> curveCenterX)
+    // 1. 직각 ㄱ자 교량 + 오른쪽 칸 출구 벨트 (두께 tw 1:1 통일)
     ctx.fillStyle = beltFill;
-    ctx.fillRect(x1, -tw / 2, curveCenterX - x1 + 1, tw);
+    ctx.fillRect(x1, -tw / 2, x2 + tw / 2 - x1, tw);
+    ctx.fillRect(x2 - tw / 2, -hh, tw, hh + tw / 2);
 
-    // 1-b. 오른쪽 90도 커브부 (아래 -> 오른쪽 위 출구)
-    ctx.strokeStyle = beltFill;
-    ctx.lineWidth = tw;
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    ctx.arc(curveCenterX, curveCenterY, curveR, Math.PI / 2, 0, true);
-    ctx.stroke();
-
-    // 교량 + 커브 외곽 레일
     ctx.strokeStyle = railCol;
     ctx.lineWidth = railW;
     ctx.beginPath();
+    // 교량 상·하 레일
     ctx.moveTo(x1 + tw / 2, -tw / 2);
-    ctx.lineTo(curveCenterX, -tw / 2);
-    ctx.arc(curveCenterX, curveCenterY, rIn, Math.PI / 2, 0, true);
+    ctx.lineTo(x2 - tw / 2, -tw / 2);
     ctx.moveTo(x1 + tw / 2, tw / 2);
-    ctx.lineTo(curveCenterX, tw / 2);
-    ctx.arc(curveCenterX, curveCenterY, rOut, Math.PI / 2, 0, true);
+    ctx.lineTo(x2 + tw / 2, tw / 2);
+    // 오른쪽 칸 좌·우 레일
+    ctx.moveTo(x2 - tw / 2, -hh);
+    ctx.lineTo(x2 - tw / 2, -tw / 2);
+    ctx.moveTo(x2 + tw / 2, -hh);
+    ctx.lineTo(x2 + tw / 2, tw / 2);
     ctx.stroke();
 
     // 2. 왼쪽 칸 관통 벨트 (뒤 -> 앞)
@@ -369,15 +358,19 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     }
     ctx.restore();
 
-    // 4. 교량 -> 90도 커브 -> 출구까지 하나로 부드럽게 이어지는 화살표 흐름
+    // 4. 직각 벨트 위에서 화살표만 곡선(교량 -> 둥근 90° -> 출구)으로 부드럽게 이어지는 흐름
+    const pathR = tw * 0.45;
+    const cornerCx = x2 - pathR;
+    const cornerCy = -pathR;
     const straightStart = x1 + tw * 0.25;
-    const straightLen = Math.max(0.01, curveCenterX - straightStart);
-    const arcLen = (Math.PI / 2) * curveR;
-    const totalPathLen = straightLen + arcLen;
-    const pathStep = totalPathLen / 4;
+    const hLen = Math.max(0.01, cornerCx - straightStart);
+    const arcLen = (Math.PI / 2) * pathR;
+    const vLen = Math.max(0.01, cornerCy - -hh);
+    const totalPathLen = hLen + arcLen + vLen;
+    const pathStep = totalPathLen / 5;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(straightStart, -hh, s - (straightStart - x1), s);
+    ctx.rect(straightStart, -hh, x2 + tw / 2 - straightStart, s);
     ctx.clip();
     ctx.fillStyle = chevronCol;
     for (let d = -pathStep; d <= totalPathLen + pathStep; d += pathStep) {
@@ -386,16 +379,20 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       let ax;
       let ay;
       let rot;
-      if (dist <= straightLen) {
+      if (dist <= hLen) {
         ax = straightStart + dist;
         ay = 0;
         rot = Math.PI / 2;
-      } else {
-        const t = (dist - straightLen) / arcLen;
+      } else if (dist <= hLen + arcLen) {
+        const t = (dist - hLen) / arcLen;
         const ang = Math.PI / 2 - t * (Math.PI / 2);
-        ax = curveCenterX + Math.cos(ang) * curveR;
-        ay = curveCenterY + Math.sin(ang) * curveR;
+        ax = cornerCx + Math.cos(ang) * pathR;
+        ay = cornerCy + Math.sin(ang) * pathR;
         rot = ang;
+      } else {
+        ax = x2;
+        ay = cornerCy - (dist - hLen - arcLen);
+        rot = 0;
       }
       ctx.save();
       ctx.translate(ax, ay);
@@ -414,15 +411,15 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.fillStyle = metalFill;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = Math.max(1.5, s * 0.04);
-    [x1 - s * 0.4, x2 + s * 0.31].forEach((px) => {
-      roundRectPath(ctx, px, -s * 0.27, s * 0.11, s * 0.54, s * 0.045);
+    [x1 - s * 0.4, x2 + s * 0.28].forEach((px) => {
+      roundRectPath(ctx, px, -s * 0.27, s * 0.12, s * 0.54, s * 0.045);
       ctx.fill();
       ctx.stroke();
     });
 
     // 기둥 상단 리벳 포인트
     ctx.fillStyle = ghostColor || '#949aa6';
-    [x1 - s * 0.345, x2 + s * 0.365].forEach((rx) => {
+    [x1 - s * 0.34, x2 + s * 0.34].forEach((rx) => {
       ctx.beginPath();
       ctx.arc(rx, -s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
       ctx.arc(rx, s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
