@@ -1315,9 +1315,6 @@ export function initGameEvents() {
 
   document.getElementById('btn-close-pw-modal')?.addEventListener('click', closePwModal);
   document.getElementById('btn-cancel-pw-modal')?.addEventListener('click', closePwModal);
-  pwModal?.addEventListener('click', (e) => {
-    if (e.target === pwModal) closePwModal();
-  });
 
   pwForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
