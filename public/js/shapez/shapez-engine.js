@@ -290,6 +290,139 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     return;
   }
 
+  if (type === 'cutter') {
+    const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
+    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    const railCol = ghostColor || '#91949e';
+    const chevronCol = ghostColor || '#c0c2c7';
+    const tw = s * 0.56;
+    const hh = s * 0.5;
+    const x1 = -s / 2;
+    const x2 = s / 2;
+    const railW = Math.max(1.4, s * 0.026);
+    const lanePhase = opts.phaseFrac ?? 0;
+
+    // 1. 가로 연결 벨트 (왼쪽 칸 중앙 -> 오른쪽 칸 중앙)
+    const crossH = tw * 0.72;
+    const crossStart = x1;
+    const crossEnd = x2 + tw * 0.15;
+    ctx.fillStyle = beltFill;
+    ctx.fillRect(crossStart, -crossH / 2, crossEnd - crossStart, crossH);
+    ctx.strokeStyle = railCol;
+    ctx.lineWidth = railW;
+    ctx.beginPath();
+    ctx.moveTo(crossStart, -crossH / 2);
+    ctx.lineTo(x2 - tw / 2, -crossH / 2);
+    ctx.moveTo(crossStart, crossH / 2);
+    ctx.lineTo(x2 + tw / 2, crossH / 2);
+    ctx.stroke();
+
+    // 가로 벨트 흐르는 화살표 (→)
+    const cW = s * 0.072;
+    const cH = s * 0.042;
+    const cStep = s / 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x1 + tw * 0.25, -crossH / 2 + 1, s - tw * 0.5, crossH - 2);
+    ctx.clip();
+    ctx.fillStyle = chevronCol;
+    for (let x = x1 - cStep; x <= x2 + cStep; x += cStep) {
+      const px = x + lanePhase * cStep;
+      ctx.beginPath();
+      ctx.moveTo(px + cH, 0);
+      ctx.lineTo(px - cH, -cW);
+      ctx.lineTo(px - cH, cW);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. 왼쪽 칸 관통 벨트 (뒤 -> 앞)
+    ctx.fillStyle = beltFill;
+    ctx.fillRect(x1 - tw / 2, -hh, tw, s);
+    ctx.strokeStyle = railCol;
+    ctx.lineWidth = railW;
+    ctx.beginPath();
+    ctx.moveTo(x1 - tw / 2, -hh);
+    ctx.lineTo(x1 - tw / 2, hh);
+    ctx.moveTo(x1 + tw / 2, -hh);
+    ctx.lineTo(x1 + tw / 2, -crossH / 2);
+    ctx.moveTo(x1 + tw / 2, crossH / 2);
+    ctx.lineTo(x1 + tw / 2, hh);
+    ctx.stroke();
+
+    // 3. 오른쪽 칸 출구 벨트 (중앙 -> 앞)
+    ctx.fillStyle = beltFill;
+    ctx.fillRect(x2 - tw / 2, -hh, tw, hh + crossH / 2);
+    ctx.strokeStyle = railCol;
+    ctx.beginPath();
+    ctx.moveTo(x2 - tw / 2, -hh);
+    ctx.lineTo(x2 - tw / 2, -crossH / 2);
+    ctx.moveTo(x2 + tw / 2, -hh);
+    ctx.lineTo(x2 + tw / 2, crossH / 2);
+    ctx.moveTo(x2 - tw / 2, crossH / 2);
+    ctx.lineTo(x2 + tw / 2, crossH / 2);
+    ctx.stroke();
+
+    // 왼쪽·오른쪽 순항 반쪽 화살표 흐름 (길로틴 칼날과 간격 확보)
+    const halfChevW = s * 0.156 * 0.46;
+    const halfChevH = s * 0.078 * 0.46;
+    const laneStep = s / 5;
+    [
+      { lx: x1 - tw * 0.3, minY: -hh, maxY: hh },
+      { lx: x2 + tw * 0.25, minY: -hh, maxY: crossH / 2 }
+    ].forEach((lane) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(lane.lx - halfChevW * 1.3, lane.minY, halfChevW * 2.6, lane.maxY - lane.minY);
+      ctx.clip();
+      ctx.fillStyle = chevronCol;
+      for (let y = lane.maxY + laneStep; y >= lane.minY - laneStep; y -= laneStep) {
+        const py = y - lanePhase * laneStep;
+        ctx.beginPath();
+        ctx.moveTo(lane.lx, py - halfChevH);
+        ctx.lineTo(lane.lx + halfChevW, py + halfChevH);
+        ctx.lineTo(lane.lx - halfChevW, py + halfChevH);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    // 4. 외곽 메탈 프레스 기둥 (왼쪽 칸 외곽 · 오른쪽 칸 외곽)
+    ctx.fillStyle = metalFill;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    [x1 - s * 0.4, x2 + s * 0.28].forEach((px) => {
+      roundRectPath(ctx, px, -s * 0.27, s * 0.12, s * 0.54, s * 0.045);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // 기둥 상단 리벳 포인트
+    ctx.fillStyle = ghostColor || '#949aa6';
+    [x1 - s * 0.34, x2 + s * 0.34].forEach((rx) => {
+      ctx.beginPath();
+      ctx.arc(rx, -s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
+      ctx.arc(rx, s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 아이콘/미리보기일 때는 왼쪽 칸 중앙 상단 칼날 힌트 표시
+    if (opts.squareIcon || ghostColor) {
+      ctx.fillStyle = metalFill;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.4, s * 0.038);
+      roundRectPath(ctx, x1 - s * 0.05, -s * 0.32, s * 0.1, s * 0.64, s * 0.03);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    return;
+  }
+
   if (type === 'half_destroyer') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
@@ -1803,7 +1936,7 @@ export class ShapezEngine {
         if (mainOut) mainOut = rotateShapeCW(mainOut);
         if (secOut) secOut = rotateShapeCW(secOut);
       }
-      this.spawnEnteringItem(tx, ty, fromDir, code);
+      target.rawItem = code;
       target.item = mainOut;
       target.secItem = secOut;
       target.progress = 0;
@@ -2098,23 +2231,30 @@ export class ShapezEngine {
 
       if (b.type === 'cutter') {
         if (!b.item && !b.secItem) return;
-        b.progress = Math.min(1, b.progress + dt * cutterSpeed);
+        const stepSpeed =
+          b.progress < 0.25
+            ? beltSpeed * 0.5
+            : b.progress >= 0.72
+              ? beltSpeed * 0.56
+              : cutterSpeed * 0.55;
+        b.progress = Math.min(1, b.progress + dt * stepSpeed);
         if (b.progress >= 1) {
           if (b.item) {
             const nx1 = b.tx + DIR_DX[b.dir];
             const ny1 = b.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(nx1, ny1, getBackDir(b.dir), b.item)) {
+            if (this.tryPushItem(nx1, ny1, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
             }
           }
           if (b.secItem) {
             const nx2 = b.secX + DIR_DX[b.dir];
             const ny2 = b.secY + DIR_DY[b.dir];
-            if (this.tryPushItem(nx2, ny2, getBackDir(b.dir), b.secItem)) {
+            if (this.tryPushItem(nx2, ny2, getBackDir(b.dir), b.secItem, 0)) {
               b.secItem = null;
             }
           }
           if (!b.item && !b.secItem) {
+            b.rawItem = null;
             b.progress = 0;
           }
         }
@@ -3218,6 +3358,8 @@ export class ShapezEngine {
         this.drawRotatorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'half_destroyer') {
         this.drawHalfDestroyerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'cutter') {
+        this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       }
     });
 
@@ -4110,6 +4252,20 @@ export class ShapezEngine {
     });
   }
 
+  drawCutterBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const rDir = getRightDir(b.dir);
+    const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+    const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+    drawBuildingGraphic(ctx, 'cutter', cx, cy, tilePx, {
+      dir: b.dir,
+      selected: isSelected,
+      phaseFrac
+    });
+  }
+
   drawMachine(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     if (isFourTile(b.type)) {
@@ -4139,6 +4295,96 @@ export class ShapezEngine {
         dir: b.dir,
         selected: isSelected
       });
+      return;
+    }
+
+    if (b.type === 'cutter') {
+      const p = b.item || b.secItem ? b.progress : 0;
+      const rad = (b.dir * Math.PI) / 2;
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const drawAtLocal = (lx, ly, code) => {
+        if (!code) return;
+        const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+        const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+        drawItemCached(ctx, code, wx, wy, itemSize);
+      };
+
+      let bladeLift = 1;
+      if (b.item || b.secItem) {
+        if (p < 0.25) {
+          const ly = (0.5 - (p / 0.25) * 0.5) * tilePx;
+          drawAtLocal(0, ly, b.rawItem || b.item);
+          bladeLift = 1;
+        } else if (p < 0.36) {
+          // 빠른 길로틴 낙하 절단
+          const t = (p - 0.25) / 0.11;
+          bladeLift = 1 - t * t;
+          drawAtLocal(0, 0, b.rawItem || b.item);
+        } else if (p < 0.72) {
+          const dp = (p - 0.36) / 0.36;
+          bladeLift = dp < 0.18 ? 0 : Math.min(1, (dp - 0.18) / 0.5);
+          if (b.item) {
+            drawAtLocal(0, 0, b.item);
+          }
+          if (b.secItem) {
+            // 잘린 오른쪽 반쪽이 가로 벨트를 타고 빠르게 오른쪽 칸 중앙으로 이동
+            const moveT = Math.min(1, dp / 0.72);
+            const eased = 1 - Math.pow(1 - moveT, 2);
+            drawAtLocal(tilePx * eased, 0, b.secItem);
+          }
+        } else {
+          // 왼쪽·오른쪽 반쪽 동시에 앞쪽 출구로 배출
+          const ly = -((p - 0.72) / 0.28) * 0.5 * tilePx;
+          if (b.item) drawAtLocal(0, ly, b.item);
+          if (b.secItem) drawAtLocal(tilePx, ly, b.secItem);
+        }
+      }
+
+      // 왼쪽 칸 중앙 위 공중 길로틴 칼날
+      const cx = sx + tilePx / 2;
+      const cy = sy + tilePx / 2;
+      const bladeW = tilePx * 0.11;
+      const bladeH = tilePx * 0.66;
+      const bladeScale = 1 + bladeLift * 0.16;
+      const shadowOffset = tilePx * 0.08 * bladeLift;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rad);
+      ctx.fillStyle = `rgba(15, 23, 42, ${0.14 + (1 - bladeLift) * 0.16})`;
+      roundRectPath(
+        ctx,
+        -bladeW / 2 + shadowOffset,
+        -bladeH / 2 + shadowOffset * 1.1,
+        bladeW,
+        bladeH,
+        tilePx * 0.03
+      );
+      ctx.fill();
+
+      ctx.save();
+      ctx.scale(bladeScale, bladeScale);
+      roundRectPath(ctx, -bladeW / 2, -bladeH / 2, bladeW, bladeH, tilePx * 0.03);
+      ctx.fillStyle = '#e2e5ed';
+      ctx.fill();
+      ctx.strokeStyle = '#6b707c';
+      ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
+      ctx.stroke();
+
+      ctx.fillStyle = '#949aa6';
+      roundRectPath(ctx, -bladeW * 0.18, -bladeH * 0.36, bladeW * 0.36, bladeH * 0.72, tilePx * 0.015);
+      ctx.fill();
+      ctx.restore();
+
+      if ((b.item || b.secItem) && p >= 0.35 && p < 0.46) {
+        const hitT = (p - 0.35) / 0.11;
+        ctx.strokeStyle = `rgba(107, 112, 124, ${(1 - hitT) * 0.55})`;
+        ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
+        ctx.beginPath();
+        ctx.arc(0, 0, tilePx * (0.14 + hitT * 0.2), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
       return;
     }
 
