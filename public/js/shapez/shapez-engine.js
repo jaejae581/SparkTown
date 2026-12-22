@@ -2138,11 +2138,9 @@ export class ShapezEngine {
       if (!main) return false;
       if (main.type === 'balancer') {
         if (fromDir !== getBackDir(main.dir)) return false;
-        if (main.item || this.shouldYieldBalancerInput(main, 1, 0.99)) return false;
-        main.item = code;
-        main.progress = 0;
-        main.inSlot = 1;
-        main.inToggle = 0;
+        if (main.secItem) return false;
+        main.secItem = code;
+        main.secProgress = 0;
         return true;
       }
       if (isPainterType(main.type)) {
@@ -2198,12 +2196,10 @@ export class ShapezEngine {
 
     if (target.type === 'balancer') {
       if (fromDir !== getBackDir(target.dir)) return false;
-      if (target.item || this.shouldYieldBalancerInput(target, 0, 0.99)) return false;
+      if (target.item) return false;
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
-      target.inSlot = 0;
-      target.inToggle = 1;
       return true;
     }
 
@@ -2435,11 +2431,29 @@ export class ShapezEngine {
       }
 
       if (b.type === 'balancer') {
-        if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * beltSpeed);
-        if (b.progress >= 1) {
-          // 입력 라인별 독립 출력 토글로 양쪽 입력이 겹쳐도 좌·우 출구에 골고루 교차 분배
-          const inSlot = b.inSlot || 0;
+        const firstLane = b.inToggle || 0;
+        const secondLane = 1 - firstLane;
+        const outOpen0 = this.canBalancerExit(b, 0);
+        const outOpen1 = this.canBalancerExit(b, 1);
+        const singleOutOnly = (outOpen0 ? 1 : 0) + (outOpen1 ? 1 : 0) === 1;
+        const waitCap = 1 - BELT_ITEM_SPACING;
+
+        if (b.item) {
+          const cap = singleOutOnly && secondLane === 0 && b.secItem ? waitCap : 1;
+          b.progress = Math.min(cap, b.progress + dt * beltSpeed);
+        }
+        if (b.secItem) {
+          const cap = singleOutOnly && secondLane === 1 && b.item ? waitCap : 1;
+          b.secProgress = Math.min(cap, (b.secProgress || 0) + dt * beltSpeed);
+        }
+
+        const lanes = [firstLane, secondLane];
+        let pushedAny = false;
+        for (const inSlot of lanes) {
+          const hasItem = inSlot === 0 ? b.item : b.secItem;
+          const prog = inSlot === 0 ? b.progress : b.secProgress || 0;
+          if (!hasItem || prog < 1) continue;
+
           const toggleKey = inSlot === 0 ? 'outToggleLeft' : 'outToggleRight';
           const defaultSlot = inSlot === 0 ? 0 : 1;
           const pref = b[toggleKey] !== undefined ? b[toggleKey] : defaultSlot;
@@ -2449,13 +2463,26 @@ export class ShapezEngine {
             const baseY = slot === 0 ? b.ty : b.secY;
             const nx = baseX + DIR_DX[b.dir];
             const ny = baseY + DIR_DY[b.dir];
-            if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
-              b.item = null;
-              b.progress = 0;
-              b[toggleKey] = (slot + 1) % 2;
+            if (this.tryPushItem(nx, ny, getBackDir(b.dir), hasItem, 0)) {
+              if (inSlot === 0) {
+                b.item = null;
+                b.progress = 0;
+              } else {
+                b.secItem = null;
+                b.secProgress = 0;
+              }
+              if (!singleOutOnly) {
+                b[toggleKey] = (slot + 1) % 2;
+              }
+              pushedAny = true;
               break;
             }
           }
+          // 출구 1개만 열린 경우 한 번에 1개만 배출해 1줄 간격(0.54) 유지
+          if (singleOutOnly && pushedAny) break;
+        }
+        if (pushedAny) {
+          b.inToggle = secondLane;
         }
         return;
       }
@@ -4261,6 +4288,19 @@ export class ShapezEngine {
     return this.getBeltTurn(b) === 'straight' ? BELT_ITEM_SPACING : BELT_CURVE_SPACING;
   }
 
+  canBalancerExit(b, slot) {
+    const bx = slot === 0 ? b.tx : b.secX;
+    const by = slot === 0 ? b.ty : b.secY;
+    const nx = bx + DIR_DX[b.dir];
+    const ny = by + DIR_DY[b.dir];
+    const nb = this.buildings.get(keyOf(nx, ny));
+    const back = getBackDir(b.dir);
+    return (
+      this.isHubTile(nx, ny) ||
+      Boolean(nb && (nb.type === 'belt' ? this.acceptsBeltFrom(nb, back) : this.acceptsMachineInputFrom(nb, back)))
+    );
+  }
+
   // 앞 타일 상태에 따라 벨트 맨 앞 아이템이 멈춰야 하는 최대 진행도(0..1) 계산
   acceptsMachineInputFrom(targetTile, fromSide) {
     if (!targetTile) return false;
@@ -4335,8 +4375,8 @@ export class ShapezEngine {
       return (main.storedCount || 0) < 5000 ? 1.0 : 0.74;
     }
     if (main.type === 'balancer') {
-      const slot = next.isSecondary ? 1 : 0;
-      return main.item || this.shouldYieldBalancerInput(main, slot, 0.7) ? 0.74 : 1.0;
+      const hasLaneItem = next.isSecondary ? main.secItem : main.item;
+      return hasLaneItem ? 0.74 : 1.0;
     }
     if (
       main.type === 'balancer_merger' ||
@@ -4869,44 +4909,49 @@ export class ShapezEngine {
     }
 
     if (b.type === 'balancer') {
-      if (!b.item) return;
-      const p = b.progress;
       const rad = (b.dir * Math.PI) / 2;
       const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
-      const inSlot = b.inSlot || 0;
-      const toggleKey = inSlot === 0 ? 'outToggleLeft' : 'outToggleRight';
-      const defaultSlot = inSlot === 0 ? 0 : 1;
-      const pref = b[toggleKey] !== undefined ? b[toggleKey] : defaultSlot;
-      const alt = (pref + 1) % 2;
-
       const checkExitOpen = (slot) => {
         const bx = slot === 0 ? b.tx : b.secX;
         const by = slot === 0 ? b.ty : b.secY;
         return this.getBeltFrontLimit(bx + DIR_DX[b.dir], by + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
       };
-      const canPref = checkExitOpen(pref);
-      const canAlt = checkExitOpen(alt);
-      const outSlot = canPref ? pref : canAlt ? alt : pref;
-      const canExit = outSlot === pref ? canPref : canAlt;
 
-      // 막힘 시 -0.22 지점에서 정지하도록 유효 진행도 클램프
-      const pEff = canExit ? p : Math.min(p, 0.1 + 0.8 * ((0.42 + 0.22) / 0.84));
-      let lx = inSlot * tilePx;
-      let ly = 0;
-      if (pEff < 0.1) {
-        ly = (0.5 - (pEff / 0.1) * 0.08) * tilePx;
-      } else if (pEff < 0.9) {
-        const t = (pEff - 0.1) / 0.8;
-        lx = (inSlot + (outSlot - inSlot) * t) * tilePx;
-        ly = (0.42 - 0.84 * t) * tilePx;
-      } else {
-        lx = outSlot * tilePx;
-        ly = (-0.42 - ((pEff - 0.9) / 0.1) * 0.08) * tilePx;
+      const laneEntries = [
+        { inSlot: 0, code: b.item, p: b.progress || 0 },
+        { inSlot: 1, code: b.secItem, p: b.secProgress || 0 }
+      ];
+      for (const entry of laneEntries) {
+        if (!entry.code) continue;
+        const { inSlot, code, p } = entry;
+        const toggleKey = inSlot === 0 ? 'outToggleLeft' : 'outToggleRight';
+        const defaultSlot = inSlot === 0 ? 0 : 1;
+        const pref = b[toggleKey] !== undefined ? b[toggleKey] : defaultSlot;
+        const alt = (pref + 1) % 2;
+        const connPref = this.canBalancerExit(b, pref);
+        const connAlt = this.canBalancerExit(b, alt);
+        const outSlot = connPref ? pref : connAlt ? alt : pref;
+        const canExit = checkExitOpen(outSlot);
+
+        // 막힘 시 -0.22 지점에서 정지하도록 유효 진행도 클램프
+        const pEff = canExit ? p : Math.min(p, 0.1 + 0.8 * ((0.42 + 0.22) / 0.84));
+        let lx = inSlot * tilePx;
+        let ly = 0;
+        if (pEff < 0.1) {
+          ly = (0.5 - (pEff / 0.1) * 0.08) * tilePx;
+        } else if (pEff < 0.9) {
+          const t = (pEff - 0.1) / 0.8;
+          lx = (inSlot + (outSlot - inSlot) * t) * tilePx;
+          ly = (0.42 - 0.84 * t) * tilePx;
+        } else {
+          lx = outSlot * tilePx;
+          ly = (-0.42 - ((pEff - 0.9) / 0.1) * 0.08) * tilePx;
+        }
+
+        const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+        const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+        drawItemCached(ctx, code, wx, wy, itemSize);
       }
-
-      const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
-      const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
-      drawItemCached(ctx, b.item, wx, wy, itemSize);
       return;
     }
 
