@@ -291,8 +291,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   }
 
   if (type === 'half_destroyer') {
-    // 1. 관통 벨트 (뒤에서 들어가 앞으로 나가는 흐름이 그대로 보임)
-    const tw = s * 0.56;
+    const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
+    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const metalDark = ghostColor ? 'rgba(138, 144, 158, 0.6)' : '#8a909e';
+
+    // 1. 관통 벨트 (원작 벨트 톤과 통일)
+    const tw = s * 0.62;
     const hh = s * 0.5;
     ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
     ctx.fillRect(-tw / 2, -hh, tw, s);
@@ -307,52 +311,79 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
     // 입구(아래) · 출구(위) 화살표
     ctx.fillStyle = ghostColor || '#9ca3af';
-    [-hh + s * 0.14, hh - s * 0.06].forEach((cy) => {
+    [-hh + s * 0.13, hh - s * 0.05].forEach((cy) => {
       ctx.beginPath();
-      ctx.moveTo(0, cy - s * 0.075);
-      ctx.lineTo(s * 0.14, cy + s * 0.035);
-      ctx.lineTo(-s * 0.14, cy + s * 0.035);
+      ctx.moveTo(0, cy - s * 0.07);
+      ctx.lineTo(s * 0.13, cy + s * 0.035);
+      ctx.lineTo(-s * 0.13, cy + s * 0.035);
       ctx.closePath();
       ctx.fill();
     });
 
-    // 2. 중앙 원형 플랫폼 (화살표·X표 없이 깔끔하게 개방, 도형 파쇄 과정이 그대로 보임)
+    // 2. 중앙 원형 작업창 (도형 절단·파쇄 과정이 선명하게 비치는 개방 플랫폼)
     const platR = s * 0.31;
     ctx.beginPath();
     ctx.arc(0, 0, platR, 0, Math.PI * 2);
-    ctx.fillStyle = ghostColor ? 'rgba(238, 241, 246, 0.45)' : 'rgba(238, 241, 246, 0.72)';
+    ctx.fillStyle = ghostColor ? 'rgba(241, 244, 249, 0.45)' : 'rgba(241, 244, 249, 0.84)';
     ctx.fill();
     ctx.lineWidth = Math.max(1.5, s * 0.042);
-    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#64748b');
+    ctx.strokeStyle = strokeCol;
     ctx.stroke();
 
-    // 중앙 세로 절단 칼날선
+    // 중앙 세로 절단선
     ctx.beginPath();
-    ctx.moveTo(0, -platR);
-    ctx.lineTo(0, platR);
-    ctx.strokeStyle = ghostColor || 'rgba(71, 85, 105, 0.65)';
-    ctx.lineWidth = Math.max(1.4, s * 0.038);
+    ctx.moveTo(0, -platR + s * 0.03);
+    ctx.lineTo(0, platR - s * 0.03);
+    ctx.strokeStyle = ghostColor || 'rgba(107, 112, 124, 0.55)';
+    ctx.lineWidth = Math.max(1.3, s * 0.032);
+    ctx.setLineDash([s * 0.055, s * 0.045]);
     ctx.stroke();
+    ctx.setLineDash([]);
 
-    // 3. 외곽 좌/우 구분: 왼쪽은 얇은 통과 가이드, 오른쪽은 두꺼운 파쇄 조(Jaw) + 경고 사선
-    ctx.fillStyle = ghostColor || '#e2e8f0';
-    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#5a606d');
-    ctx.lineWidth = Math.max(1.4, s * 0.04);
-    roundRectPath(ctx, -s * 0.43, -s * 0.22, s * 0.1, s * 0.44, s * 0.04);
+    // 3. 왼쪽 통과 가이드 (원작 PNG 결의 밝은 메탈 프레임)
+    ctx.fillStyle = metalFill;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    roundRectPath(ctx, -s * 0.45, -s * 0.25, s * 0.15, s * 0.5, s * 0.06);
     ctx.fill();
     ctx.stroke();
 
-    // 오른쪽 파쇄기 본체 암 (코랄 포인트 + 안쪽 톱니/집게 느낌)
-    ctx.fillStyle = ghostColor || '#475569';
-    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#1e293b');
-    ctx.lineWidth = Math.max(1.6, s * 0.044);
-    roundRectPath(ctx, s * 0.24, -s * 0.28, s * 0.2, s * 0.56, s * 0.06);
+    // 왼쪽 가이드 위 작은 통과 화살표
+    ctx.fillStyle = ghostColor || '#8a909e';
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.375, -s * 0.08);
+    ctx.lineTo(-s * 0.33, s * 0.03);
+    ctx.lineTo(-s * 0.42, s * 0.03);
+    ctx.closePath();
     ctx.fill();
+
+    // 4. 오른쪽 파쇄기 메탈 하우징 (사다리꼴 실루엣 + 안쪽 톱니 + 코랄 포인트)
+    ctx.beginPath();
+    ctx.moveTo(s * 0.24, -s * 0.28);
+    ctx.lineTo(s * 0.44, -s * 0.22);
+    ctx.lineTo(s * 0.44, s * 0.22);
+    ctx.lineTo(s * 0.24, s * 0.28);
+    ctx.closePath();
+    ctx.fillStyle = metalFill;
+    ctx.fill();
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = Math.max(1.5, s * 0.042);
     ctx.stroke();
 
-    // 오른쪽 외곽 코랄 경고 띠 (파쇄되는 방향 표시)
+    // 안쪽 파쇄 톱니 3개
+    ctx.fillStyle = metalDark;
+    [-s * 0.12, 0, s * 0.12].forEach((ty) => {
+      ctx.beginPath();
+      ctx.moveTo(s * 0.24, ty - s * 0.045);
+      ctx.lineTo(s * 0.17, ty);
+      ctx.lineTo(s * 0.24, ty + s * 0.045);
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    // 오른쪽 파쇄 슬롯 코랄 경고 바
     ctx.fillStyle = ghostColor || '#ef476f';
-    roundRectPath(ctx, s * 0.35, -s * 0.2, s * 0.06, s * 0.4, s * 0.03);
+    roundRectPath(ctx, s * 0.31, -s * 0.14, s * 0.065, s * 0.28, s * 0.03);
     ctx.fill();
 
     ctx.restore();
@@ -2013,7 +2044,7 @@ export class ShapezEngine {
 
       if (b.type === 'half_destroyer') {
         if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * cutterSpeed);
+        b.progress = Math.min(1, b.progress + dt * cutterSpeed * 0.65);
         if (b.progress >= 1) {
           if (!b.leftOut) {
             b.item = null;
