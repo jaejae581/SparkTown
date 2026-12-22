@@ -611,6 +611,21 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const ht = tw / 2;
     const hh = s / 2;
 
+    // 0. 채굴기 내부 바닥 (광산 타일 톤의 연한 회색 + 중앙 채굴구)
+    ctx.fillStyle = ghostColor ? 'rgba(226, 232, 240, 0.25)' : 'rgba(15, 23, 42, 0.055)';
+    roundRectPath(ctx, -hi, -hi, inner, inner, s * 0.08);
+    ctx.fill();
+
+    if (!ghostColor) {
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.06)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(107, 112, 124, 0.28)';
+      ctx.lineWidth = Math.max(1, s * 0.02);
+      ctx.stroke();
+    }
+
     // 1. 앞쪽 배출구에서 타일 끝까지 이어지는 벨트 슈트 (진행 방향 개방 연결)
     const beltStartY = -hi;
     const beltEndY = -hh;
@@ -4635,42 +4650,73 @@ export class ShapezEngine {
       const slideStart = 1 - slideSpan;
       const p = Math.max(0, Math.min(1, b.cooldown || 0));
 
-      if (res && p >= 0.15) {
+      if (res) {
         const rad = (b.dir * Math.PI) / 2;
-        const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
-        let ly = 0;
-        let scale = 1;
-        let alpha = 1;
+        const cx = sx + tilePx / 2;
+        const cy = sy + tilePx / 2;
 
-        if (p < 0.45) {
-          // 1단계: 바닥에서 뿅 하고 위로 커지며 등장
-          const t = (p - 0.15) / 0.3;
-          const easeOut = 1 - Math.pow(1 - t, 3);
-          scale = t < 0.72 ? 0.18 + (t / 0.72) * 0.92 : 1.1 - ((t - 0.72) / 0.28) * 0.1;
-          alpha = Math.min(1, t * 2.5);
-          ly = (1 - easeOut) * tilePx * 0.05;
-        } else if (p < slideStart) {
-          // 2단계: 등장 후 가만히 멈추지 않고 앞쪽 슈트 입구(-0.22)까지 천천히 전진
-          const t = (p - 0.45) / Math.max(0.01, slideStart - 0.45);
-          const creepEase = t * t * (3 - 2 * t);
-          ly = -creepEase * 0.22 * tilePx;
-        } else {
-          // 3단계: 벨트 슈트에 올라탄 뒤 벨트 속도와 1:1 동일 속도로 출구(-0.50)까지 이동
-          const t = (p - slideStart) / slideSpan;
-          ly = -(0.22 + t * 0.28) * tilePx;
+        // 채굴 중(0 ~ 0.35): 바닥 채굴구에서 굴착 링 회전 + 원료 등장 파동
+        if (p < 0.35) {
+          const drillT = p / 0.35;
+          const ringR = tilePx * (0.21 - drillT * 0.09);
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rad + drillT * Math.PI * 1.2);
+          ctx.strokeStyle = `rgba(100, 116, 139, ${0.42 * (1 - drillT * 0.4)})`;
+          ctx.lineWidth = Math.max(1.3, tilePx * 0.032);
+          ctx.setLineDash([tilePx * 0.08, tilePx * 0.06]);
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(2, ringR), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (p >= 0.15 && p < 0.42) {
+          const popWave = (p - 0.15) / 0.27;
+          ctx.save();
+          ctx.strokeStyle = `rgba(100, 116, 139, ${(1 - popWave) * 0.42})`;
+          ctx.lineWidth = Math.max(1.2, tilePx * 0.028);
+          ctx.beginPath();
+          ctx.arc(cx, cy, tilePx * (0.12 + popWave * 0.16), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
 
-        const wx = sx + tilePx / 2 - ly * Math.sin(rad);
-        const wy = sy + tilePx / 2 + ly * Math.cos(rad);
-        if (scale === 1 && alpha === 1) {
-          drawItemCached(ctx, res, wx, wy, itemSize);
-        } else {
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.translate(wx, wy);
-          ctx.scale(scale, scale);
-          drawItemCached(ctx, res, 0, 0, itemSize);
-          ctx.restore();
+        if (p >= 0.15) {
+          const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+          let ly = 0;
+          let scale = 1;
+          let alpha = 1;
+
+          if (p < 0.45) {
+            // 1단계: 바닥에서 뿅 하고 위로 커지며 등장
+            const t = (p - 0.15) / 0.3;
+            const easeOut = 1 - Math.pow(1 - t, 3);
+            scale = t < 0.72 ? 0.18 + (t / 0.72) * 0.92 : 1.1 - ((t - 0.72) / 0.28) * 0.1;
+            alpha = Math.min(1, t * 2.5);
+            ly = (1 - easeOut) * tilePx * 0.05;
+          } else if (p < slideStart) {
+            // 2단계: 등장 후 가만히 멈추지 않고 앞쪽 슈트 입구(-0.22)까지 천천히 전진
+            const t = (p - 0.45) / Math.max(0.01, slideStart - 0.45);
+            const creepEase = t * t * (3 - 2 * t);
+            ly = -creepEase * 0.22 * tilePx;
+          } else {
+            // 3단계: 벨트 슈트에 올라탄 뒤 벨트 속도와 1:1 동일 속도로 출구(-0.50)까지 이동
+            const t = (p - slideStart) / slideSpan;
+            ly = -(0.22 + t * 0.28) * tilePx;
+          }
+
+          const wx = cx - ly * Math.sin(rad);
+          const wy = cy + ly * Math.cos(rad);
+          if (scale === 1 && alpha === 1) {
+            drawItemCached(ctx, res, wx, wy, itemSize);
+          } else {
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(wx, wy);
+            ctx.scale(scale, scale);
+            drawItemCached(ctx, res, 0, 0, itemSize);
+            ctx.restore();
+          }
         }
       }
       return;
