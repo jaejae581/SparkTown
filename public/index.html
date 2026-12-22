@@ -656,18 +656,26 @@
         </div>
         <form id="form-student-pw-change" class="login-form teacher-modal-form" novalidate>
           <div class="field-group">
-            <label for="stu-pw-current" class="field-label">현재 비밀번호</label>
+            <div class="field-label-row">
+              <label for="stu-pw-current" class="field-label">현재 비밀번호</label>
+              <span id="stu-pw-err-current" class="field-error-inline"></span>
+            </div>
             <input id="stu-pw-current" type="password" class="clean-input" maxlength="20" placeholder="현재 비밀번호" autocomplete="off" />
           </div>
           <div class="field-group">
-            <label for="stu-pw-new" class="field-label">새 비밀번호</label>
+            <div class="field-label-row">
+              <label for="stu-pw-new" class="field-label">새 비밀번호</label>
+              <span id="stu-pw-err-new" class="field-error-inline"></span>
+            </div>
             <input id="stu-pw-new" type="password" class="clean-input" maxlength="20" placeholder="4자 이상" autocomplete="off" />
           </div>
           <div class="field-group">
-            <label for="stu-pw-confirm" class="field-label">비밀번호 확인</label>
+            <div class="field-label-row">
+              <label for="stu-pw-confirm" class="field-label">비밀번호 확인</label>
+              <span id="stu-pw-err-confirm" class="field-error-inline"></span>
+            </div>
             <input id="stu-pw-confirm" type="password" class="clean-input" maxlength="20" placeholder="새 비밀번호 재입력" autocomplete="off" />
           </div>
-          <div id="stu-pw-error" class="pw-error-msg hidden"></div>
           <div class="modal-actions">
             <button type="button" id="btn-cancel-pw-modal" class="btn-secondary">취소</button>
             <button type="submit" class="btn-primary">확인</button>

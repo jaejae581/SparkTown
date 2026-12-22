@@ -1268,30 +1268,46 @@ export function initGameEvents() {
   const pwCurInput = document.getElementById('stu-pw-current');
   const pwNewInput = document.getElementById('stu-pw-new');
   const pwConfirmInput = document.getElementById('stu-pw-confirm');
-  const pwErrorEl = document.getElementById('stu-pw-error');
+  const pwFields = {
+    current: { input: pwCurInput, err: document.getElementById('stu-pw-err-current') },
+    next: { input: pwNewInput, err: document.getElementById('stu-pw-err-new') },
+    confirm: { input: pwConfirmInput, err: document.getElementById('stu-pw-err-confirm') }
+  };
 
-  const setPwError = (msg) => {
-    if (!pwErrorEl) return;
-    if (!msg) {
-      pwErrorEl.textContent = '';
-      pwErrorEl.classList.add('hidden');
-    } else {
-      pwErrorEl.textContent = msg;
-      pwErrorEl.classList.remove('hidden');
-    }
+  const clearPwErrors = () => {
+    Object.values(pwFields).forEach(({ input, err }) => {
+      input?.classList.remove('is-error');
+      if (err) err.textContent = '';
+    });
+  };
+
+  const setFieldError = (key, msg) => {
+    clearPwErrors();
+    const target = pwFields[key];
+    if (!target) return;
+    target.input?.classList.add('is-error');
+    if (target.err) target.err.textContent = msg;
+    target.input?.focus();
   };
 
   const closePwModal = () => {
     pwModal?.classList.add('hidden');
-    setPwError('');
+    clearPwErrors();
   };
+
+  Object.values(pwFields).forEach(({ input, err }) => {
+    input?.addEventListener('input', () => {
+      input.classList.remove('is-error');
+      if (err) err.textContent = '';
+    });
+  });
 
   document.getElementById('btn-open-pw-change')?.addEventListener('click', () => {
     if (!pwModal) return;
     pwCurInput.value = '';
     pwNewInput.value = '';
     pwConfirmInput.value = '';
-    setPwError('');
+    clearPwErrors();
     settingsModal.classList.add('hidden');
     pwModal.classList.remove('hidden');
     pwCurInput.focus();
@@ -1311,18 +1327,15 @@ export function initGameEvents() {
     const confirm = pwConfirmInput.value.trim();
 
     if (!cur) {
-      setPwError('현재 비밀번호 미입력');
-      pwCurInput.focus();
+      setFieldError('current', '현재 비밀번호 미입력');
       return;
     }
     if (next.length < 4) {
-      setPwError('새 비밀번호 4자 이상 필요');
-      pwNewInput.focus();
+      setFieldError('next', '4자 이상 필요');
       return;
     }
     if (next !== confirm) {
-      setPwError('새 비밀번호 확인 불일치');
-      pwConfirmInput.focus();
+      setFieldError('confirm', '비밀번호 불일치');
       return;
     }
 
@@ -1331,8 +1344,12 @@ export function initGameEvents() {
       closePwModal();
       showToast('비밀번호 변경 완료', 'success');
     } catch (err) {
-      setPwError(err.message || '비밀번호 변경 실패');
-      pwCurInput.focus();
+      const msg = err?.message || '비밀번호 변경 실패';
+      if (msg.includes('4자 이상')) {
+        setFieldError('next', '4자 이상 필요');
+      } else {
+        setFieldError('current', '비밀번호 불일치');
+      }
     }
   });
 
