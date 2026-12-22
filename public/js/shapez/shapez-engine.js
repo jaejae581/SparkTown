@@ -430,9 +430,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     // 아이콘/미리보기일 때는 왼쪽 칸 중앙 상단 칼날 힌트 표시
     if (opts.squareIcon || ghostColor) {
       ctx.fillStyle = metalFill;
-      ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = Math.max(1.4, s * 0.038);
-      roundRectPath(ctx, x1 - s * 0.05, -s * 0.32, s * 0.1, s * 0.64, s * 0.03);
+      ctx.strokeStyle = ghostColor || '#888e9b';
+      ctx.lineWidth = Math.max(1.1, s * 0.024);
+      roundRectPath(ctx, x1 - s * 0.042, -s * 0.32, s * 0.084, s * 0.64, s * 0.025);
       ctx.fill();
       ctx.stroke();
     }
@@ -552,9 +552,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     // 아이콘/미리보기일 때는 중앙 상단 칼날 힌트 표시
     if (opts.squareIcon || ghostColor) {
       ctx.fillStyle = metalFill;
-      ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = Math.max(1.4, s * 0.038);
-      roundRectPath(ctx, -s * 0.05, -s * 0.32, s * 0.1, s * 0.64, s * 0.03);
+      ctx.strokeStyle = ghostColor || '#888e9b';
+      ctx.lineWidth = Math.max(1.1, s * 0.024);
+      roundRectPath(ctx, -s * 0.042, -s * 0.32, s * 0.084, s * 0.64, s * 0.025);
       ctx.fill();
       ctx.stroke();
     }
@@ -4264,6 +4264,59 @@ export class ShapezEngine {
     });
   }
 
+  drawGuillotineBlade(ctx, cx, cy, tilePx, rad, bladeLift, hitProgress = -1) {
+    const bladeW = tilePx * 0.084;
+    const bladeH = tilePx * 0.64;
+    const bladeScale = 1 + bladeLift * 0.12;
+    const shadowW = bladeW * (1.35 + bladeLift * 0.75);
+    const shadowH = bladeH * (1.02 + bladeLift * 0.06);
+    const shadowAlpha = 0.16 + (1 - bladeLift) * 0.14;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rad);
+
+    // 수직 광원 기준 바닥 투영 그림자 (칼날 양옆으로 은은하게 퍼지는 2중 반음영)
+    ctx.fillStyle = `rgba(15, 23, 42, ${shadowAlpha * 0.55})`;
+    roundRectPath(
+      ctx,
+      -shadowW * 0.62,
+      -shadowH * 0.52,
+      shadowW * 1.24,
+      shadowH * 1.04,
+      tilePx * 0.04
+    );
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(15, 23, 42, ${shadowAlpha})`;
+    roundRectPath(ctx, -shadowW / 2, -shadowH / 2, shadowW, shadowH, tilePx * 0.03);
+    ctx.fill();
+
+    // 공중 메탈 칼날 본체 (슬림한 두께 + 얇은 회색 테두리)
+    ctx.save();
+    ctx.scale(bladeScale, bladeScale);
+    roundRectPath(ctx, -bladeW / 2, -bladeH / 2, bladeW, bladeH, tilePx * 0.025);
+    ctx.fillStyle = '#e6e9f0';
+    ctx.fill();
+    ctx.strokeStyle = '#888e9b';
+    ctx.lineWidth = Math.max(1.1, tilePx * 0.024);
+    ctx.stroke();
+
+    ctx.fillStyle = '#a3a9b5';
+    roundRectPath(ctx, -bladeW * 0.14, -bladeH * 0.36, bladeW * 0.28, bladeH * 0.72, tilePx * 0.012);
+    ctx.fill();
+    ctx.restore();
+
+    if (hitProgress >= 0 && hitProgress < 1) {
+      ctx.strokeStyle = `rgba(107, 112, 124, ${(1 - hitProgress) * 0.5})`;
+      ctx.lineWidth = Math.max(1.2, tilePx * 0.032);
+      ctx.beginPath();
+      ctx.arc(0, 0, tilePx * (0.14 + hitProgress * 0.18), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   drawMachine(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     if (isFourTile(b.type)) {
@@ -4339,50 +4392,8 @@ export class ShapezEngine {
       }
 
       // 왼쪽 칸 중앙 위 공중 길로틴 칼날
-      const cx = sx + tilePx / 2;
-      const cy = sy + tilePx / 2;
-      const bladeW = tilePx * 0.11;
-      const bladeH = tilePx * 0.66;
-      const bladeScale = 1 + bladeLift * 0.16;
-      const shadowOffset = tilePx * 0.08 * bladeLift;
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rad);
-      ctx.fillStyle = `rgba(15, 23, 42, ${0.14 + (1 - bladeLift) * 0.16})`;
-      roundRectPath(
-        ctx,
-        -bladeW / 2 + shadowOffset,
-        -bladeH / 2 + shadowOffset * 1.1,
-        bladeW,
-        bladeH,
-        tilePx * 0.03
-      );
-      ctx.fill();
-
-      ctx.save();
-      ctx.scale(bladeScale, bladeScale);
-      roundRectPath(ctx, -bladeW / 2, -bladeH / 2, bladeW, bladeH, tilePx * 0.03);
-      ctx.fillStyle = '#e2e5ed';
-      ctx.fill();
-      ctx.strokeStyle = '#6b707c';
-      ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
-      ctx.stroke();
-
-      ctx.fillStyle = '#949aa6';
-      roundRectPath(ctx, -bladeW * 0.18, -bladeH * 0.36, bladeW * 0.36, bladeH * 0.72, tilePx * 0.015);
-      ctx.fill();
-      ctx.restore();
-
-      if ((b.item || b.secItem) && p >= 0.35 && p < 0.46) {
-        const hitT = (p - 0.35) / 0.11;
-        ctx.strokeStyle = `rgba(107, 112, 124, ${(1 - hitT) * 0.55})`;
-        ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
-        ctx.beginPath();
-        ctx.arc(0, 0, tilePx * (0.14 + hitT * 0.2), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
+      const hitProgress = (b.item || b.secItem) && p >= 0.35 && p < 0.46 ? (p - 0.35) / 0.11 : -1;
+      this.drawGuillotineBlade(ctx, sx + tilePx / 2, sy + tilePx / 2, tilePx, rad, bladeLift, hitProgress);
       return;
     }
 
@@ -4470,56 +4481,9 @@ export class ShapezEngine {
         }
       }
 
-      // 공중 프레스/길로틴 칼날 (그림자 + 입체 메탈 블레이드, 항상 도형 위에 렌더링)
-      const cx = sx + tilePx / 2;
-      const cy = sy + tilePx / 2;
-      const bladeW = tilePx * 0.11;
-      const bladeH = tilePx * 0.66;
-      const bladeScale = 1 + bladeLift * 0.16;
-      const shadowOffset = tilePx * 0.08 * bladeLift;
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(rad);
-
-      // 칼날 바닥 그림자
-      ctx.fillStyle = `rgba(15, 23, 42, ${0.14 + (1 - bladeLift) * 0.16})`;
-      roundRectPath(
-        ctx,
-        -bladeW / 2 + shadowOffset,
-        -bladeH / 2 + shadowOffset * 1.1,
-        bladeW,
-        bladeH,
-        tilePx * 0.03
-      );
-      ctx.fill();
-
-      // 칼날 본체 (원작 메탈 톤 + 강철 날)
-      ctx.save();
-      ctx.scale(bladeScale, bladeScale);
-      roundRectPath(ctx, -bladeW / 2, -bladeH / 2, bladeW, bladeH, tilePx * 0.03);
-      ctx.fillStyle = '#e2e5ed';
-      ctx.fill();
-      ctx.strokeStyle = '#6b707c';
-      ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
-      ctx.stroke();
-
-      // 칼날 중앙 금속 리브
-      ctx.fillStyle = '#949aa6';
-      roundRectPath(ctx, -bladeW * 0.18, -bladeH * 0.36, bladeW * 0.36, bladeH * 0.72, tilePx * 0.015);
-      ctx.fill();
-      ctx.restore();
-
-      // 타격 순간 짧은 충격 링
-      if (b.item && p >= 0.41 && p < 0.52) {
-        const hitT = (p - 0.41) / 0.11;
-        ctx.strokeStyle = `rgba(107, 112, 124, ${(1 - hitT) * 0.55})`;
-        ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
-        ctx.beginPath();
-        ctx.arc(0, 0, tilePx * (0.14 + hitT * 0.2), 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.restore();
+      // 공중 프레스/길로틴 칼날 (수직 그림자 + 슬림 메탈 블레이드)
+      const hitProgress = b.item && p >= 0.41 && p < 0.52 ? (p - 0.41) / 0.11 : -1;
+      this.drawGuillotineBlade(ctx, sx + tilePx / 2, sy + tilePx / 2, tilePx, rad, bladeLift, hitProgress);
       return;
     }
 
