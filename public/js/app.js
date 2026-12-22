@@ -2,6 +2,8 @@ import {
   subscribeTeacherAuth,
   loginTeacher,
   registerTeacher,
+  logoutTeacher,
+  listStudents,
   loginStudent,
   fetchStudentSessionData
 } from './firebase-service.js';
@@ -11,8 +13,11 @@ import { showView, showToast } from './ui.js';
 
 const STUDENT_SESSION_KEY = 'sparktown_student_session_v1';
 const LAST_CLASS_KEY = 'sparktown_last_class_code';
+const DEV_TEACHER_EMAIL = 'sparktown@school.com';
+const DEV_TEACHER_PW = '123456';
 
 let isTeacherRegisterMode = false;
+let isDevCheatPending = false;
 
 function saveStudentSessionCookie(teacherUid, studentId, classCode) {
   localStorage.setItem(
@@ -128,6 +133,67 @@ function setupLoginEvents() {
       showToast(err.message || '교사 인증 실패', 'error');
     }
   });
+
+  // 개발용 교사 즉시 로그인
+  document.getElementById('btn-dev-teacher-login')?.addEventListener('click', async () => {
+    if (isDevCheatPending) return;
+    isDevCheatPending = true;
+    try {
+      const user = await loginTeacher(DEV_TEACHER_EMAIL, DEV_TEACHER_PW);
+      showView('view-teacher');
+      await openTeacherDashboard(user, () => {
+        prefillClassCode();
+        showView('view-login');
+      });
+    } catch (err) {
+      showToast(err.message || '개발용 교사 로그인 실패', 'error');
+    } finally {
+      isDevCheatPending = false;
+    }
+  });
+
+  // 개발용 학생(1~4번째) 즉시 로그인
+  document.querySelectorAll('[data-dev-student-idx]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (isDevCheatPending) return;
+      const idx = Number(btn.dataset.devStudentIdx);
+      isDevCheatPending = true;
+      try {
+        const user = await loginTeacher(DEV_TEACHER_EMAIL, DEV_TEACHER_PW);
+        const students = await listStudents(user.uid);
+        const target = students[idx];
+        if (!target) {
+          await logoutTeacher();
+          showToast(`${idx + 1}번째 학생 없음`, 'error');
+          return;
+        }
+        const sessionData = await fetchStudentSessionData(user.uid, target.id);
+        await logoutTeacher();
+        if (!sessionData) {
+          showToast('학생 세션 로드 실패', 'error');
+          return;
+        }
+        saveStudentSessionCookie(
+          sessionData.teacherUid,
+          sessionData.student.id,
+          sessionData.classCode
+        );
+        showView('view-game');
+        startGameSession(sessionData, () => {
+          clearStudentSessionCookie();
+          prefillClassCode();
+          showView('view-login');
+        });
+      } catch (err) {
+        try {
+          await logoutTeacher();
+        } catch (_) {}
+        showToast(err.message || '개발용 학생 로그인 실패', 'error');
+      } finally {
+        isDevCheatPending = false;
+      }
+    });
+  });
 }
 
 async function bootstrap() {
@@ -161,7 +227,7 @@ async function bootstrap() {
 
   // 2. 교사 로그인 세션 유지 확인
   subscribeTeacherAuth(async (user) => {
-    if (getStudentSessionCookie()) return;
+    if (isDevCheatPending || getStudentSessionCookie()) return;
     if (user) {
       showView('view-teacher');
       await openTeacherDashboard(user, () => {

@@ -119,8 +119,20 @@
       </section>
     </div>
 
-    <!-- 우측 하단 교사 로그인 고정 버튼 -->
-    <button type="button" id="btn-open-teacher-login" class="btn-corner-teacher">교사 로그인</button>
+    <!-- 우측 하단 개발용 치트 및 교사 로그인 버튼 -->
+    <div class="login-corner-stack">
+      <div class="dev-student-cheat-box" aria-label="개발용 학생 로그인">
+        <span class="dev-cheat-label">개발용 학생</span>
+        <div class="dev-student-btn-row">
+          <button type="button" class="btn-dev-student tabular-nums" data-dev-student-idx="0">1</button>
+          <button type="button" class="btn-dev-student tabular-nums" data-dev-student-idx="1">2</button>
+          <button type="button" class="btn-dev-student tabular-nums" data-dev-student-idx="2">3</button>
+          <button type="button" class="btn-dev-student tabular-nums" data-dev-student-idx="3">4</button>
+        </div>
+      </div>
+      <button type="button" id="btn-dev-teacher-login" class="btn-corner-dev-teacher">개발용 교사</button>
+      <button type="button" id="btn-open-teacher-login" class="btn-corner-teacher">교사 로그인</button>
+    </div>
 
     <!-- 교사 로그인 모달 -->
     <div id="teacher-login-modal" class="modal-overlay hidden">

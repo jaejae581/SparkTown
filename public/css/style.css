@@ -421,10 +421,96 @@ button:disabled {
   box-shadow: 1px 1px 0px #000000;
 }
 
-.btn-corner-teacher {
+.login-corner-stack {
   position: fixed;
   right: 20px;
   bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  z-index: 50;
+}
+
+.dev-student-cheat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--surface-panel);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+}
+
+.dev-cheat-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--accent-mint);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.dev-student-btn-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.btn-dev-student {
+  padding: 6px 0;
+  background: var(--surface-dark);
+  color: var(--text-main);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-sm);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 900;
+  white-space: nowrap;
+  user-select: none;
+  outline: none;
+  cursor: var(--app-pointer);
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-dev-student:hover {
+  background: var(--primary-color);
+  color: var(--text-dark);
+}
+
+.btn-dev-student:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.btn-corner-dev-teacher {
+  padding: 9px 18px;
+  background: var(--accent-cyan);
+  color: var(--text-dark);
+  border: 2px solid var(--border-hard);
+  border-radius: 4px;
+  box-shadow: var(--pixel-shadow-btn);
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 900;
+  white-space: nowrap;
+  user-select: none;
+  outline: none;
+  cursor: var(--app-pointer);
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-corner-dev-teacher:hover {
+  background: #7dd3fc;
+}
+
+.btn-corner-dev-teacher:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #000000;
+}
+
+.btn-corner-teacher {
   padding: 10px 18px;
   background: var(--surface-panel);
   color: var(--primary-color);
@@ -436,7 +522,6 @@ button:disabled {
   font-weight: 800;
   white-space: nowrap;
   cursor: var(--app-pointer);
-  z-index: 50;
 }
 
 .btn-corner-teacher:hover {
