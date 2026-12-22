@@ -625,17 +625,36 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(ht, beltEndY);
     ctx.stroke();
 
-    // 배출 벨트 위 방향 화살표 (컨베이어 벨트와 동일 규격)
+    // 배출 벨트 위 방향 화살표 (연결 시 벨트처럼 흐르고, 미연결 시 정지)
     const chevW = s * 0.156;
     const chevH = s * 0.078;
-    const cy = -ho + (ho - hi) * 0.15;
     ctx.fillStyle = chevronCol;
-    ctx.beginPath();
-    ctx.moveTo(0, cy - chevH);
-    ctx.lineTo(chevW, cy + chevH);
-    ctx.lineTo(-chevW, cy + chevH);
-    ctx.closePath();
-    ctx.fill();
+    if (opts.phaseFrac !== undefined && opts.phaseFrac !== null) {
+      const step = s / 3;
+      const offset = opts.phaseFrac * step;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-ht + 1, beltEndY, tw - 2, beltStartY - beltEndY + 1);
+      ctx.clip();
+      for (let y = beltStartY + step; y >= beltEndY - step; y -= step) {
+        const py = y - offset;
+        ctx.beginPath();
+        ctx.moveTo(0, py - chevH);
+        ctx.lineTo(chevW, py + chevH);
+        ctx.lineTo(-chevW, py + chevH);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      const cy = -ho + (ho - hi) * 0.15;
+      ctx.beginPath();
+      ctx.moveTo(0, cy - chevH);
+      ctx.lineTo(chevW, cy + chevH);
+      ctx.lineTo(-chevW, cy + chevH);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // 2. U자형 슬림 메탈 프레임 (진행 방향 앞쪽은 벨트 폭만큼 뚫려 있음)
     ctx.beginPath();
@@ -2072,7 +2091,7 @@ export class ShapezEngine {
         if (b.cooldown >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), res)) {
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), res, 0)) {
             b.cooldown = 0;
           } else {
             b.cooldown = 1;
@@ -4544,6 +4563,65 @@ export class ShapezEngine {
       // 공중 프레스/길로틴 칼날 (수직 그림자 + 슬림 메탈 블레이드)
       const hitProgress = b.item && p >= 0.41 && p < 0.52 ? (p - 0.41) / 0.11 : -1;
       this.drawGuillotineBlade(ctx, sx + tilePx / 2, sy + tilePx / 2, tilePx, rad, bladeLift, hitProgress);
+      return;
+    }
+
+    if (b.type === 'extractor') {
+      const nx = b.tx + DIR_DX[b.dir];
+      const ny = b.ty + DIR_DY[b.dir];
+      const backFromExt = getBackDir(b.dir);
+      const nb = this.buildings.get(keyOf(nx, ny));
+      const isConnected = Boolean(
+        this.isHubTile(nx, ny) ||
+          (nb &&
+            (nb.type === 'belt'
+              ? this.acceptsBeltFrom(nb, backFromExt)
+              : this.acceptsMachineInputFrom(nb, backFromExt)))
+      );
+      const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+      const phaseFrac = isConnected ? (this.animClock * beltSpeed * 3) % 1 : null;
+
+      drawBuildingGraphic(ctx, 'extractor', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+        dir: b.dir,
+        selected: isSelected,
+        phaseFrac
+      });
+
+      const res = this.getResourceAt(b.tx, b.ty);
+      const p = Math.max(0, Math.min(1, b.cooldown || 0));
+      if (res && p >= 0.32) {
+        const rad = (b.dir * Math.PI) / 2;
+        const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+        let ly = 0;
+        let scale = 1;
+        let alpha = 1;
+
+        if (p < 0.72) {
+          // 바닥에서 뿅 하고 위로 커지며 등장 (약간의 탄성 바운스)
+          const t = (p - 0.32) / 0.4;
+          const easeOut = 1 - Math.pow(1 - t, 3);
+          scale = t < 0.75 ? 0.18 + (t / 0.75) * 0.94 : 1.12 - ((t - 0.75) / 0.25) * 0.12;
+          alpha = Math.min(1, t * 2.4);
+          ly = (1 - easeOut) * tilePx * 0.08;
+        } else {
+          // 등장 완료 후 앞쪽 벨트 슈트를 따라 출구로 이동
+          const t = (p - 0.72) / 0.28;
+          ly = -t * 0.48 * tilePx;
+        }
+
+        const wx = sx + tilePx / 2 - ly * Math.sin(rad);
+        const wy = sy + tilePx / 2 + ly * Math.cos(rad);
+        if (scale === 1 && alpha === 1) {
+          drawItemCached(ctx, res, wx, wy, itemSize);
+        } else {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(wx, wy);
+          ctx.scale(scale, scale);
+          drawItemCached(ctx, res, 0, 0, itemSize);
+          ctx.restore();
+        }
+      }
       return;
     }
 
