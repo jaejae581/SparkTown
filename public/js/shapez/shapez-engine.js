@@ -2087,16 +2087,28 @@ export class ShapezEngine {
       if (b.type === 'extractor') {
         const res = this.getResourceAt(b.tx, b.ty);
         if (!res) return;
-        b.cooldown += dt * extSpeed;
-        if (b.cooldown >= 1) {
+        const slideSpan = Math.min(0.42, 0.5 * (extSpeed / Math.max(0.01, beltSpeed)));
+        const slideStart = 1 - slideSpan;
+        const prev = b.cooldown || 0;
+        let nextCd = prev + dt * extSpeed;
+        if (nextCd >= slideStart) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), res, 0)) {
-            b.cooldown = 0;
-          } else {
-            b.cooldown = 1;
+          const backDir = getBackDir(b.dir);
+          if (!this.canExtractorPushFront(nx, ny, backDir)) {
+            b.cooldown = slideStart;
+            return;
+          }
+          if (nextCd >= 1) {
+            if (this.tryPushItem(nx, ny, backDir, res, 0)) {
+              b.cooldown = Math.min(0.15, nextCd - 1);
+            } else {
+              b.cooldown = slideStart;
+            }
+            return;
           }
         }
+        b.cooldown = nextCd;
         return;
       }
 
@@ -3401,19 +3413,29 @@ export class ShapezEngine {
     }
     ctx.stroke();
 
-    // 3. 자원 패치 렌더링
+    // 3. 자원 패치 렌더링 (채굴기가 설치된 칸은 평소 숨김, 선택 시에만 아래 원료 표시)
     for (let ty = minTy; ty <= maxTy; ty++) {
       for (let tx = minTx; tx <= maxTx; tx++) {
         const res = this.getResourceAt(tx, ty);
         if (!res) continue;
         const unlocked = this.isTileUnlocked(tx, ty);
+        const k = keyOf(tx, ty);
+        const bOnTile = this.buildings.get(k);
+        const isExt = bOnTile?.type === 'extractor';
+        const isExtSelected = isExt && this.selectedKeys.has(k);
+
         const sx = toScreenX(tx);
         const sy = toScreenY(ty);
         ctx.save();
         if (!unlocked) ctx.globalAlpha = 0.35;
         ctx.fillStyle = 'rgba(15, 23, 42, 0.035)';
         ctx.fillRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
-        drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.7);
+        if (!isExt) {
+          drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.7);
+        } else if (isExtSelected) {
+          ctx.globalAlpha = 0.32;
+          drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.54);
+        }
         ctx.restore();
       }
     }
@@ -3437,6 +3459,8 @@ export class ShapezEngine {
         this.drawHalfDestroyerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'cutter') {
         this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'extractor') {
+        this.drawExtractorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       }
     });
 
@@ -3972,6 +3996,19 @@ export class ShapezEngine {
     return false;
   }
 
+  canExtractorPushFront(nx, ny, backDir) {
+    if (this.isHubTile(nx, ny)) return true;
+    const next = this.buildings.get(keyOf(nx, ny));
+    if (!next) return false;
+    if (next.type === 'belt') {
+      if (!this.acceptsBeltFrom(next, backDir)) return false;
+      const spacing = this.getBeltSpacing(next);
+      const last = next.items && next.items.length > 0 ? next.items[next.items.length - 1] : null;
+      return !last || last.progress >= spacing;
+    }
+    return this.acceptsMachineInputFrom(next, backDir) && this.getBeltFrontLimit(nx, ny, backDir) >= 1.0;
+  }
+
   getBeltFrontLimit(nx, ny, fromDir) {
     if (this.isHubTile(nx, ny)) return 1.0;
     const next = this.buildings.get(keyOf(nx, ny));
@@ -4343,6 +4380,29 @@ export class ShapezEngine {
     });
   }
 
+  drawExtractorBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const nx = b.tx + DIR_DX[b.dir];
+    const ny = b.ty + DIR_DY[b.dir];
+    const backFromExt = getBackDir(b.dir);
+    const nb = this.buildings.get(keyOf(nx, ny));
+    const isConnected = Boolean(
+      this.isHubTile(nx, ny) ||
+        (nb &&
+          (nb.type === 'belt'
+            ? this.acceptsBeltFrom(nb, backFromExt)
+            : this.acceptsMachineInputFrom(nb, backFromExt)))
+    );
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = isConnected ? (this.animClock * beltSpeed * 3) % 1 : null;
+
+    drawBuildingGraphic(ctx, 'extractor', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+      dir: b.dir,
+      selected: isSelected,
+      phaseFrac
+    });
+  }
+
   drawGuillotineBlade(ctx, cx, cy, tilePx, rad, bladeLift, hitProgress = -1) {
     const bladeW = tilePx * 0.084;
     const bladeH = tilePx * 0.64;
@@ -4567,46 +4627,32 @@ export class ShapezEngine {
     }
 
     if (b.type === 'extractor') {
-      const nx = b.tx + DIR_DX[b.dir];
-      const ny = b.ty + DIR_DY[b.dir];
-      const backFromExt = getBackDir(b.dir);
-      const nb = this.buildings.get(keyOf(nx, ny));
-      const isConnected = Boolean(
-        this.isHubTile(nx, ny) ||
-          (nb &&
-            (nb.type === 'belt'
-              ? this.acceptsBeltFrom(nb, backFromExt)
-              : this.acceptsMachineInputFrom(nb, backFromExt)))
-      );
-      const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-      const phaseFrac = isConnected ? (this.animClock * beltSpeed * 3) % 1 : null;
-
-      drawBuildingGraphic(ctx, 'extractor', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
-        dir: b.dir,
-        selected: isSelected,
-        phaseFrac
-      });
-
       const res = this.getResourceAt(b.tx, b.ty);
+      const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+      const extSpeed = 0.4 * getUpgradeMultiplier('extractor', this.upgrades.extractor);
+      const slideSpan = Math.min(0.42, 0.5 * (extSpeed / Math.max(0.01, beltSpeed)));
+      const slideStart = 1 - slideSpan;
       const p = Math.max(0, Math.min(1, b.cooldown || 0));
-      if (res && p >= 0.32) {
+
+      if (res && p >= 0.2) {
         const rad = (b.dir * Math.PI) / 2;
         const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
         let ly = 0;
         let scale = 1;
         let alpha = 1;
 
-        if (p < 0.72) {
-          // 바닥에서 뿅 하고 위로 커지며 등장 (약간의 탄성 바운스)
-          const t = (p - 0.32) / 0.4;
+        if (p < slideStart) {
+          // 바닥에서 뿅 하고 위로 커지며 등장 (꽉 막히면 중앙에서 대기)
+          const popSpan = Math.max(0.01, slideStart - 0.2);
+          const t = Math.min(1, (p - 0.2) / Math.min(0.38, popSpan));
           const easeOut = 1 - Math.pow(1 - t, 3);
           scale = t < 0.75 ? 0.18 + (t / 0.75) * 0.94 : 1.12 - ((t - 0.75) / 0.25) * 0.12;
           alpha = Math.min(1, t * 2.4);
           ly = (1 - easeOut) * tilePx * 0.08;
         } else {
-          // 등장 완료 후 앞쪽 벨트 슈트를 따라 출구로 이동
-          const t = (p - 0.72) / 0.28;
-          ly = -t * 0.48 * tilePx;
+          // 등장 완료 후 벨트와 정확히 같은 속도로 앞쪽 출구까지 미끄러져 이동
+          const t = (p - slideStart) / slideSpan;
+          ly = -t * 0.5 * tilePx;
         }
 
         const wx = sx + tilePx / 2 - ly * Math.sin(rad);
