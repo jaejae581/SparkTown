@@ -303,40 +303,36 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const railW = Math.max(1.4, s * 0.026);
     const lanePhase = opts.phaseFrac ?? 0;
 
-    // 1. 가로 연결 벨트 (왼쪽 칸 중앙 -> 오른쪽 칸 중앙)
-    const crossH = tw * 0.72;
-    const crossStart = x1;
-    const crossEnd = x2 + tw * 0.15;
+    // 1. 교량 + 오른쪽 90도 커브 출구 벨트 (평소 벨트 두께 tw와 1:1 동일)
+    const curveCenterX = 0;
+    const curveCenterY = -hh;
+    const curveR = s * 0.5;
+    const rOut = curveR + tw / 2;
+    const rIn = curveR - tw / 2;
+
+    // 1-a. 가로 교량 직선부 (x1 -> curveCenterX)
     ctx.fillStyle = beltFill;
-    ctx.fillRect(crossStart, -crossH / 2, crossEnd - crossStart, crossH);
+    ctx.fillRect(x1, -tw / 2, curveCenterX - x1 + 1, tw);
+
+    // 1-b. 오른쪽 90도 커브부 (아래 -> 오른쪽 위 출구)
+    ctx.strokeStyle = beltFill;
+    ctx.lineWidth = tw;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.arc(curveCenterX, curveCenterY, curveR, Math.PI / 2, 0, true);
+    ctx.stroke();
+
+    // 교량 + 커브 외곽 레일
     ctx.strokeStyle = railCol;
     ctx.lineWidth = railW;
     ctx.beginPath();
-    ctx.moveTo(crossStart, -crossH / 2);
-    ctx.lineTo(x2 - tw / 2, -crossH / 2);
-    ctx.moveTo(crossStart, crossH / 2);
-    ctx.lineTo(x2 + tw / 2, crossH / 2);
+    ctx.moveTo(x1 + tw / 2, -tw / 2);
+    ctx.lineTo(curveCenterX, -tw / 2);
+    ctx.arc(curveCenterX, curveCenterY, rIn, Math.PI / 2, 0, true);
+    ctx.moveTo(x1 + tw / 2, tw / 2);
+    ctx.lineTo(curveCenterX, tw / 2);
+    ctx.arc(curveCenterX, curveCenterY, rOut, Math.PI / 2, 0, true);
     ctx.stroke();
-
-    // 가로 벨트 흐르는 화살표 (→)
-    const cW = s * 0.072;
-    const cH = s * 0.042;
-    const cStep = s / 4;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x1 + tw * 0.25, -crossH / 2 + 1, s - tw * 0.5, crossH - 2);
-    ctx.clip();
-    ctx.fillStyle = chevronCol;
-    for (let x = x1 - cStep; x <= x2 + cStep; x += cStep) {
-      const px = x + lanePhase * cStep;
-      ctx.beginPath();
-      ctx.moveTo(px + cH, 0);
-      ctx.lineTo(px - cH, -cW);
-      ctx.lineTo(px - cH, cW);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
 
     // 2. 왼쪽 칸 관통 벨트 (뒤 -> 앞)
     ctx.fillStyle = beltFill;
@@ -347,62 +343,86 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.moveTo(x1 - tw / 2, -hh);
     ctx.lineTo(x1 - tw / 2, hh);
     ctx.moveTo(x1 + tw / 2, -hh);
-    ctx.lineTo(x1 + tw / 2, -crossH / 2);
-    ctx.moveTo(x1 + tw / 2, crossH / 2);
+    ctx.lineTo(x1 + tw / 2, -tw / 2);
+    ctx.moveTo(x1 + tw / 2, tw / 2);
     ctx.lineTo(x1 + tw / 2, hh);
     ctx.stroke();
 
-    // 3. 오른쪽 칸 출구 벨트 (중앙 -> 앞)
-    ctx.fillStyle = beltFill;
-    ctx.fillRect(x2 - tw / 2, -hh, tw, hh + crossH / 2);
-    ctx.strokeStyle = railCol;
-    ctx.beginPath();
-    ctx.moveTo(x2 - tw / 2, -hh);
-    ctx.lineTo(x2 - tw / 2, -crossH / 2);
-    ctx.moveTo(x2 + tw / 2, -hh);
-    ctx.lineTo(x2 + tw / 2, crossH / 2);
-    ctx.moveTo(x2 - tw / 2, crossH / 2);
-    ctx.lineTo(x2 + tw / 2, crossH / 2);
-    ctx.stroke();
-
-    // 왼쪽·오른쪽 순항 반쪽 화살표 흐름 (길로틴 칼날과 간격 확보)
+    // 3. 왼쪽 직선 반쪽 화살표 흐름 (길로틴 칼날과 간격 확보)
     const halfChevW = s * 0.156 * 0.46;
     const halfChevH = s * 0.078 * 0.46;
     const laneStep = s / 5;
-    [
-      { lx: x1 - tw * 0.3, minY: -hh, maxY: hh },
-      { lx: x2 + tw * 0.25, minY: -hh, maxY: crossH / 2 }
-    ].forEach((lane) => {
-      ctx.save();
+    const laneX = x1 - tw * 0.3;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(laneX - halfChevW * 1.3, -hh, halfChevW * 2.6, s);
+    ctx.clip();
+    ctx.fillStyle = chevronCol;
+    for (let y = hh + laneStep; y >= -hh - laneStep; y -= laneStep) {
+      const py = y - lanePhase * laneStep;
       ctx.beginPath();
-      ctx.rect(lane.lx - halfChevW * 1.3, lane.minY, halfChevW * 2.6, lane.maxY - lane.minY);
-      ctx.clip();
-      ctx.fillStyle = chevronCol;
-      for (let y = lane.maxY + laneStep; y >= lane.minY - laneStep; y -= laneStep) {
-        const py = y - lanePhase * laneStep;
-        ctx.beginPath();
-        ctx.moveTo(lane.lx, py - halfChevH);
-        ctx.lineTo(lane.lx + halfChevW, py + halfChevH);
-        ctx.lineTo(lane.lx - halfChevW, py + halfChevH);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
-    });
+      ctx.moveTo(laneX, py - halfChevH);
+      ctx.lineTo(laneX + halfChevW, py + halfChevH);
+      ctx.lineTo(laneX - halfChevW, py + halfChevH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
 
-    // 4. 외곽 메탈 프레스 기둥 (왼쪽 칸 외곽 · 오른쪽 칸 외곽)
+    // 4. 교량 -> 90도 커브 -> 출구까지 하나로 부드럽게 이어지는 화살표 흐름
+    const straightStart = x1 + tw * 0.25;
+    const straightLen = Math.max(0.01, curveCenterX - straightStart);
+    const arcLen = (Math.PI / 2) * curveR;
+    const totalPathLen = straightLen + arcLen;
+    const pathStep = totalPathLen / 4;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(straightStart, -hh, s - (straightStart - x1), s);
+    ctx.clip();
+    ctx.fillStyle = chevronCol;
+    for (let d = -pathStep; d <= totalPathLen + pathStep; d += pathStep) {
+      const dist = d + lanePhase * pathStep;
+      if (dist < 0 || dist > totalPathLen) continue;
+      let ax;
+      let ay;
+      let rot;
+      if (dist <= straightLen) {
+        ax = straightStart + dist;
+        ay = 0;
+        rot = Math.PI / 2;
+      } else {
+        const t = (dist - straightLen) / arcLen;
+        const ang = Math.PI / 2 - t * (Math.PI / 2);
+        ax = curveCenterX + Math.cos(ang) * curveR;
+        ay = curveCenterY + Math.sin(ang) * curveR;
+        rot = ang;
+      }
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.moveTo(0, -halfChevH);
+      ctx.lineTo(halfChevW, halfChevH);
+      ctx.lineTo(-halfChevW, halfChevH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 5. 외곽 메탈 프레스 기둥 (왼쪽 칸 외곽 · 오른쪽 칸 외곽)
     ctx.fillStyle = metalFill;
     ctx.strokeStyle = strokeCol;
     ctx.lineWidth = Math.max(1.5, s * 0.04);
-    [x1 - s * 0.4, x2 + s * 0.28].forEach((px) => {
-      roundRectPath(ctx, px, -s * 0.27, s * 0.12, s * 0.54, s * 0.045);
+    [x1 - s * 0.4, x2 + s * 0.31].forEach((px) => {
+      roundRectPath(ctx, px, -s * 0.27, s * 0.11, s * 0.54, s * 0.045);
       ctx.fill();
       ctx.stroke();
     });
 
     // 기둥 상단 리벳 포인트
     ctx.fillStyle = ghostColor || '#949aa6';
-    [x1 - s * 0.34, x2 + s * 0.34].forEach((rx) => {
+    [x1 - s * 0.345, x2 + s * 0.365].forEach((rx) => {
       ctx.beginPath();
       ctx.arc(rx, -s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
       ctx.arc(rx, s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
