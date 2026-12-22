@@ -293,15 +293,14 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   if (type === 'half_destroyer') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
-    const metalDark = ghostColor ? 'rgba(138, 144, 158, 0.6)' : '#8a909e';
 
     // 1. 관통 벨트 (원작 벨트 톤과 통일)
-    const tw = s * 0.62;
+    const tw = s * 0.68;
     const hh = s * 0.5;
     ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
     ctx.fillRect(-tw / 2, -hh, tw, s);
     ctx.strokeStyle = ghostColor || '#91949e';
-    ctx.lineWidth = Math.max(1.3, s * 0.028);
+    ctx.lineWidth = Math.max(1.4, s * 0.028);
     ctx.beginPath();
     ctx.moveTo(-tw / 2, -hh);
     ctx.lineTo(-tw / 2, hh);
@@ -311,80 +310,53 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
     // 입구(아래) · 출구(위) 화살표
     ctx.fillStyle = ghostColor || '#9ca3af';
-    [-hh + s * 0.13, hh - s * 0.05].forEach((cy) => {
+    [-hh + s * 0.12, hh - s * 0.05].forEach((cy) => {
       ctx.beginPath();
-      ctx.moveTo(0, cy - s * 0.07);
-      ctx.lineTo(s * 0.13, cy + s * 0.035);
-      ctx.lineTo(-s * 0.13, cy + s * 0.035);
+      ctx.moveTo(0, cy - s * 0.065);
+      ctx.lineTo(s * 0.12, cy + s * 0.03);
+      ctx.lineTo(-s * 0.12, cy + s * 0.03);
       ctx.closePath();
       ctx.fill();
     });
 
-    // 2. 중앙 원형 작업창 (도형 절단·파쇄 과정이 선명하게 비치는 개방 플랫폼)
-    const platR = s * 0.31;
-    ctx.beginPath();
-    ctx.arc(0, 0, platR, 0, Math.PI * 2);
-    ctx.fillStyle = ghostColor ? 'rgba(241, 244, 249, 0.45)' : 'rgba(241, 244, 249, 0.84)';
+    // 2. 오른쪽 절반: 절단된 조각이 떨어져 나가는 폐기 낙하구 (어두운 깊이감)
+    ctx.save();
+    roundRectPath(ctx, s * 0.02, -s * 0.25, s * 0.3, s * 0.5, s * 0.06);
+    ctx.fillStyle = ghostColor ? 'rgba(100, 116, 139, 0.28)' : 'rgba(71, 85, 105, 0.26)';
     ctx.fill();
-    ctx.lineWidth = Math.max(1.5, s * 0.042);
-    ctx.strokeStyle = strokeCol;
+    ctx.strokeStyle = ghostColor || 'rgba(107, 112, 124, 0.48)';
+    ctx.lineWidth = Math.max(1.2, s * 0.028);
     ctx.stroke();
+    ctx.restore();
 
-    // 중앙 세로 절단선
-    ctx.beginPath();
-    ctx.moveTo(0, -platR + s * 0.03);
-    ctx.lineTo(0, platR - s * 0.03);
-    ctx.strokeStyle = ghostColor || 'rgba(107, 112, 124, 0.55)';
-    ctx.lineWidth = Math.max(1.3, s * 0.032);
-    ctx.setLineDash([s * 0.055, s * 0.045]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 3. 왼쪽 통과 가이드 (원작 PNG 결의 밝은 메탈 프레임)
+    // 3. 양쪽 프레스 기둥 (공중 칼날을 지탱하는 대칭 메탈 필러)
     ctx.fillStyle = metalFill;
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = Math.max(1.5, s * 0.04);
-    roundRectPath(ctx, -s * 0.45, -s * 0.25, s * 0.15, s * 0.5, s * 0.06);
-    ctx.fill();
-    ctx.stroke();
-
-    // 왼쪽 가이드 위 작은 통과 화살표
-    ctx.fillStyle = ghostColor || '#8a909e';
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.375, -s * 0.08);
-    ctx.lineTo(-s * 0.33, s * 0.03);
-    ctx.lineTo(-s * 0.42, s * 0.03);
-    ctx.closePath();
-    ctx.fill();
-
-    // 4. 오른쪽 파쇄기 메탈 하우징 (사다리꼴 실루엣 + 안쪽 톱니 + 코랄 포인트)
-    ctx.beginPath();
-    ctx.moveTo(s * 0.24, -s * 0.28);
-    ctx.lineTo(s * 0.44, -s * 0.22);
-    ctx.lineTo(s * 0.44, s * 0.22);
-    ctx.lineTo(s * 0.24, s * 0.28);
-    ctx.closePath();
-    ctx.fillStyle = metalFill;
-    ctx.fill();
-    ctx.strokeStyle = strokeCol;
     ctx.lineWidth = Math.max(1.5, s * 0.042);
-    ctx.stroke();
+    [-s * 0.45, s * 0.31].forEach((px) => {
+      roundRectPath(ctx, px, -s * 0.27, s * 0.14, s * 0.54, s * 0.05);
+      ctx.fill();
+      ctx.stroke();
+    });
 
-    // 안쪽 파쇄 톱니 3개
-    ctx.fillStyle = metalDark;
-    [-s * 0.12, 0, s * 0.12].forEach((ty) => {
+    // 기둥 상단 리벳 포인트
+    ctx.fillStyle = ghostColor || '#949aa6';
+    [-s * 0.38, s * 0.38].forEach((rx) => {
       ctx.beginPath();
-      ctx.moveTo(s * 0.24, ty - s * 0.045);
-      ctx.lineTo(s * 0.17, ty);
-      ctx.lineTo(s * 0.24, ty + s * 0.045);
-      ctx.closePath();
+      ctx.arc(rx, -s * 0.16, Math.max(1.3, s * 0.032), 0, Math.PI * 2);
+      ctx.arc(rx, s * 0.16, Math.max(1.3, s * 0.032), 0, Math.PI * 2);
       ctx.fill();
     });
 
-    // 오른쪽 파쇄 슬롯 코랄 경고 바
-    ctx.fillStyle = ghostColor || '#ef476f';
-    roundRectPath(ctx, s * 0.31, -s * 0.14, s * 0.065, s * 0.28, s * 0.03);
-    ctx.fill();
+    // 아이콘/미리보기일 때는 중앙 상단 칼날 힌트 표시
+    if (opts.squareIcon || ghostColor) {
+      ctx.fillStyle = metalFill;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.4, s * 0.038);
+      roundRectPath(ctx, -s * 0.05, -s * 0.32, s * 0.1, s * 0.64, s * 0.03);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.restore();
     return;
@@ -4130,8 +4102,7 @@ export class ShapezEngine {
     }
 
     if (b.type === 'half_destroyer') {
-      if (!b.item) return;
-      const p = b.progress;
+      const p = b.item ? b.progress : 0;
       const rad = (b.dir * Math.PI) / 2;
       const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
       const drawAtLocal = (lx, ly, code, scale = 1, alpha = 1) => {
@@ -4146,110 +4117,94 @@ export class ShapezEngine {
         ctx.restore();
       };
 
-      if (p < 0.25) {
-        const ly = (0.5 - (p / 0.25) * 0.5) * tilePx;
-        drawAtLocal(0, ly, b.rawItem || b.leftOut);
-      } else if (p < 0.7) {
-        const dp = (p - 0.25) / 0.45;
-        const laserEnd = 0.46;
-        const sweep = Math.min(1, dp / laserEnd);
-        const startY = tilePx * 0.28;
-        const endY = -tilePx * 0.28;
-        const laserY = startY + (endY - startY) * sweep;
+      // 공중 길로틴 칼날 높이(lift: 1=공중 대기, 0=바닥 타격)
+      let bladeLift = 1;
+      if (b.item) {
+        if (p < 0.25) {
+          const ly = (0.5 - (p / 0.25) * 0.5) * tilePx;
+          drawAtLocal(0, ly, b.rawItem || b.leftOut);
+          bladeLift = 1;
+        } else if (p < 0.42) {
+          // 공중에서 칼날이 묵직하게 내려찍힘 (ease-in)
+          const t = (p - 0.25) / 0.17;
+          bladeLift = 1 - t * t;
+          drawAtLocal(0, 0, b.rawItem || b.leftOut);
+        } else if (p < 0.72) {
+          const dp = (p - 0.42) / 0.3;
+          // 칼날이 잠시 박혀 있다가 부드럽게 상승
+          bladeLift = dp < 0.25 ? 0 : Math.min(1, (dp - 0.25) / 0.75);
 
-        if (b.leftOut) {
-          drawAtLocal(0, 0, b.leftOut, 1, 1);
-        }
-        if (b.rightOut) {
-          if (dp < laserEnd) {
-            // 레이저가 지나간 위쪽 부분부터 먼저 갈라지며 지져지는 모습
-            drawAtLocal(0, 0, b.rightOut, 1, 1 - sweep * 0.25);
-          } else {
-            const crumble = (dp - laserEnd) / (1 - laserEnd);
-            if (crumble < 0.35) {
-              const sub = crumble / 0.35;
-              drawAtLocal(sub * tilePx * 0.07, 0, b.rightOut, 1 - sub * 0.35, (1 - sub) * 0.75);
-            }
+          if (b.leftOut) {
+            drawAtLocal(0, 0, b.leftOut, 1, 1);
           }
-
-          // 레이저가 닿는 지점부터 시작해 절단 후 파사삭 가루로 흩날리는 파편
-          const dustSeeds = [
-            { y0: -0.22, vx: 0.24, vy: -0.1, sz: 0.06, rot: 0.8 },
-            { y0: -0.12, vx: 0.3, vy: -0.05, sz: 0.055, rot: 2.1 },
-            { y0: -0.02, vx: 0.28, vy: 0.04, sz: 0.068, rot: 1.4 },
-            { y0: 0.08, vx: 0.25, vy: 0.12, sz: 0.052, rot: 3.0 },
-            { y0: 0.18, vx: 0.22, vy: 0.16, sz: 0.058, rot: 0.4 },
-            { y0: -0.07, vx: 0.19, vy: -0.14, sz: 0.046, rot: 2.6 },
-            { y0: 0.03, vx: 0.33, vy: 0.01, sz: 0.044, rot: 1.9 },
-            { y0: 0.13, vx: 0.18, vy: 0.08, sz: 0.042, rot: 1.1 }
-          ];
-          const colorMatch = String(b.rightOut).match(/[rgbypcwu]/);
-          const dustColor = (colorMatch && SHAPE_COLORS[colorMatch[0]]) || '#94a3b8';
-          ctx.save();
-          ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
-          ctx.rotate(rad);
-          dustSeeds.forEach((d, idx) => {
-            const triggerDp = ((0.24 - d.y0) / 0.48) * laserEnd;
-            const life = Math.max(0, Math.min(1, (dp - triggerDp) / 0.52));
-            if (life <= 0 || life >= 1) return;
-            const px = tilePx * (0.04 + d.vx * life);
-            const py = tilePx * (d.y0 + d.vy * life);
-            const ps = tilePx * d.sz * (1 - life * 0.65);
-            ctx.save();
-            ctx.globalAlpha = (1 - life) * 0.94;
-            ctx.translate(px, py);
-            ctx.rotate(d.rot + life * 2.8);
-            ctx.fillStyle = idx % 3 === 0 ? '#ef476f' : dustColor;
-            ctx.fillRect(-ps / 2, -ps / 2, ps, ps);
-            ctx.restore();
-          });
-          ctx.restore();
-        }
-
-        // 중앙을 입구→출구 방향으로 지나가는 반짝이는 빨간 레이저 점 (짧은 잔상 꼬리만 뒤따름)
-        ctx.save();
-        ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
-        ctx.rotate(rad);
-        const laserAlpha = dp < laserEnd ? 0.96 : Math.max(0, 1 - (dp - laserEnd) / 0.16);
-        if (laserAlpha > 0.02) {
-          const tailSweep = Math.max(0, sweep - 0.22);
-          const tailY = startY + (endY - startY) * tailSweep;
-          ctx.globalAlpha = laserAlpha;
-
-          if (dp < laserEnd && Math.abs(laserY - tailY) > 1) {
-            const grad = ctx.createLinearGradient(0, tailY, 0, laserY);
-            grad.addColorStop(0, 'rgba(239, 71, 111, 0)');
-            grad.addColorStop(1, 'rgba(239, 71, 111, 0.85)');
-            ctx.strokeStyle = grad;
-            ctx.lineWidth = Math.max(2.4, tilePx * 0.06);
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(0, tailY);
-            ctx.lineTo(0, laserY);
-            ctx.stroke();
+          if (b.rightOut) {
+            // 잘린 오른쪽 반쪽이 오른쪽 낙하구로 툭 떨어지며 축소·소멸
+            const drop = Math.min(1, dp / 0.85);
+            const dropEase = drop * drop;
+            drawAtLocal(
+              tilePx * 0.14 * drop,
+              tilePx * 0.04 * dropEase,
+              b.rightOut,
+              1 - dropEase * 0.65,
+              Math.max(0, 1 - dropEase)
+            );
           }
-
-          // 빛나는 레이저 점 (외곽 글로우 + 중심 코어)
-          ctx.fillStyle = 'rgba(239, 71, 111, 0.45)';
-          ctx.beginPath();
-          ctx.arc(0, laserY, Math.max(4, tilePx * 0.1), 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#ef476f';
-          ctx.beginPath();
-          ctx.arc(0, laserY, Math.max(2.6, tilePx * 0.062), 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(0, laserY, Math.max(1.4, tilePx * 0.032), 0, Math.PI * 2);
-          ctx.fill();
+        } else if (b.leftOut) {
+          const ly = -((p - 0.72) / 0.28) * 0.5 * tilePx;
+          drawAtLocal(0, ly, b.leftOut, 1, 1);
         }
-        ctx.restore();
-      } else if (b.leftOut) {
-        const ly = -((p - 0.7) / 0.3) * 0.5 * tilePx;
-        drawAtLocal(0, ly, b.leftOut, 1, 1);
       }
+
+      // 공중 프레스/길로틴 칼날 (그림자 + 입체 메탈 블레이드, 항상 도형 위에 렌더링)
+      const cx = sx + tilePx / 2;
+      const cy = sy + tilePx / 2;
+      const bladeW = tilePx * 0.11;
+      const bladeH = tilePx * 0.66;
+      const bladeScale = 1 + bladeLift * 0.16;
+      const shadowOffset = tilePx * 0.08 * bladeLift;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rad);
+
+      // 칼날 바닥 그림자
+      ctx.fillStyle = `rgba(15, 23, 42, ${0.14 + (1 - bladeLift) * 0.16})`;
+      roundRectPath(
+        ctx,
+        -bladeW / 2 + shadowOffset,
+        -bladeH / 2 + shadowOffset * 1.1,
+        bladeW,
+        bladeH,
+        tilePx * 0.03
+      );
+      ctx.fill();
+
+      // 칼날 본체 (원작 메탈 톤 + 강철 날)
+      ctx.save();
+      ctx.scale(bladeScale, bladeScale);
+      roundRectPath(ctx, -bladeW / 2, -bladeH / 2, bladeW, bladeH, tilePx * 0.03);
+      ctx.fillStyle = '#e2e5ed';
+      ctx.fill();
+      ctx.strokeStyle = '#6b707c';
+      ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
+      ctx.stroke();
+
+      // 칼날 중앙 금속 리브
+      ctx.fillStyle = '#949aa6';
+      roundRectPath(ctx, -bladeW * 0.18, -bladeH * 0.36, bladeW * 0.36, bladeH * 0.72, tilePx * 0.015);
+      ctx.fill();
+      ctx.restore();
+
+      // 타격 순간 짧은 충격 링
+      if (b.item && p >= 0.41 && p < 0.52) {
+        const hitT = (p - 0.41) / 0.11;
+        ctx.strokeStyle = `rgba(107, 112, 124, ${(1 - hitT) * 0.55})`;
+        ctx.lineWidth = Math.max(1.5, tilePx * 0.04);
+        ctx.beginPath();
+        ctx.arc(0, 0, tilePx * (0.14 + hitT * 0.2), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
       return;
     }
 
