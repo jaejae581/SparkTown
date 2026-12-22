@@ -625,7 +625,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(ht, beltEndY);
     ctx.stroke();
 
-    // 배출 벨트 위 방향 화살표 (연결 시 벨트처럼 흐르고, 미연결 시 정지)
+    // 배출 벨트 위 방향 화살표 (벨트와 동일한 hh - k*step 격자 정렬로 이음매 없이 연결)
     const chevW = s * 0.156;
     const chevH = s * 0.078;
     ctx.fillStyle = chevronCol;
@@ -634,10 +634,11 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       const offset = opts.phaseFrac * step;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(-ht + 1, beltEndY, tw - 2, beltStartY - beltEndY + 1);
+      ctx.rect(-ht + 1, beltEndY - 0.5, tw - 2, beltStartY - beltEndY + 1);
       ctx.clip();
-      for (let y = beltStartY + step; y >= beltEndY - step; y -= step) {
+      for (let y = hh + step; y >= -hh - step; y -= step) {
         const py = y - offset;
+        if (py + chevH < beltEndY - 1 || py - chevH > beltStartY + 1) continue;
         ctx.beginPath();
         ctx.moveTo(0, py - chevH);
         ctx.lineTo(chevW, py + chevH);
@@ -2087,7 +2088,7 @@ export class ShapezEngine {
       if (b.type === 'extractor') {
         const res = this.getResourceAt(b.tx, b.ty);
         if (!res) return;
-        const slideSpan = Math.min(0.42, 0.5 * (extSpeed / Math.max(0.01, beltSpeed)));
+        const slideSpan = Math.min(0.38, 0.28 * (extSpeed / Math.max(0.01, beltSpeed)));
         const slideStart = 1 - slideSpan;
         const prev = b.cooldown || 0;
         let nextCd = prev + dt * extSpeed;
@@ -4125,8 +4126,8 @@ export class ShapezEngine {
     const nb = this.buildings.get(keyOf(nx, ny));
     if (!nb || nb.type === 'belt') return 0;
     if (!this.hasFeederFrom(tx, ty, fromDir)) return 0;
-    // 추출기는 내부가 투명해 과도하게 들어가면 광석을 가리므로 테두리까지만(0.08) 연장
-    return nb.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.28;
+    // 추출기는 자체 슈트가 타일 경계(-0.5)까지 뻗어 있으므로 별도 연장 불필요
+    return nb.type === 'extractor' ? 0 : tilePx * 0.28;
   }
 
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
@@ -4630,29 +4631,33 @@ export class ShapezEngine {
       const res = this.getResourceAt(b.tx, b.ty);
       const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
       const extSpeed = 0.4 * getUpgradeMultiplier('extractor', this.upgrades.extractor);
-      const slideSpan = Math.min(0.42, 0.5 * (extSpeed / Math.max(0.01, beltSpeed)));
+      const slideSpan = Math.min(0.38, 0.28 * (extSpeed / Math.max(0.01, beltSpeed)));
       const slideStart = 1 - slideSpan;
       const p = Math.max(0, Math.min(1, b.cooldown || 0));
 
-      if (res && p >= 0.2) {
+      if (res && p >= 0.15) {
         const rad = (b.dir * Math.PI) / 2;
         const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
         let ly = 0;
         let scale = 1;
         let alpha = 1;
 
-        if (p < slideStart) {
-          // 바닥에서 뿅 하고 위로 커지며 등장 (꽉 막히면 중앙에서 대기)
-          const popSpan = Math.max(0.01, slideStart - 0.2);
-          const t = Math.min(1, (p - 0.2) / Math.min(0.38, popSpan));
+        if (p < 0.45) {
+          // 1단계: 바닥에서 뿅 하고 위로 커지며 등장
+          const t = (p - 0.15) / 0.3;
           const easeOut = 1 - Math.pow(1 - t, 3);
-          scale = t < 0.75 ? 0.18 + (t / 0.75) * 0.94 : 1.12 - ((t - 0.75) / 0.25) * 0.12;
-          alpha = Math.min(1, t * 2.4);
-          ly = (1 - easeOut) * tilePx * 0.08;
+          scale = t < 0.72 ? 0.18 + (t / 0.72) * 0.92 : 1.1 - ((t - 0.72) / 0.28) * 0.1;
+          alpha = Math.min(1, t * 2.5);
+          ly = (1 - easeOut) * tilePx * 0.05;
+        } else if (p < slideStart) {
+          // 2단계: 등장 후 가만히 멈추지 않고 앞쪽 슈트 입구(-0.22)까지 천천히 전진
+          const t = (p - 0.45) / Math.max(0.01, slideStart - 0.45);
+          const creepEase = t * t * (3 - 2 * t);
+          ly = -creepEase * 0.22 * tilePx;
         } else {
-          // 등장 완료 후 벨트와 정확히 같은 속도로 앞쪽 출구까지 미끄러져 이동
+          // 3단계: 벨트 슈트에 올라탄 뒤 벨트 속도와 1:1 동일 속도로 출구(-0.50)까지 이동
           const t = (p - slideStart) / slideSpan;
-          ly = -t * 0.5 * tilePx;
+          ly = -(0.22 + t * 0.28) * tilePx;
         }
 
         const wx = sx + tilePx / 2 - ly * Math.sin(rad);
