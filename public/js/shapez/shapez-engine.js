@@ -1478,28 +1478,6 @@ export class ShapezEngine {
       return false;
     }
 
-    if (type === 'erase') {
-    const pad = s * 0.04;
-    const w = s - pad * 2;
-    ctx.fillStyle = 'rgba(239, 68, 68, 0.12)';
-    ctx.fillRect(-w / 2, -w / 2, w, w);
-    ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = Math.max(2, s * 0.055);
-    ctx.strokeRect(-w / 2, -w / 2, w, w);
-
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
-    ctx.lineWidth = Math.max(2, s * 0.065);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.24, -s * 0.24);
-    ctx.lineTo(s * 0.24, s * 0.24);
-    ctx.moveTo(s * 0.24, -s * 0.24);
-    ctx.lineTo(-s * 0.24, s * 0.24);
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-
     const extras = getExtraTileOffsets(type, dir);
     for (const off of extras) {
       const sx = tx + off.dx;
@@ -3345,6 +3323,7 @@ export class ShapezEngine {
 
     // 4. 건물 렌더링 (벨트/슈트 전체 먼저 → 회전기·파쇄기 바닥 전체 → 아이템 순서로 그려 설치/삭제 순서 무관하게 겹침 방지)
     this.buildings.forEach((b) => {
+      if (b.isSecondary) return;
       if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
       if (b.type === 'belt') {
         this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
@@ -3353,6 +3332,7 @@ export class ShapezEngine {
       }
     });
     this.buildings.forEach((b) => {
+      if (b.isSecondary) return;
       if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
       if (isRotatorType(b.type)) {
         this.drawRotatorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
