@@ -309,31 +309,20 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(tw / 2, hh);
     ctx.stroke();
 
-    // 입구(아래) · 출구(위) 삼각 화살표 (컨베이어 벨트와 크기·색상 100% 통일)
+    // 왼쪽 순항 반쪽 레일: 입구부터 출구까지 반쪽 화살표만 쭉 이어지며 흐름
     const chevW = s * 0.156;
     const chevH = s * 0.078;
-    ctx.fillStyle = chevronCol;
-    [-hh + s * 0.14, hh - s * 0.1].forEach((cy) => {
-      ctx.beginPath();
-      ctx.moveTo(0, cy - chevH);
-      ctx.lineTo(chevW, cy + chevH);
-      ctx.lineTo(-chevW, cy + chevH);
-      ctx.closePath();
-      ctx.fill();
-    });
-
-    // 왼쪽 순항 반쪽 레일: 반틈 크기 화살표가 컨베이어 벨트처럼 흐름
     const laneX = -tw * 0.25;
     const halfChevW = chevW * 0.54;
     const halfChevH = chevH * 0.54;
-    const laneStep = s * 0.18;
+    const laneStep = s / 5;
     const lanePhase = opts.phaseFrac ?? 0;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(-tw / 2 + 1, -s * 0.26, tw / 2 - 1, s * 0.52);
+    ctx.rect(-tw / 2 + 1, -hh, tw / 2 - 1, s);
     ctx.clip();
     ctx.fillStyle = chevronCol;
-    for (let y = s * 0.28 + laneStep; y >= -s * 0.28 - laneStep; y -= laneStep) {
+    for (let y = hh + laneStep; y >= -hh - laneStep; y -= laneStep) {
       const py = y - lanePhase * laneStep;
       ctx.beginPath();
       ctx.moveTo(laneX, py - halfChevH);
@@ -3614,6 +3603,13 @@ export class ShapezEngine {
               );
             }
           } else {
+            if (this.activeTool !== 'extractor' && this.activeTool !== 'belt') {
+              drawDirArrow(
+                cx - DIR_DX[pDir] * tilePx * 0.76,
+                cy - DIR_DY[pDir] * tilePx * 0.76,
+                '#38bdf8'
+              );
+            }
             drawDirArrow(
               cx + DIR_DX[pDir] * tilePx * 0.76,
               cy + DIR_DY[pDir] * tilePx * 0.76,
