@@ -294,13 +294,13 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
 
-    // 1. 관통 벨트 (원작 벨트 톤과 통일)
-    const tw = s * 0.68;
+    // 1. 관통 벨트 (실제 컨베이어 벨트 폭 0.56 · 색상과 1:1 일치)
+    const tw = s * 0.56;
     const hh = s * 0.5;
     ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
     ctx.fillRect(-tw / 2, -hh, tw, s);
     ctx.strokeStyle = ghostColor || '#91949e';
-    ctx.lineWidth = Math.max(1.4, s * 0.028);
+    ctx.lineWidth = Math.max(1.4, s * 0.026);
     ctx.beginPath();
     ctx.moveTo(-tw / 2, -hh);
     ctx.lineTo(-tw / 2, hh);
@@ -319,32 +319,56 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.fill();
     });
 
-    // 2. 오른쪽 절반: 절단된 조각이 떨어져 나가는 폐기 낙하구 (어두운 깊이감)
+    // 2. 오른쪽 절반: 깊은 낙하구 + 은은한 소각 열선
+    const pitX = s * 0.02;
+    const pitY = -s * 0.24;
+    const pitW = s * 0.25;
+    const pitH = s * 0.48;
     ctx.save();
-    roundRectPath(ctx, s * 0.02, -s * 0.25, s * 0.3, s * 0.5, s * 0.06);
-    ctx.fillStyle = ghostColor ? 'rgba(100, 116, 139, 0.28)' : 'rgba(71, 85, 105, 0.26)';
+    roundRectPath(ctx, pitX, pitY, pitW, pitH, s * 0.045);
+    ctx.fillStyle = ghostColor ? 'rgba(51, 65, 85, 0.35)' : '#334155';
     ctx.fill();
-    ctx.strokeStyle = ghostColor || 'rgba(107, 112, 124, 0.48)';
-    ctx.lineWidth = Math.max(1.2, s * 0.028);
-    ctx.stroke();
+    ctx.clip();
+
+    if (!ghostColor) {
+      // 안쪽 상단 깊이 그림자
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.48)';
+      ctx.fillRect(pitX, pitY, pitW, pitH * 0.26);
+
+      // 은은한 소각 열선 3줄
+      ctx.strokeStyle = 'rgba(249, 115, 22, 0.55)';
+      ctx.lineWidth = Math.max(1.2, s * 0.028);
+      ctx.lineCap = 'round';
+      [-s * 0.1, 0, s * 0.1].forEach((hy) => {
+        ctx.beginPath();
+        ctx.moveTo(pitX + s * 0.045, hy);
+        ctx.lineTo(pitX + pitW - s * 0.045, hy);
+        ctx.stroke();
+      });
+    }
     ctx.restore();
 
-    // 3. 양쪽 프레스 기둥 (공중 칼날을 지탱하는 대칭 메탈 필러)
+    roundRectPath(ctx, pitX, pitY, pitW, pitH, s * 0.045);
+    ctx.strokeStyle = ghostColor || '#475569';
+    ctx.lineWidth = Math.max(1.2, s * 0.028);
+    ctx.stroke();
+
+    // 3. 양쪽 프레스 기둥 (벨트 폭 0.56 외곽에 맞춘 대칭 메탈 필러)
     ctx.fillStyle = metalFill;
     ctx.strokeStyle = strokeCol;
-    ctx.lineWidth = Math.max(1.5, s * 0.042);
-    [-s * 0.45, s * 0.31].forEach((px) => {
-      roundRectPath(ctx, px, -s * 0.27, s * 0.14, s * 0.54, s * 0.05);
+    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    [-s * 0.4, s * 0.28].forEach((px) => {
+      roundRectPath(ctx, px, -s * 0.27, s * 0.12, s * 0.54, s * 0.045);
       ctx.fill();
       ctx.stroke();
     });
 
     // 기둥 상단 리벳 포인트
     ctx.fillStyle = ghostColor || '#949aa6';
-    [-s * 0.38, s * 0.38].forEach((rx) => {
+    [-s * 0.34, s * 0.34].forEach((rx) => {
       ctx.beginPath();
-      ctx.arc(rx, -s * 0.16, Math.max(1.3, s * 0.032), 0, Math.PI * 2);
-      ctx.arc(rx, s * 0.16, Math.max(1.3, s * 0.032), 0, Math.PI * 2);
+      ctx.arc(rx, -s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
+      ctx.arc(rx, s * 0.16, Math.max(1.2, s * 0.03), 0, Math.PI * 2);
       ctx.fill();
     });
 
