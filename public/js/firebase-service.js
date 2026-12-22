@@ -367,6 +367,9 @@ export async function changeStudentPassword(teacherUid, studentId, currentPin, n
   if (next.length < 4) {
     throw new Error('새 비밀번호는 4자 이상이어야 합니다.');
   }
+  if (next === cur) {
+    throw new Error('현재와 다른 비밀번호를 입력하세요.');
+  }
 
   await updateStudentPin(teacherUid, studentId, next);
 }

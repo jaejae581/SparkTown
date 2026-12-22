@@ -1329,10 +1329,17 @@ export function initGameEvents() {
     }
     if (next.length < 4) {
       setFieldError('next', '4자 이상 필요');
+      showToast('새 비밀번호 4자 이상 필요', 'error');
+      return;
+    }
+    if (next === cur) {
+      setFieldError('next', '현재 비밀번호와 동일');
+      showToast('현재와 다른 비밀번호 필요', 'error');
       return;
     }
     if (next !== confirm) {
       setFieldError('confirm', '비밀번호 불일치');
+      showToast('비밀번호 확인 불일치', 'error');
       return;
     }
 
@@ -1344,9 +1351,12 @@ export function initGameEvents() {
       const msg = err?.message || '비밀번호 변경 실패';
       if (msg.includes('4자 이상')) {
         setFieldError('next', '4자 이상 필요');
+      } else if (msg.includes('다른 비밀번호')) {
+        setFieldError('next', '현재 비밀번호와 동일');
       } else {
         setFieldError('current', '비밀번호 불일치');
       }
+      showToast(msg, 'error');
     }
   });
 
