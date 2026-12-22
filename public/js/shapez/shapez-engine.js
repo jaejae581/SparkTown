@@ -115,7 +115,6 @@ const SPRITE_BUILDINGS = new Set([
   'belt',
   'belt_left',
   'belt_right',
-  'extractor',
   'balancer',
   'balancer_merger',
   'balancer_splitter',
@@ -597,27 +596,91 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   }
 
   if (type === 'extractor') {
-    // Shapez 1 스타일: 중앙이 비어 있어 아래 광석(원/사각/별/색상)이 그대로 보임
-    const box = s * 0.76;
-    const hb = box / 2;
-    roundRectPath(ctx, -hb, -hb, box, box, s * 0.14);
-    ctx.fillStyle = 'rgba(17, 21, 40, 0.12)';
-    ctx.fill();
-    ctx.lineWidth = Math.max(2.5, s * 0.11);
-    ctx.strokeStyle = ghostColor || (selected ? '#ffd166' : '#8b9bb4');
+    const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
+    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const outer = s * 0.88;
+    const ho = outer / 2;
+    const inner = s * 0.68;
+    const hi = inner / 2;
+    const rOut = s * 0.13;
+    const rIn = s * 0.08;
+
+    const traceRoundRect = (x, y, w, h, r, ccw = false) => {
+      const rad = Math.min(r, w / 2, h / 2);
+      if (!ccw) {
+        ctx.moveTo(x + rad, y);
+        ctx.lineTo(x + w - rad, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+        ctx.lineTo(x + w, y + h - rad);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        ctx.lineTo(x + rad, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+        ctx.lineTo(x, y + rad);
+        ctx.quadraticCurveTo(x, y, x + rad, y);
+      } else {
+        ctx.moveTo(x + rad, y);
+        ctx.quadraticCurveTo(x, y, x, y + rad);
+        ctx.lineTo(x, y + h - rad);
+        ctx.quadraticCurveTo(x, y + h, x + rad, y + h);
+        ctx.lineTo(x + w - rad, y + h);
+        ctx.quadraticCurveTo(x + w, y + h, x + w, y + h - rad);
+        ctx.lineTo(x + w, y + rad);
+        ctx.quadraticCurveTo(x + w, y, x + w - rad, y);
+        ctx.lineTo(x + rad, y);
+      }
+      ctx.closePath();
+    };
+
+    // 1. 슬림 메탈 프레임 (중앙 개방, 사각형 광석과 여유 간격 확보)
+    ctx.beginPath();
+    traceRoundRect(-ho, -ho, outer, outer, rOut, false);
+    traceRoundRect(-hi, -hi, inner, inner, rIn, true);
+    ctx.fillStyle = metalFill;
+    ctx.fill('evenodd');
+
+    ctx.lineWidth = Math.max(1.3, s * 0.032);
+    ctx.strokeStyle = strokeCol;
+    roundRectPath(ctx, -ho, -ho, outer, outer, rOut);
     ctx.stroke();
 
-    // 앞쪽(위) 출력 삼각형 탭
-    ctx.beginPath();
-    ctx.moveTo(0, -hb - s * 0.1);
-    ctx.lineTo(s * 0.16, -hb + s * 0.09);
-    ctx.lineTo(-s * 0.16, -hb + s * 0.09);
-    ctx.closePath();
-    ctx.fillStyle = ghostColor || '#38bdf8';
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.2, s * 0.04);
-    ctx.strokeStyle = '#0c1020';
+    ctx.lineWidth = Math.max(1.1, s * 0.024);
+    roundRectPath(ctx, -hi, -hi, inner, inner, rIn);
     ctx.stroke();
+
+    // 2. 네 모서리 채굴 클램프 리벳 포인트
+    ctx.fillStyle = ghostColor || '#949aa6';
+    const rivOff = (ho + hi) / 2;
+    [
+      [-rivOff, -rivOff],
+      [rivOff, -rivOff],
+      [-rivOff, rivOff],
+      [rivOff, rivOff]
+    ].forEach(([rx, ry]) => {
+      ctx.beginPath();
+      ctx.arc(rx, ry, Math.max(1.1, s * 0.026), 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // 3. 앞쪽(위) 배출 노즐 탭 + 방향 삼각형
+    ctx.beginPath();
+    ctx.moveTo(-s * 0.14, -hi + s * 0.02);
+    ctx.lineTo(0, -ho - s * 0.075);
+    ctx.lineTo(s * 0.14, -hi + s * 0.02);
+    ctx.closePath();
+    ctx.fillStyle = ghostColor || '#d2d4d9';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.2, s * 0.028);
+    ctx.strokeStyle = strokeCol;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0, -ho - s * 0.035);
+    ctx.lineTo(s * 0.07, -hi - s * 0.005);
+    ctx.lineTo(-s * 0.07, -hi - s * 0.005);
+    ctx.closePath();
+    ctx.fillStyle = ghostColor || '#6b707c';
+    ctx.fill();
+
     ctx.restore();
     return;
   }
