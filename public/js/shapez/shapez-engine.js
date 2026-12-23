@@ -2579,16 +2579,22 @@ export class ShapezEngine {
 
       if (b.type === 'tunnel') {
         if (b.tunnelKind === 'exit' || !b.item) return;
-        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        b.progress += dt * beltSpeed;
         if (b.progress >= 1) {
           const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
           if (mate) {
             const outX = mate.tx + DIR_DX[b.dir];
             const outY = mate.ty + DIR_DY[b.dir];
-            if (this.tryPushItem(outX, outY, getBackDir(b.dir), b.item)) {
+            const overflow = Math.min(0.2, b.progress - 1);
+            const initProg = -BELT_ITEM_SIZE_RATIO * 0.5 + overflow;
+            if (this.tryPushItem(outX, outY, getBackDir(b.dir), b.item, initProg)) {
               b.item = null;
               b.progress = 0;
+            } else {
+              b.progress = 1;
             }
+          } else {
+            b.progress = 1;
           }
         }
         return;
