@@ -879,12 +879,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.stroke();
     };
 
-    // 외곽 레일 먼저 그린 뒤 내부 벨트 트랙을 채워 컨베이어 벨트 접합부 굵기와 1:1 일치
+    // 외곽 레일 먼저 그린 뒤 내부 벨트 트랙을 일반 벨트(#d2d4d9)보다 짙은 색으로 채워 구분
     drawRoads(beltW + railW, railStroke);
-    drawRoads(beltW - railW, '#d2d4d9');
+    drawRoads(beltW - railW, '#c2c6d0');
 
-    // 직선 벨트 화살표 (원본 벨트 규격과 동일)
-    ctx.fillStyle = '#c0c2c7';
+    // 직선 벨트 화살표 (짙어진 바닥에 맞춰 대비 유지)
+    ctx.fillStyle = '#aeb3be';
     const step = s / 3;
     const offset = phaseFrac * step;
     const chevW = isSq ? s * 0.095 : s * 0.156;
@@ -937,52 +937,41 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
     }
 
-    // 진한 테두리 하우징: 입·출력 벨트 폭(beltW)은 그대로 열어두고 양측 사이드 바와 중앙 브릿지로 구분
-    const railEdge = beltW / 2 + railW * 0.5;
-    ctx.fillStyle = '#e2e7f0';
+    // 절단기/파쇄기와 차별화된 분배기 전용 파츠:
+    // 좌·우 타일 외곽 상·하단 짧은 코너 꺾쇠 가이드 + 중앙 다이아몬드 로터
     ctx.strokeStyle = frameStroke;
-    ctx.lineWidth = frameLW;
+    ctx.lineWidth = Math.max(1.5, s * 0.04);
+    ctx.lineCap = 'round';
 
-    // 좌·우 외곽 사이드 캡 (벨트 레일 바깥쪽 여백을 감쌈)
-    const sideInner = Math.abs(leftX) + railEdge;
-    const sideOuter = isSq ? s * 0.46 : s * 0.93;
-    const sideH = s * 0.72;
-    if (sideOuter - sideInner > s * 0.04) {
-      for (const sxSign of [-1, 1]) {
-        const rx = sxSign > 0 ? sideInner : -sideOuter;
-        roundRectPath(ctx, rx, -sideH / 2, sideOuter - sideInner, sideH, s * 0.05);
-        ctx.fill();
-        ctx.stroke();
-      }
-    }
-
-    // 상·하단 두 포트 사이 중앙 가드 바
-    const midInner = Math.abs(leftX) - railEdge;
-    if (!isSq && midInner > s * 0.06) {
-      const barH = s * 0.14;
+    const outerX = isSq ? s * 0.44 : s * 0.88;
+    const arm = s * 0.14;
+    for (const sxSign of [-1, 1]) {
       for (const sySign of [-1, 1]) {
-        const ry = sySign > 0 ? s * 0.46 - barH : -s * 0.46;
-        roundRectPath(ctx, -midInner, ry, midInner * 2, barH, s * 0.04);
-        ctx.fill();
+        const gx = sxSign * outerX;
+        const gy = sySign * s * 0.38;
+        ctx.beginPath();
+        ctx.moveTo(gx - sxSign * arm * 0.6, gy);
+        ctx.lineTo(gx, gy);
+        ctx.lineTo(gx, gy - sySign * arm);
         ctx.stroke();
       }
     }
 
     // 중앙 교차 분배 로터 (다이아몬드형 다이버터 + 중앙 축)
-    const hubR = isSq ? s * 0.095 : s * 0.13;
+    const hubR = isSq ? s * 0.095 : s * 0.125;
     ctx.save();
     ctx.rotate(Math.PI / 4);
     roundRectPath(ctx, -hubR, -hubR, hubR * 2, hubR * 2, s * 0.035);
     ctx.fillStyle = '#e2e7f0';
     ctx.fill();
-    ctx.lineWidth = frameLW;
+    ctx.lineWidth = Math.max(1.5, s * 0.038);
     ctx.strokeStyle = frameStroke;
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = frameStroke;
+    ctx.fillStyle = '#64748b';
     ctx.beginPath();
-    ctx.arc(0, 0, isSq ? s * 0.032 : s * 0.042, 0, Math.PI * 2);
+    ctx.arc(0, 0, isSq ? s * 0.03 : s * 0.04, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -1016,7 +1005,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     };
 
     drawCross(beltW + railW, railStroke);
-    drawCross(beltW - railW, '#d2d4d9');
+    drawCross(beltW - railW, '#c2c6d0');
 
     // 화살표: 좌·우·하 -> 중앙 -> 상 (원본 벨트 규격)
     const chevW = s * 0.156;
@@ -1038,12 +1027,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
     // 하 -> 상
     for (let y = s * 0.5 + s / 3; y >= -s * 0.5 - s / 3; y -= s / 3) {
-      drawChev(0, y - off, 0, '#c0c2c7');
+      drawChev(0, y - off, 0, '#aeb3be');
     }
     // 좌 -> 중앙
-    drawChev(-s * 0.34 + off * 0.55, 0, Math.PI / 2, '#c0c2c7');
+    drawChev(-s * 0.34 + off * 0.55, 0, Math.PI / 2, '#aeb3be');
     // 우 -> 중앙
-    drawChev(s * 0.34 - off * 0.55, 0, -Math.PI / 2, '#c0c2c7');
+    drawChev(s * 0.34 - off * 0.55, 0, -Math.PI / 2, '#aeb3be');
     // 상단 출구 강조 쉐브론
     drawChev(0, -s * 0.34, 0, '#475569');
 
@@ -1093,7 +1082,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     };
 
     drawCross(beltW + railW, railStroke);
-    drawCross(beltW - railW, '#d2d4d9');
+    drawCross(beltW - railW, '#c2c6d0');
 
     // 화살표: 하 -> 중앙 -> 좌·상·우 (원본 벨트 규격)
     const chevW = s * 0.156;
@@ -1114,7 +1103,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     };
 
     for (let y = s * 0.5 + s / 3; y >= -s * 0.5 - s / 3; y -= s / 3) {
-      drawChev(0, y - off, 0, '#c0c2c7');
+      drawChev(0, y - off, 0, '#aeb3be');
     }
     // 중앙 -> 좌·우·상 출구 강조 쉐브론
     drawChev(-s * 0.3 - off * 0.55, 0, -Math.PI / 2, '#475569');
