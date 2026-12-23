@@ -1,4 +1,4 @@
-import { ShapezEngine, drawBuildingGraphic } from './shapez-engine.js';
+import { ShapezEngine } from './shapez-engine.js';
 import { getHubGoal } from './shapez-data.js';
 import { drawItemCached } from './shape-code.js';
 
@@ -347,6 +347,36 @@ export class ShapezUnlockModal {
       return;
     }
 
+    if (this.demoType === 'balancer_merger') {
+      const topOutTy = configureTopHub(1.42);
+      m.placeBuildingInternal(0, 1, 'balancer_merger', 0, true);
+      placeHLine(-8, -1, 1, 1);
+      placeLine(0, 7, 2, 0);
+      placeHLine(8, 1, 1, 3);
+      placeLine(0, 0, topOutTy, 0);
+      this.feeders = [
+        { tx: -8, ty: 1, code: 'CuCuCuCu' },
+        { tx: 0, ty: 7, code: 'RuRuRuRu' },
+        { tx: 8, ty: 1, code: 'SuSuSuSu' }
+      ];
+      this.prewarmDemo(3.0);
+      return;
+    }
+
+    if (this.demoType === 'balancer_splitter') {
+      const topOutTy = configureTopHub(1.42);
+      m.placeBuildingInternal(0, 2, 'balancer_splitter', 0, true);
+      placeLine(0, 8, 3, 0);
+      placeLine(0, 1, topOutTy, 0);
+      placeHLine(-1, -3, 2, 3);
+      placeLine(-4, 2, topOutTy, 0);
+      placeHLine(1, 3, 2, 1);
+      placeLine(4, 2, topOutTy, 0);
+      this.feeders = [{ tx: 0, ty: 8, code: 'CuCuCuCu' }];
+      this.prewarmDemo(3.2);
+      return;
+    }
+
     this.hubEdgeY = 0;
     this.feeders = [];
   }
@@ -400,7 +430,7 @@ export class ShapezUnlockModal {
     const w = this.canvas.width;
     const h = this.canvas.height;
 
-    if (this.demoType === 'upgrade' || this.demoType === 'goal' || this.demoType === 'balancer_merger' || this.demoType === 'balancer_splitter') {
+    if (this.demoType === 'upgrade' || this.demoType === 'goal') {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, w, h);
       ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
@@ -416,16 +446,12 @@ export class ShapezUnlockModal {
       }
       ctx.stroke();
 
-      if (this.demoType === 'balancer_merger' || this.demoType === 'balancer_splitter') {
-        drawBuildingGraphic(ctx, this.demoType, w / 2, h / 2, 84, { dir: 0 });
-      } else {
-        const goal = getHubGoal(this.newLevel);
-        drawItemCached(ctx, goal.shape, w / 2, h / 2 - 8, 86);
-        ctx.fillStyle = '#334155';
-        ctx.font = '800 15px Pretendard, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`목표: ${goal.count}개`, w / 2, h / 2 + 64);
-      }
+      const goal = getHubGoal(this.newLevel);
+      drawItemCached(ctx, goal.shape, w / 2, h / 2 - 8, 86);
+      ctx.fillStyle = '#334155';
+      ctx.font = '800 15px Pretendard, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`목표: ${goal.count}개`, w / 2, h / 2 + 64);
       return;
     }
 
