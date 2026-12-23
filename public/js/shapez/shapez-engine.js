@@ -861,16 +861,17 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     }
     ctx.clip();
 
+    const diagY = s * 0.22;
     const drawRoads = (width, color) => {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.lineCap = 'butt';
       ctx.beginPath();
-      // X자 교차 도로
-      ctx.moveTo(leftX, s * 0.42);
-      ctx.lineTo(rightX, -s * 0.42);
-      ctx.moveTo(rightX, s * 0.42);
-      ctx.lineTo(leftX, -s * 0.42);
+      // X자 교차 도로 (입·출력 경계 ±0.5s를 침범하지 않도록 중앙부 ±0.22s 내에서만 교차)
+      ctx.moveTo(leftX, diagY);
+      ctx.lineTo(rightX, -diagY);
+      ctx.moveTo(rightX, diagY);
+      ctx.lineTo(leftX, -diagY);
       // 좌·우 1자 직선 도로
       ctx.moveTo(leftX, s * 0.52);
       ctx.lineTo(leftX, -s * 0.52);
@@ -904,14 +905,14 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     // X자 교차 도로 위 진행 방향 화살표 (phaseFrac에 맞춰 대각선으로 부드럽게 스크롤)
     const diagChevW = chevW * 0.72;
     const diagChevH = chevH * 0.72;
-    const diagAngL2R = Math.atan2(-s * 0.84, rightX - leftX);
-    const diagAngR2L = Math.atan2(-s * 0.84, leftX - rightX);
+    const diagAngL2R = Math.atan2(-diagY * 2, rightX - leftX);
+    const diagAngR2L = Math.atan2(-diagY * 2, leftX - rightX);
     for (let k = -1; k <= 3; k++) {
       const t = (k + phaseFrac) / 3;
       if (t < 0.08 || t > 0.92) continue;
 
       const lx = leftX + (rightX - leftX) * t;
-      const ly = s * 0.42 - s * 0.84 * t;
+      const ly = diagY - diagY * 2 * t;
       ctx.save();
       ctx.translate(lx, ly);
       ctx.rotate(diagAngL2R + Math.PI / 2);
@@ -924,7 +925,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
 
       const rx = rightX + (leftX - rightX) * t;
-      const ry = s * 0.42 - s * 0.84 * t;
+      const ry = diagY - diagY * 2 * t;
       ctx.save();
       ctx.translate(rx, ry);
       ctx.rotate(diagAngR2L + Math.PI / 2);
