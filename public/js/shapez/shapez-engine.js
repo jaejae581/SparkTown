@@ -2236,7 +2236,7 @@ export class ShapezEngine {
       const spacing = this.getBeltSpacing(target);
       const last = target.items[target.items.length - 1];
       if (last && last.progress - initialProgress < spacing) return false;
-      target.items.push({ code, progress: initialProgress });
+      target.items.push({ code, progress: initialProgress, _movedTick: this._simTick || 0 });
       target.fromDir = fromDir;
       return true;
     }
@@ -2410,6 +2410,7 @@ export class ShapezEngine {
 
   update(dt) {
     this.animClock += dt;
+    this._simTick = (this._simTick || 0) + 1;
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
     const extSpeed = 0.4 * getUpgradeMultiplier('extractor', this.upgrades.extractor);
     const procMult = getUpgradeMultiplier('processor', this.upgrades.processor);
@@ -2465,19 +2466,27 @@ export class ShapezEngine {
         const nx = b.tx + DIR_DX[b.dir];
         const ny = b.ty + DIR_DY[b.dir];
         const frontLimit = this.getBeltFrontLimit(nx, ny, getBackDir(b.dir));
+        const step = dt * beltSpeed;
 
         for (let i = 0; i < b.items.length; i++) {
           const it = b.items[i];
+          if (it._movedTick === this._simTick) continue;
+          it._movedTick = this._simTick;
           const maxProg =
             i === 0 ? frontLimit : Math.max(0, b.items[i - 1].progress - spacing);
-          if (it.progress < maxProg) {
-            it.progress = Math.min(maxProg, it.progress + dt * beltSpeed);
+          if (i === 0 && frontLimit >= 1.0) {
+            it.progress += step;
+          } else if (it.progress < maxProg) {
+            it.progress = Math.min(maxProg, it.progress + step);
           }
         }
         const front = b.items[0];
         if (front && front.progress >= 1.0) {
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), front.code)) {
+          const overflow = Math.min(0.25, front.progress - 1.0);
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), front.code, overflow)) {
             b.items.shift();
+          } else {
+            front.progress = 1.0;
           }
         }
         return;
@@ -2619,13 +2628,16 @@ export class ShapezEngine {
 
       if (b.type === 'balancer_merger') {
         if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        b.progress += dt * beltSpeed;
         if (b.progress >= 1) {
           const nx = b.tx + DIR_DX[b.dir];
           const ny = b.ty + DIR_DY[b.dir];
-          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
+          const overflow = Math.min(0.25, b.progress - 1);
+          if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, overflow)) {
             b.item = null;
             b.progress = 0;
+          } else {
+            b.progress = 1;
           }
         }
         return;
@@ -2633,20 +2645,24 @@ export class ShapezEngine {
 
       if (b.type === 'balancer_splitter') {
         if (!b.item) return;
-        b.progress = Math.min(1, b.progress + dt * beltSpeed);
+        b.progress += dt * beltSpeed;
         if (b.progress >= 1) {
           const dirs = [b.dir, getLeftDir(b.dir), getRightDir(b.dir)];
+          const overflow = Math.min(0.25, b.progress - 1);
+          let pushed = false;
           for (let i = 0; i < 3; i++) {
             const outDir = dirs[(b.toggle + i) % 3];
             const nx = b.tx + DIR_DX[outDir];
             const ny = b.ty + DIR_DY[outDir];
-            if (this.tryPushItem(nx, ny, getBackDir(outDir), b.item, 0)) {
+            if (this.tryPushItem(nx, ny, getBackDir(outDir), b.item, overflow)) {
               b.item = null;
               b.progress = 0;
               b.toggle = (b.toggle + i + 1) % 3;
+              pushed = true;
               break;
             }
           }
+          if (!pushed) b.progress = 1;
         }
         return;
       }
