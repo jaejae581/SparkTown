@@ -1282,7 +1282,16 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         const sc = 1 - 0.40 * depthT;
         const cw = s * 0.156 * sc;
         const ch = s * 0.078 * sc;
-        ctx.fillStyle = ghostColor || (depthT > 0.25 ? `rgba(226, 232, 240, ${0.46 - 0.12 * depthT})` : chevCol);
+        if (ghostColor) {
+          ctx.fillStyle = ghostColor;
+        } else {
+          // 지상(#b8bcc6)에서 지하 동굴 깊이(depthT=1)로 갈수록 채도·명도가 낮아지고 투명해지며 어둠 속으로 스며듦
+          const r = Math.round(184 + (100 - 184) * depthT);
+          const g = Math.round(188 + (116 - 188) * depthT);
+          const b = Math.round(198 + (139 - 198) * depthT);
+          const a = 0.95 - 0.68 * depthT;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${a.toFixed(2)})`;
+        }
         ctx.beginPath();
         ctx.moveTo(-cw, py + ch);
         ctx.lineTo(0, py - ch);
