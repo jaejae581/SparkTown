@@ -1171,44 +1171,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     return;
   }
 
-  // 일반 기계 공통 둥근 사각형 외곽
-  const w = s * 0.82;
-  const h = s * 0.82;
-  roundRectPath(ctx, -w / 2, -h / 2, w, h, s * 0.14);
-  ctx.fillStyle = '#1e2745';
-  ctx.fill();
-  ctx.lineWidth = Math.max(2, s * 0.07);
-  ctx.strokeStyle = selected ? '#ffd166' : ghostColor || '#0c1020';
-  ctx.stroke();
-
-  // 내부 심볼
-  ctx.strokeStyle = '#e2e8f0';
-  ctx.fillStyle = '#e2e8f0';
-  ctx.lineWidth = Math.max(1.8, s * 0.065);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (type === 'rotator') {
-    ctx.strokeStyle = '#2dd4bf';
-    ctx.beginPath();
-    ctx.arc(0, 0, s * 0.22, -Math.PI * 0.65, Math.PI * 0.85);
-    ctx.stroke();
-    const ax = s * 0.22 * Math.cos(Math.PI * 0.85);
-    const ay = s * 0.22 * Math.sin(Math.PI * 0.85);
-    ctx.beginPath();
-    ctx.moveTo(ax - s * 0.08, ay - s * 0.08);
-    ctx.lineTo(ax, ay);
-    ctx.lineTo(ax + s * 0.09, ay - s * 0.05);
-    ctx.stroke();
-  } else if (type === 'balancer') {
-    ctx.strokeStyle = '#ffd166';
-    ctx.beginPath();
-    ctx.moveTo(0, h * 0.28);
-    ctx.lineTo(0, -h * 0.26);
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w * 0.26, 0);
-    ctx.stroke();
-  } else if (type === 'tunnel' || type === 'tunnel_entry' || type === 'tunnel_exit') {
+  if (type === 'tunnel' || type === 'tunnel_entry' || type === 'tunnel_exit') {
     const isExit = type === 'tunnel_exit';
     const layer = opts.layer || 'full'; // 'base' | 'hood' | 'full'
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#475569');
@@ -1226,13 +1189,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const pitLen = s * 0.46;
 
     ctx.save();
-    if (isExit) {
-      // 출구는 입구와 정반대 방향(+y가 지하 구멍, -y가 지상 벨트 출구)이므로 180도 개념 대신 좌표 대칭으로 명확히 구분
-    }
 
     // 1. BASE LAYER: 지상 벨트 슈트 + 지하 경사 구멍 + 좌·우 금속 측벽
     if (layer === 'base' || layer === 'full') {
-      // 지상 벨트 슈트 (입구: 뒤쪽 +y에서 진입 / 출구: 앞쪽 -y로 배출)
       const chuteY0 = isExit ? -hh : -s * 0.04;
       const chuteH = hh + s * 0.04;
       ctx.fillStyle = beltFill;
@@ -1284,7 +1243,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.lineWidth = Math.max(1.4, s * 0.032);
       ctx.stroke();
 
-      // 지하 구멍 내부 깊이감 가이드 (사다리꼴 경사선 + 은은한 진행 화살표)
+      // 지하 구멍 내부 깊이감 가이드 (사다리꼴 경사선)
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
       ctx.lineWidth = Math.max(1, s * 0.02);
       ctx.beginPath();
@@ -1322,7 +1281,6 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       const archH = s * 0.28;
       const archW = wallOuter * 2;
 
-      // 아치 본체 (가운데 관측창을 비운 브릿지 + 양쪽 기둥)
       ctx.fillStyle = metalFill;
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = Math.max(1.6, s * 0.04);
@@ -1330,7 +1288,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.fill();
       ctx.stroke();
 
-      // 아치 상단 반투명 관측창 (내부 구멍과 물품이 은은하게 비쳐 보임)
+      // 아치 상단 반투명 관측창
       const winW = tw * 0.72;
       const winH = archH * 0.54;
       const winY = archY + (archH - winH) / 2;
@@ -1347,7 +1305,6 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       const markerY = isExit ? archY - s * 0.04 : archY + archH + s * 0.04;
       const mW = s * 0.16;
       const mH = s * 0.085;
-      // 방향 지시 삼각 화살표 (항상 진행 방향 -y를 가리키되 입구는 터널 안쪽, 출구는 바깥쪽 배치)
       ctx.beginPath();
       ctx.moveTo(0, markerY - mH);
       ctx.lineTo(mW, markerY + mH * 0.5);
@@ -1371,6 +1328,44 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.restore();
     return;
   }
+
+  // 일반 기계 공통 둥근 사각형 외곽
+  const w = s * 0.82;
+  const h = s * 0.82;
+  roundRectPath(ctx, -w / 2, -h / 2, w, h, s * 0.14);
+  ctx.fillStyle = '#1e2745';
+  ctx.fill();
+  ctx.lineWidth = Math.max(2, s * 0.07);
+  ctx.strokeStyle = selected ? '#ffd166' : ghostColor || '#0c1020';
+  ctx.stroke();
+
+  // 내부 심볼
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.lineWidth = Math.max(1.8, s * 0.065);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (type === 'rotator') {
+    ctx.strokeStyle = '#2dd4bf';
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.22, -Math.PI * 0.65, Math.PI * 0.85);
+    ctx.stroke();
+    const ax = s * 0.22 * Math.cos(Math.PI * 0.85);
+    const ay = s * 0.22 * Math.sin(Math.PI * 0.85);
+    ctx.beginPath();
+    ctx.moveTo(ax - s * 0.08, ay - s * 0.08);
+    ctx.lineTo(ax, ay);
+    ctx.lineTo(ax + s * 0.09, ay - s * 0.05);
+    ctx.stroke();
+  } else if (type === 'balancer') {
+    ctx.strokeStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.28);
+    ctx.lineTo(0, -h * 0.26);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w * 0.26, 0);
+    ctx.stroke();
   } else if (type === 'trash') {
     // Shapez 폐기통(소각로) 아이콘: 철거 도구(X)와 구분되는 휴지통 형태
     ctx.strokeStyle = '#ef476f';
