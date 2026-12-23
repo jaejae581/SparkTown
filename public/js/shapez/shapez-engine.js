@@ -2060,6 +2060,7 @@ export class ShapezEngine {
         type,
         dir,
         tunnelKind: type === 'tunnel' ? tunnelKind : undefined,
+        tunnelItems: type === 'tunnel' ? [] : undefined,
         item: null,
         items: type === 'belt' ? [] : null,
         progress: 0,
@@ -2253,11 +2254,14 @@ export class ShapezEngine {
     if (target.type === 'tunnel') {
       if (target.tunnelKind === 'exit') return false;
       if (fromDir !== getBackDir(target.dir)) return false;
-      if (target.item) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
-      target.item = code;
-      target.progress = 0;
-      target.fromDir = fromDir;
+      if (!target.tunnelItems) target.tunnelItems = [];
+      const last = target.tunnelItems[target.tunnelItems.length - 1];
+      if (last && last.progress - initialProgress < BELT_ITEM_SPACING) return false;
+      target.tunnelItems.push({
+        code,
+        progress: initialProgress,
+        _movedTick: this._simTick || 0
+      });
       return true;
     }
 
@@ -2578,23 +2582,48 @@ export class ShapezEngine {
       }
 
       if (b.type === 'tunnel') {
-        if (b.tunnelKind === 'exit' || !b.item) return;
-        b.progress += dt * beltSpeed;
-        if (b.progress >= 1) {
-          const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
-          if (mate) {
-            const outX = mate.tx + DIR_DX[b.dir];
-            const outY = mate.ty + DIR_DY[b.dir];
-            const overflow = Math.min(0.2, b.progress - 1);
-            const initProg = -BELT_ITEM_SIZE_RATIO * 0.5 + overflow;
-            if (this.tryPushItem(outX, outY, getBackDir(b.dir), b.item, initProg)) {
-              b.item = null;
-              b.progress = 0;
-            } else {
-              b.progress = 1;
-            }
+        if (b.tunnelKind === 'exit') return;
+        if (!b.tunnelItems) b.tunnelItems = [];
+        if (b.tunnelItems.length === 0) return;
+
+        const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
+        const span = mate ? Math.abs(mate.tx - b.tx) + Math.abs(mate.ty - b.ty) : 0;
+        const totalSpan = mate ? span + 0.76 : 0.72;
+        const step = dt * beltSpeed;
+
+        let exitOpen = false;
+        if (mate) {
+          const outX = mate.tx + DIR_DX[b.dir];
+          const outY = mate.ty + DIR_DY[b.dir];
+          const outLim = this.getBeltFrontLimit(outX, outY, getBackDir(b.dir));
+          exitOpen = outLim >= 1.0;
+        }
+
+        for (let i = 0; i < b.tunnelItems.length; i++) {
+          const it = b.tunnelItems[i];
+          if (it._movedTick === this._simTick) continue;
+          it._movedTick = this._simTick;
+          const maxProg =
+            i === 0
+              ? totalSpan
+              : Math.max(0, b.tunnelItems[i - 1].progress - BELT_ITEM_SPACING);
+          if (i === 0 && mate && exitOpen) {
+            it.progress += step;
+          } else if (it.progress < maxProg) {
+            it.progress = Math.min(maxProg, it.progress + step);
+          }
+        }
+
+        const front = b.tunnelItems[0];
+        if (mate && front && front.progress >= totalSpan) {
+          const outX = mate.tx + DIR_DX[b.dir];
+          const outY = mate.ty + DIR_DY[b.dir];
+          const overflow = Math.min(0.2, front.progress - totalSpan);
+          const initProg = -BELT_ITEM_SIZE_RATIO * 0.5 + overflow;
+          if (this.tryPushItem(outX, outY, getBackDir(b.dir), front.code, initProg)) {
+            b.tunnelItems.shift();
           } else {
-            b.progress = 1;
+            front.progress = totalSpan;
           }
         }
         return;
@@ -3872,6 +3901,9 @@ export class ShapezEngine {
       }
     }
 
+    // 3.5. 지하 터널 통로 & 지하 이동 물품 렌더링 (지상 벨트·건물 아래 레이어)
+    this.drawTunnelUndergroundPass(ctx, toScreenX, toScreenY, tilePx, minTx, maxTx, minTy, maxTy);
+
     // 4. 건물 렌더링 (벨트/슈트 전체 먼저 → 회전기·파쇄기 바닥 전체 → 아이템 순서로 그려 설치/삭제 순서 무관하게 겹침 방지)
     this.buildings.forEach((b) => {
       if (b.isSecondary) return;
@@ -4481,10 +4513,16 @@ export class ShapezEngine {
       const hasLaneItem = next.isSecondary ? main.secItem : main.item;
       return hasLaneItem ? 0.74 : 1.0;
     }
+    if (main.type === 'tunnel') {
+      const last = main.tunnelItems?.[main.tunnelItems.length - 1];
+      if (last && last.progress < BELT_ITEM_SPACING) {
+        return Math.max(0, 1.0 - (BELT_ITEM_SPACING - last.progress));
+      }
+      return 1.0;
+    }
     if (
       main.type === 'balancer_merger' ||
       main.type === 'balancer_splitter' ||
-      main.type === 'tunnel' ||
       main.type === 'half_destroyer' ||
       main.type === 'rotator' ||
       main.type === 'rotator_ccw' ||
@@ -4620,6 +4658,116 @@ export class ShapezEngine {
       return 0;
     }
     return tilePx * 0.28;
+  }
+
+  // 지하 터널 도로 및 지하 배송 물품(롤러코스터 깊이 축소·확대 효과) 렌더링
+  drawTunnelUndergroundPass(ctx, toScreenX, toScreenY, tilePx, minTx, maxTx, minTy, maxTy) {
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+
+    this.buildings.forEach((b) => {
+      if (b.isSecondary || b.type !== 'tunnel' || b.tunnelKind === 'exit') return;
+      const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
+      if (!mate) return;
+
+      const minX = Math.min(b.tx, mate.tx);
+      const maxX = Math.max(b.tx, mate.tx);
+      const minY = Math.min(b.ty, mate.ty);
+      const maxY = Math.max(b.ty, mate.ty);
+      if (maxX < minTx - 1 || minX > maxTx + 1 || maxY < minTy - 1 || minY > maxTy + 1) return;
+
+      const span = Math.abs(mate.tx - b.tx) + Math.abs(mate.ty - b.ty);
+      const ramp = Math.min(0.9, span * 0.45);
+      // 입구 중심(0) -> 출구 중심(span) 기준 깊이(0=지상, 1=지하 최대 깊이)
+      const getDepth = (u) => {
+        if (u <= 0 || u >= span) return 0;
+        if (u < ramp) return 0.5 - 0.5 * Math.cos((Math.PI * u) / ramp);
+        if (u > span - ramp) return 0.5 - 0.5 * Math.cos((Math.PI * (span - u)) / ramp);
+        return 1;
+      };
+
+      const entryCx = toScreenX(b.tx) + tilePx / 2;
+      const entryCy = toScreenY(b.ty) + tilePx / 2;
+      const rad = (b.dir * Math.PI) / 2;
+
+      ctx.save();
+      ctx.translate(entryCx, entryCy);
+      ctx.rotate(rad);
+
+      // 1) 롤러코스터 원근감 있는 지하 터널 통로 (입구에서 좁아지고 지하에서 유지되다 출구에서 넓어짐)
+      const segs = Math.max(12, span * 6);
+      const baseHalfW = tilePx * 0.28;
+      const leftPts = [];
+      const rightPts = [];
+      for (let i = 0; i <= segs; i++) {
+        const u = (i / segs) * span;
+        const d = getDepth(u);
+        const hw = baseHalfW * (1 - 0.28 * d);
+        const y = -u * tilePx;
+        leftPts.push([-hw, y]);
+        rightPts.push([hw, y]);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+      for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+      for (let i = rightPts.length - 1; i >= 0; i--) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.14)';
+      ctx.fill();
+
+      // 지하 터널 양측 점선 레일 가이드
+      ctx.save();
+      ctx.strokeStyle = 'rgba(71, 85, 105, 0.30)';
+      ctx.lineWidth = Math.max(1.2, tilePx * 0.022);
+      ctx.setLineDash([tilePx * 0.1, tilePx * 0.08]);
+      ctx.beginPath();
+      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+      for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+      ctx.moveTo(rightPts[0][0], rightPts[0][1]);
+      for (let i = 1; i < rightPts.length; i++) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+      ctx.stroke();
+      ctx.restore();
+
+      // 지하 통로 위 벨트 속도로 흐르는 은은한 쉐브론 화살표
+      const step = tilePx / 3;
+      const offset = phaseFrac * step;
+      for (let k = 0; k <= span * 3 + 1; k++) {
+        const u = (k * step - offset) / tilePx;
+        if (u < 0.22 || u > span - 0.22) continue;
+        const d = getDepth(u);
+        const sc = 1 - 0.28 * d;
+        const cw = tilePx * 0.13 * sc;
+        const ch = tilePx * 0.065 * sc;
+        const py = -u * tilePx;
+        ctx.fillStyle = `rgba(71, 85, 105, ${0.18 + 0.1 * (1 - d)})`;
+        ctx.beginPath();
+        ctx.moveTo(-cw, py + ch);
+        ctx.lineTo(0, py - ch);
+        ctx.lineTo(cw, py + ch);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 2) 지하 터널을 통과 중인 물품들 (깊이에 따라 축소·희미해졌다가 출구에서 확대·선명해짐)
+      if (b.tunnelItems && b.tunnelItems.length > 0) {
+        for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
+          const it = b.tunnelItems[i];
+          const u = it.progress - 0.5;
+          if (u < -0.25 || u > span + 0.25) continue;
+          const d = getDepth(u);
+          const itemScale = 1 - 0.30 * d;
+          const itemAlpha = 0.85 - 0.52 * d;
+          const py = -u * tilePx;
+          ctx.save();
+          ctx.globalAlpha *= itemAlpha;
+          drawItemCached(ctx, it.code, 0, py, tilePx * BELT_ITEM_SIZE_RATIO * itemScale);
+          ctx.restore();
+        }
+      }
+
+      ctx.restore();
+    });
   }
 
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
