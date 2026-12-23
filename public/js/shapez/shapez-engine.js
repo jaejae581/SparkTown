@@ -116,9 +116,6 @@ const SPRITE_BUILDINGS = new Set([
   'belt_left',
   'belt_right',
   'cutter',
-  'tunnel',
-  'tunnel_entry',
-  'tunnel_exit',
   'painter',
   'painter_mirrored',
   'mixer',
@@ -1211,19 +1208,169 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.moveTo(0, 0);
     ctx.lineTo(w * 0.26, 0);
     ctx.stroke();
-  } else if (type === 'tunnel') {
-    ctx.fillStyle = '#0c1020';
-    ctx.beginPath();
-    ctx.arc(0, h * 0.1, s * 0.24, Math.PI, 0);
-    ctx.lineTo(s * 0.24, h * 0.28);
-    ctx.lineTo(-s * 0.24, h * 0.28);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#c084fc';
-    ctx.beginPath();
-    ctx.moveTo(0, -h * 0.12);
-    ctx.lineTo(0, -h * 0.34);
-    ctx.stroke();
+  } else if (type === 'tunnel' || type === 'tunnel_entry' || type === 'tunnel_exit') {
+    const isExit = type === 'tunnel_exit';
+    const layer = opts.layer || 'full'; // 'base' | 'hood' | 'full'
+    const strokeCol = ghostColor || (selected ? '#f59e0b' : '#475569');
+    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    const railCol = ghostColor || '#91949e';
+    const chevCol = ghostColor || '#b8bcc6';
+    const phaseFrac = opts.phaseFrac !== undefined && opts.phaseFrac !== null ? opts.phaseFrac : 0;
+
+    const tw = s * 0.56;
+    const halfTw = tw / 2;
+    const hh = s * 0.5;
+    const wallOuter = s * 0.44;
+    const wallInner = halfTw + s * 0.015;
+    const pitLen = s * 0.46;
+
+    ctx.save();
+    if (isExit) {
+      // 출구는 입구와 정반대 방향(+y가 지하 구멍, -y가 지상 벨트 출구)이므로 180도 개념 대신 좌표 대칭으로 명확히 구분
+    }
+
+    // 1. BASE LAYER: 지상 벨트 슈트 + 지하 경사 구멍 + 좌·우 금속 측벽
+    if (layer === 'base' || layer === 'full') {
+      // 지상 벨트 슈트 (입구: 뒤쪽 +y에서 진입 / 출구: 앞쪽 -y로 배출)
+      const chuteY0 = isExit ? -hh : -s * 0.04;
+      const chuteH = hh + s * 0.04;
+      ctx.fillStyle = beltFill;
+      ctx.fillRect(-halfTw, chuteY0, tw, chuteH);
+      ctx.strokeStyle = railCol;
+      ctx.lineWidth = Math.max(1.3, s * 0.026);
+      ctx.beginPath();
+      ctx.moveTo(-halfTw, chuteY0);
+      ctx.lineTo(-halfTw, chuteY0 + chuteH);
+      ctx.moveTo(halfTw, chuteY0);
+      ctx.lineTo(halfTw, chuteY0 + chuteH);
+      ctx.stroke();
+
+      // 슈트 위 흐르는 화살표
+      const step = s / 3;
+      const offset = phaseFrac * step;
+      const cw = s * 0.145;
+      const ch = s * 0.072;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-halfTw, chuteY0, tw, chuteH);
+      ctx.clip();
+      ctx.fillStyle = chevCol;
+      for (let y = hh + step; y >= -hh - step; y -= step) {
+        const py = y - offset;
+        ctx.beginPath();
+        ctx.moveTo(-cw, py + ch);
+        ctx.lineTo(0, py - ch);
+        ctx.lineTo(cw, py + ch);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 지하로 이어지는 어두운 터널 구멍 (입구: 앞쪽 -y / 출구: 뒤쪽 +y)
+      const pitY0 = isExit ? s * 0.02 : -s * 0.44;
+      const pitGrad = ctx.createLinearGradient(0, pitY0, 0, pitY0 + pitLen);
+      if (isExit) {
+        pitGrad.addColorStop(0, ghostColor ? 'rgba(51, 65, 85, 0.35)' : '#334155');
+        pitGrad.addColorStop(1, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#0f172a');
+      } else {
+        pitGrad.addColorStop(0, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#0f172a');
+        pitGrad.addColorStop(1, ghostColor ? 'rgba(51, 65, 85, 0.35)' : '#334155');
+      }
+      roundRectPath(ctx, -halfTw * 0.96, pitY0, tw * 0.96, pitLen, s * 0.06);
+      ctx.fillStyle = pitGrad;
+      ctx.fill();
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.4, s * 0.032);
+      ctx.stroke();
+
+      // 지하 구멍 내부 깊이감 가이드 (사다리꼴 경사선 + 은은한 진행 화살표)
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = Math.max(1, s * 0.02);
+      ctx.beginPath();
+      if (isExit) {
+        ctx.moveTo(-halfTw * 0.65, pitY0 + pitLen - s * 0.04);
+        ctx.lineTo(-halfTw * 0.88, pitY0 + s * 0.04);
+        ctx.moveTo(halfTw * 0.65, pitY0 + pitLen - s * 0.04);
+        ctx.lineTo(halfTw * 0.88, pitY0 + s * 0.04);
+      } else {
+        ctx.moveTo(-halfTw * 0.88, pitY0 + pitLen - s * 0.04);
+        ctx.lineTo(-halfTw * 0.65, pitY0 + s * 0.04);
+        ctx.moveTo(halfTw * 0.88, pitY0 + pitLen - s * 0.04);
+        ctx.lineTo(halfTw * 0.65, pitY0 + s * 0.04);
+      }
+      ctx.stroke();
+
+      // 좌·우 금속 측벽 프레임
+      ctx.fillStyle = metalFill;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.5, s * 0.036);
+      const wallY = -s * 0.44;
+      const wallH = s * 0.88;
+      const wallW = wallOuter - wallInner;
+      for (const sign of [-1, 1]) {
+        const wx = sign > 0 ? wallInner : -wallOuter;
+        roundRectPath(ctx, wx, wallY, wallW, wallH, s * 0.04);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 2. HOOD LAYER: 아치형 터널 지붕 (투명 관측창을 두어 내부를 통과하는 도형이 보임)
+    if (layer === 'hood' || layer === 'full') {
+      const archY = isExit ? s * 0.02 : -s * 0.30;
+      const archH = s * 0.28;
+      const archW = wallOuter * 2;
+
+      // 아치 본체 (가운데 관측창을 비운 브릿지 + 양쪽 기둥)
+      ctx.fillStyle = metalFill;
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.6, s * 0.04);
+      roundRectPath(ctx, -wallOuter, archY, archW, archH, s * 0.06);
+      ctx.fill();
+      ctx.stroke();
+
+      // 아치 상단 반투명 관측창 (내부 구멍과 물품이 은은하게 비쳐 보임)
+      const winW = tw * 0.72;
+      const winH = archH * 0.54;
+      const winY = archY + (archH - winH) / 2;
+      roundRectPath(ctx, -winW / 2, winY, winW, winH, s * 0.035);
+      ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.2)' : 'rgba(15, 23, 42, 0.52)';
+      ctx.fill();
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.1, s * 0.024);
+      ctx.stroke();
+
+      // 입구(스카이 블루 진입 화살표) vs 출구(에메랄드 배출 화살표) 직관적 마커
+      const accent = ghostColor || (isExit ? '#10b981' : '#38bdf8');
+      ctx.fillStyle = accent;
+      const markerY = isExit ? archY - s * 0.04 : archY + archH + s * 0.04;
+      const mW = s * 0.16;
+      const mH = s * 0.085;
+      // 방향 지시 삼각 화살표 (항상 진행 방향 -y를 가리키되 입구는 터널 안쪽, 출구는 바깥쪽 배치)
+      ctx.beginPath();
+      ctx.moveTo(0, markerY - mH);
+      ctx.lineTo(mW, markerY + mH * 0.5);
+      ctx.lineTo(-mW, markerY + mH * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, s * 0.022);
+      ctx.stroke();
+
+      // 지붕 좌·우 리벳 볼트
+      ctx.fillStyle = strokeCol;
+      for (const bx of [-wallOuter + s * 0.075, wallOuter - s * 0.075]) {
+        ctx.beginPath();
+        ctx.arc(bx, archY + archH / 2, s * 0.026, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
   } else if (type === 'trash') {
     // Shapez 폐기통(소각로) 아이콘: 철거 도구(X)와 구분되는 휴지통 형태
     ctx.strokeStyle = '#ef476f';
@@ -3927,6 +4074,8 @@ export class ShapezEngine {
         this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'extractor') {
         this.drawExtractorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'tunnel') {
+        this.drawTunnelBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       }
     });
 
@@ -3966,11 +4115,41 @@ export class ShapezEngine {
           drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
         }
       } else if (b.type === 'tunnel' && b.tunnelKind !== 'exit' && b.tunnelItems && b.tunnelItems.length > 0) {
-        // 터널 입구(0 <= progress < 0.5)로 진입 중인 물품은 벨트 위·터널 지붕 아래에서 머리부터 스윽 들어가도록 표시
+        const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
+        const span = mate ? Math.abs(mate.tx - b.tx) + Math.abs(mate.ty - b.ty) : 0;
         for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
           const it = b.tunnelItems[i];
-          if (it.progress < 0.5) {
-            drawItemOnTile(b, it.code, it.progress, 'straight');
+          const u = it.progress - 0.5;
+          if (u < 0.25) {
+            // 터널 입구 진입 & 지하 하강 구간 (0 <= progress < 0.75)
+            const sink = Math.max(0, u / 0.25);
+            const scale = 1 - 0.18 * sink;
+            const alpha = 1 - 0.28 * sink;
+            const sx = toScreenX(b.tx);
+            const sy = toScreenY(b.ty);
+            const rad = (b.dir * Math.PI) / 2;
+            const ly = (0.5 - it.progress) * tilePx;
+            const ix = sx + tilePx / 2 - ly * Math.sin(rad);
+            const iy = sy + tilePx / 2 + ly * Math.cos(rad);
+            ctx.save();
+            ctx.globalAlpha *= alpha;
+            drawItemCached(ctx, it.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO * scale);
+            ctx.restore();
+          } else if (mate && u > span - 0.25) {
+            // 터널 출구 상승 & 벨트 배출 구간 (span - 0.25 < u)
+            const rise = Math.min(1, (u - (span - 0.25)) / 0.35);
+            const scale = 0.82 + 0.18 * rise;
+            const alpha = 0.72 + 0.28 * rise;
+            const sx = toScreenX(mate.tx);
+            const sy = toScreenY(mate.ty);
+            const rad = (b.dir * Math.PI) / 2;
+            const ly = -(u - span) * tilePx;
+            const ix = sx + tilePx / 2 - ly * Math.sin(rad);
+            const iy = sy + tilePx / 2 + ly * Math.cos(rad);
+            ctx.save();
+            ctx.globalAlpha *= alpha;
+            drawItemCached(ctx, it.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO * scale);
+            ctx.restore();
           }
         }
       }
@@ -4640,6 +4819,7 @@ export class ShapezEngine {
       !nb ||
       nb.type === 'belt' ||
       nb.type === 'extractor' ||
+      nb.type === 'tunnel' ||
       nb.type === 'balancer' ||
       nb.type === 'balancer_merger' ||
       nb.type === 'balancer_splitter'
@@ -4656,9 +4836,10 @@ export class ShapezEngine {
     const nb = this.buildings.get(keyOf(nx, ny));
     if (!nb || nb.type === 'belt') return 0;
     if (!this.hasFeederFrom(tx, ty, fromDir)) return 0;
-    // 추출기·분배기류는 자체 트랙/슈트가 타일 경계(-0.5)까지 뻗어 있으므로 별도 연장 불필요
+    // 추출기·터널·분배기류는 자체 트랙/슈트가 타일 경계(-0.5)까지 뻗어 있으므로 별도 연장 불필요
     if (
       nb.type === 'extractor' ||
+      nb.type === 'tunnel' ||
       nb.type === 'balancer' ||
       nb.type === 'balancer_merger' ||
       nb.type === 'balancer_splitter'
@@ -4762,7 +4943,7 @@ export class ShapezEngine {
         for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
           const it = b.tunnelItems[i];
           const u = it.progress - 0.5;
-          if (u < 0 || u > span + 0.25) continue;
+          if (u < 0.25 || u > span - 0.25) continue;
           const d = getDepth(u);
           const itemScale = 1 - 0.30 * d;
           const itemAlpha = 0.85 - 0.52 * d;
@@ -5049,6 +5230,19 @@ export class ShapezEngine {
         phaseFrac
       });
     }
+  }
+
+  drawTunnelBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const spriteType = b.tunnelKind === 'exit' ? 'tunnel_exit' : 'tunnel_entry';
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    drawBuildingGraphic(ctx, spriteType, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+      dir: b.dir,
+      selected: isSelected,
+      phaseFrac,
+      layer: 'base'
+    });
   }
 
   drawExtractorBase(ctx, b, sx, sy, tilePx) {
@@ -5502,7 +5696,8 @@ export class ShapezEngine {
 
     drawBuildingGraphic(ctx, spriteType, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
-      selected: isSelected
+      selected: isSelected,
+      layer: b.type === 'tunnel' ? 'hood' : 'full'
     });
     if (b.type === 'reader' && b.rate > 0) {
       ctx.save();
