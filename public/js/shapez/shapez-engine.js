@@ -848,7 +848,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const beltW = isSq ? s * 0.34 : s * 0.56;
     const railW = Math.max(1.4, s * 0.026);
     const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
-    const railStroke = selected ? '#ffd166' : ghostColor || '#91949e';
+    const railStroke = selected ? '#ffd166' : ghostColor || '#5b6478';
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    const frameLW = Math.max(1.8, s * 0.042);
 
     ctx.save();
     ctx.beginPath();
@@ -877,7 +879,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.stroke();
     };
 
-    // 외곽 레일 먼저 그린 뒤 내부 벨트 트랙을 채워 교차 부위가 매끄럽게 연결
+    // 외곽 레일 먼저 그린 뒤 내부 벨트 트랙을 채워 컨베이어 벨트 접합부 굵기와 1:1 일치
     drawRoads(beltW + railW, railStroke);
     drawRoads(beltW - railW, '#d2d4d9');
 
@@ -935,44 +937,52 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
     }
 
-    // 3) 절단기/파쇄기와 차별화된 분배기 전용 파츠:
-    //    - 좌·우 벨트 사이 중앙 X교차부에 슬림 다이버터 허브 + 4방향 분기 레일 캡
-    //    - 양쪽 출입구는 세로 바 대신 짧은 코너 꺾쇠 가이드만 배치
-    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    // 진한 테두리 하우징: 입·출력 벨트 폭(beltW)은 그대로 열어두고 양측 사이드 바와 중앙 브릿지로 구분
+    const railEdge = beltW / 2 + railW * 0.5;
+    ctx.fillStyle = '#e2e7f0';
     ctx.strokeStyle = frameStroke;
-    ctx.lineWidth = Math.max(1.5, s * 0.04);
-    ctx.lineCap = 'round';
+    ctx.lineWidth = frameLW;
 
-    // 좌·우 타일 외곽 상·하단 짧은 가이드 꺾쇠
-    const outerX = isSq ? s * 0.44 : s * 0.88;
-    const arm = s * 0.14;
-    for (const sxSign of [-1, 1]) {
+    // 좌·우 외곽 사이드 캡 (벨트 레일 바깥쪽 여백을 감쌈)
+    const sideInner = Math.abs(leftX) + railEdge;
+    const sideOuter = isSq ? s * 0.46 : s * 0.93;
+    const sideH = s * 0.72;
+    if (sideOuter - sideInner > s * 0.04) {
+      for (const sxSign of [-1, 1]) {
+        const rx = sxSign > 0 ? sideInner : -sideOuter;
+        roundRectPath(ctx, rx, -sideH / 2, sideOuter - sideInner, sideH, s * 0.05);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 상·하단 두 포트 사이 중앙 가드 바
+    const midInner = Math.abs(leftX) - railEdge;
+    if (!isSq && midInner > s * 0.06) {
+      const barH = s * 0.14;
       for (const sySign of [-1, 1]) {
-        const gx = sxSign * outerX;
-        const gy = sySign * s * 0.38;
-        ctx.beginPath();
-        ctx.moveTo(gx - sxSign * arm * 0.6, gy);
-        ctx.lineTo(gx, gy);
-        ctx.lineTo(gx, gy - sySign * arm);
+        const ry = sySign > 0 ? s * 0.46 - barH : -s * 0.46;
+        roundRectPath(ctx, -midInner, ry, midInner * 2, barH, s * 0.04);
+        ctx.fill();
         ctx.stroke();
       }
     }
 
     // 중앙 교차 분배 로터 (다이아몬드형 다이버터 + 중앙 축)
-    const hubR = isSq ? s * 0.095 : s * 0.125;
+    const hubR = isSq ? s * 0.095 : s * 0.13;
     ctx.save();
     ctx.rotate(Math.PI / 4);
     roundRectPath(ctx, -hubR, -hubR, hubR * 2, hubR * 2, s * 0.035);
     ctx.fillStyle = '#e2e7f0';
     ctx.fill();
-    ctx.lineWidth = Math.max(1.5, s * 0.038);
+    ctx.lineWidth = frameLW;
     ctx.strokeStyle = frameStroke;
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = '#64748b';
+    ctx.fillStyle = frameStroke;
     ctx.beginPath();
-    ctx.arc(0, 0, isSq ? s * 0.03 : s * 0.04, 0, Math.PI * 2);
+    ctx.arc(0, 0, isSq ? s * 0.032 : s * 0.042, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -984,7 +994,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const beltW = s * 0.56;
     const railW = Math.max(1.4, s * 0.026);
     const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
-    const railStroke = selected ? '#ffd166' : ghostColor || '#91949e';
+    const railStroke = selected ? '#ffd166' : ghostColor || '#5b6478';
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    const frameLW = Math.max(1.8, s * 0.042);
 
     ctx.save();
     ctx.beginPath();
@@ -1033,18 +1045,18 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     // 우 -> 중앙
     drawChev(s * 0.34 - off * 0.55, 0, -Math.PI / 2, '#c0c2c7');
     // 상단 출구 강조 쉐브론
-    drawChev(0, -s * 0.34, 0, '#64748b');
+    drawChev(0, -s * 0.34, 0, '#475569');
 
-    // 4개 코너 기계식 브라켓 (벨트 밖 여백만 감싸는 프레임)
-    const cornerSize = s * 0.16;
-    const cornerOff = beltW / 2 + railW * 0.5;
-    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    // 4개 코너 기계식 브라켓 (벨트 레일 바깥선부터 타일 외곽까지 빈틈없이 맞닿는 진한 테두리)
+    const cornerInner = beltW / 2 + railW * 0.5;
+    const cornerOuter = s * 0.46;
+    const cornerSize = cornerOuter - cornerInner;
     ctx.fillStyle = '#e2e7f0';
     ctx.strokeStyle = frameStroke;
-    ctx.lineWidth = Math.max(1.4, s * 0.036);
+    ctx.lineWidth = frameLW;
     for (const [cxSign, cySign] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const bx = cxSign > 0 ? cornerOff : -cornerOff - cornerSize;
-      const by = cySign > 0 ? cornerOff : -cornerOff - cornerSize;
+      const bx = cxSign > 0 ? cornerInner : -cornerOuter;
+      const by = cySign > 0 ? cornerInner : -cornerOuter;
       roundRectPath(ctx, bx, by, cornerSize, cornerSize, s * 0.04);
       ctx.fill();
       ctx.stroke();
@@ -1059,7 +1071,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const beltW = s * 0.56;
     const railW = Math.max(1.4, s * 0.026);
     const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
-    const railStroke = selected ? '#ffd166' : ghostColor || '#91949e';
+    const railStroke = selected ? '#ffd166' : ghostColor || '#5b6478';
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    const frameLW = Math.max(1.8, s * 0.042);
 
     ctx.save();
     ctx.beginPath();
@@ -1103,24 +1117,33 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       drawChev(0, y - off, 0, '#c0c2c7');
     }
     // 중앙 -> 좌·우·상 출구 강조 쉐브론
-    drawChev(-s * 0.3 - off * 0.55, 0, -Math.PI / 2, '#64748b');
-    drawChev(s * 0.3 + off * 0.55, 0, Math.PI / 2, '#64748b');
-    drawChev(0, -s * 0.34, 0, '#64748b');
+    drawChev(-s * 0.3 - off * 0.55, 0, -Math.PI / 2, '#475569');
+    drawChev(s * 0.3 + off * 0.55, 0, Math.PI / 2, '#475569');
+    drawChev(0, -s * 0.34, 0, '#475569');
 
-    // 4개 코너 기계식 브라켓
-    const cornerSize = s * 0.16;
-    const cornerOff = beltW / 2 + railW * 0.5;
-    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    // 4개 코너 기계식 브라켓 (벨트 레일 바깥선부터 타일 외곽까지 빈틈없이 맞닿는 진한 테두리)
+    const cornerInner = beltW / 2 + railW * 0.5;
+    const cornerOuter = s * 0.46;
+    const cornerSize = cornerOuter - cornerInner;
     ctx.fillStyle = '#e2e7f0';
     ctx.strokeStyle = frameStroke;
-    ctx.lineWidth = Math.max(1.4, s * 0.036);
+    ctx.lineWidth = frameLW;
     for (const [cxSign, cySign] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const bx = cxSign > 0 ? cornerOff : -cornerOff - cornerSize;
-      const by = cySign > 0 ? cornerOff : -cornerOff - cornerSize;
+      const bx = cxSign > 0 ? cornerInner : -cornerOuter;
+      const by = cySign > 0 ? cornerInner : -cornerOuter;
       roundRectPath(ctx, bx, by, cornerSize, cornerSize, s * 0.04);
       ctx.fill();
       ctx.stroke();
     }
+
+    // 중앙 분배 로터 핀 (병합기와 시각적 구분)
+    ctx.fillStyle = '#e2e7f0';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.6, s * 0.036);
+    ctx.beginPath();
+    ctx.arc(0, 0, s * 0.065, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.restore();
     ctx.restore();
@@ -4458,7 +4481,16 @@ export class ShapezEngine {
     const ny = ty + DIR_DY[beltDir];
     if (this.isHubTile(nx, ny)) return true;
     const nb = this.buildings.get(keyOf(nx, ny));
-    if (!nb || nb.type === 'belt' || nb.type === 'extractor') return false;
+    if (
+      !nb ||
+      nb.type === 'belt' ||
+      nb.type === 'extractor' ||
+      nb.type === 'balancer' ||
+      nb.type === 'balancer_merger' ||
+      nb.type === 'balancer_splitter'
+    ) {
+      return false;
+    }
     return this.acceptsMachineInputFrom(nb, getBackDir(beltDir));
   }
 
@@ -4469,8 +4501,16 @@ export class ShapezEngine {
     const nb = this.buildings.get(keyOf(nx, ny));
     if (!nb || nb.type === 'belt') return 0;
     if (!this.hasFeederFrom(tx, ty, fromDir)) return 0;
-    // 추출기는 자체 슈트가 타일 경계(-0.5)까지 뻗어 있으므로 별도 연장 불필요
-    return nb.type === 'extractor' ? 0 : tilePx * 0.28;
+    // 추출기·분배기류는 자체 트랙/슈트가 타일 경계(-0.5)까지 뻗어 있으므로 별도 연장 불필요
+    if (
+      nb.type === 'extractor' ||
+      nb.type === 'balancer' ||
+      nb.type === 'balancer_merger' ||
+      nb.type === 'balancer_splitter'
+    ) {
+      return 0;
+    }
+    return tilePx * 0.28;
   }
 
   drawBelt(ctx, b, sx, sy, tilePx, opts = {}) {
