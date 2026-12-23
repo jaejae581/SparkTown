@@ -1403,37 +1403,21 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.stroke();
       }
 
-      // 2-d. 아치 정수리 위 2단 크기 변화 화살표 ("지하로 내려감 / 지하에서 올라옴")
-      const accent = ghostColor || (isExit ? '#10b981' : '#38bdf8');
-      const midY = isExit ? s * 0.29 : -s * 0.29;
-      const tiers = isExit
-        ? [
-            { y: midY + s * 0.055, w: s * 0.105, h: s * 0.05, alpha: 0.7 },
-            { y: midY - s * 0.03, w: s * 0.16, h: s * 0.068, alpha: 1.0 }
-          ]
-        : [
-            { y: midY + s * 0.05, w: s * 0.16, h: s * 0.068, alpha: 1.0 },
-            { y: midY - s * 0.035, w: s * 0.105, h: s * 0.05, alpha: 0.7 }
-          ];
-
-      for (const tr of tiers) {
-        ctx.save();
-        ctx.globalAlpha *= tr.alpha;
-        ctx.fillStyle = accent;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(1, s * 0.02);
-        ctx.beginPath();
-        ctx.moveTo(0, tr.y - tr.h * 0.65);
-        ctx.lineTo(tr.w, tr.y + tr.h * 0.45);
-        ctx.lineTo(tr.w * 0.48, tr.y + tr.h * 0.45);
-        ctx.lineTo(0, tr.y - tr.h * 0.1);
-        ctx.lineTo(-tr.w * 0.48, tr.y + tr.h * 0.45);
-        ctx.lineTo(-tr.w, tr.y + tr.h * 0.45);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
+      // 2-d. 아치 정수리 위 진한 단일 방향 화살표 (초기 디자인: 선명한 단일 삼각 화살표)
+      const accent = ghostColor || (isExit ? '#059669' : '#0284c7');
+      const midY = isExit ? s * 0.285 : -s * 0.285;
+      const mW = s * 0.165;
+      const mH = s * 0.095;
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.2, s * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(0, midY - mH);
+      ctx.lineTo(mW, midY + mH * 0.55);
+      ctx.lineTo(-mW, midY + mH * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
     }
 
     ctx.restore();
