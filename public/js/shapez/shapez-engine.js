@@ -67,9 +67,6 @@ function isFourTile(type) {
 
 function getExtraTileOffsets(type, dir) {
   const rDir = getRightDir(dir);
-  if (isPainterType(type)) {
-    return [{ dx: DIR_DX[dir], dy: DIR_DY[dir], role: 'front' }];
-  }
   if (isTwoTile(type)) {
     return [{ dx: DIR_DX[rDir], dy: DIR_DY[rDir], role: 'right' }];
   }
@@ -116,8 +113,6 @@ const SPRITE_BUILDINGS = new Set([
   'belt_left',
   'belt_right',
   'cutter',
-  'painter',
-  'painter_mirrored',
   'mixer',
   'stacker',
   'storage',
@@ -168,11 +163,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   ctx.save();
   ctx.translate(cx, cy);
-  if (isPainterType(type)) {
-    if (!opts.squareIcon) {
-      ctx.rotate(((opts.dir - 1) * Math.PI) / 2);
-    }
-  } else if (opts.dir && type !== 'trash' && type !== 'erase') {
+  if (opts.dir && type !== 'trash' && type !== 'erase') {
     ctx.rotate((opts.dir * Math.PI) / 2);
   }
 
@@ -551,6 +542,344 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.fill();
       ctx.stroke();
     }
+
+    ctx.restore();
+    return;
+  }
+
+  if (isPainterType(type)) {
+    const isSq = !!opts.squareIcon;
+    const beltX = isSq ? -s * 0.2 : -s * 0.5;
+    const vatX = isSq ? s * 0.22 : s * 0.5;
+    const beltW = isSq ? s * 0.36 : s * 0.56;
+    const railW = Math.max(1.4, s * 0.026);
+    const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    const frameLW = Math.max(1.6, s * 0.036);
+    const fluidHex = opts.fluidColor ? SHAPE_COLORS[opts.fluidColor] || '#f472b6' : null;
+    const activePort = opts.activePort || null;
+    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
+
+    // 1) 왼쪽(메인) 칸 관통 컨베이어 벨트 트랙 (부스 아래로 입·출력 연결)
+    ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+    ctx.fillRect(beltX - beltW / 2, -s * 0.5, beltW, s);
+    ctx.strokeStyle = ghostColor || '#91949e';
+    ctx.lineWidth = railW;
+    ctx.beginPath();
+    ctx.moveTo(beltX - beltW / 2, -s * 0.5);
+    ctx.lineTo(beltX - beltW / 2, s * 0.5);
+    ctx.moveTo(beltX + beltW / 2, -s * 0.5);
+    ctx.lineTo(beltX + beltW / 2, s * 0.5);
+    ctx.stroke();
+
+    if (!ghostColor) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(beltX - beltW / 2, -s * 0.5, beltW, s);
+      ctx.clip();
+      ctx.fillStyle = '#c0c2c7';
+      const step = s / 3;
+      const offset = phaseFrac * step;
+      const chevW = isSq ? s * 0.1 : s * 0.156;
+      const chevH = isSq ? s * 0.05 : s * 0.078;
+      for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+        const py = y - offset;
+        ctx.beginPath();
+        ctx.moveTo(beltX - chevW, py + chevH);
+        ctx.lineTo(beltX, py - chevH);
+        ctx.lineTo(beltX + chevW, py + chevH);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 2) 오른쪽(보조) 칸 3방향 색 유입 포트 (앞·우·뒤 3면 결합)
+    if (!isSq) {
+      const portDefs = [
+        { key: 'sec_front', ang: 0 },
+        { key: 'sec_right', ang: Math.PI / 2 },
+        { key: 'sec_back', ang: Math.PI }
+      ];
+      for (const pd of portDefs) {
+        const isActive = activePort === pd.key;
+        ctx.save();
+        ctx.translate(vatX, 0);
+        ctx.rotate(pd.ang);
+        if (isActive) {
+          // 벨트 폭(0.56 * s)과 동일한 결합 슈트 + 메탈 칼라
+          ctx.fillStyle = '#d2d4d9';
+          ctx.fillRect(-beltW / 2, -s * 0.52, beltW, s * 0.28);
+          ctx.strokeStyle = '#91949e';
+          ctx.lineWidth = railW;
+          ctx.beginPath();
+          ctx.moveTo(-beltW / 2, -s * 0.52);
+          ctx.lineTo(-beltW / 2, -s * 0.24);
+          ctx.moveTo(beltW / 2, -s * 0.52);
+          ctx.lineTo(beltW / 2, -s * 0.24);
+          ctx.stroke();
+
+          // 볼트 체결 메탈 칼라
+          roundRectPath(ctx, -beltW * 0.54, -s * 0.46, beltW * 1.08, s * 0.13, s * 0.04);
+          ctx.fillStyle = '#e2e7f0';
+          ctx.fill();
+          ctx.strokeStyle = frameStroke;
+          ctx.lineWidth = frameLW;
+          ctx.stroke();
+
+          // 안쪽으로 흐르는 유입 화살표
+          ctx.fillStyle = fluidHex || '#64748b';
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.1, -s * 0.43);
+          ctx.lineTo(s * 0.1, -s * 0.43);
+          ctx.lineTo(0, -s * 0.34);
+          ctx.closePath();
+          ctx.fill();
+        } else if (activePort) {
+          // 잠긴 면: 닫힌 셔터 캡
+          roundRectPath(ctx, -s * 0.14, -s * 0.46, s * 0.28, s * 0.06, s * 0.02);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fill();
+          ctx.strokeStyle = frameStroke;
+          ctx.lineWidth = Math.max(1, s * 0.024);
+          ctx.stroke();
+        } else {
+          // 미연결 대기: 3면 어디든 연결 가능한 개방 소켓
+          roundRectPath(ctx, -s * 0.18, -s * 0.47, s * 0.36, s * 0.09, s * 0.03);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = Math.max(1.3, s * 0.03);
+          ctx.stroke();
+
+          ctx.fillStyle = '#f472b6';
+          ctx.beginPath();
+          ctx.moveTo(-s * 0.07, -s * 0.45);
+          ctx.lineTo(s * 0.07, -s * 0.45);
+          ctx.lineTo(0, -s * 0.39);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 3) 도색 부스(왼쪽) + 짧은 결합 브릿지 + 원형 페인트통(오른쪽) 일체형 2×1 기계 하우징
+    const boothW = isSq ? s * 0.56 : s * 0.88;
+    const boothH = isSq ? s * 0.66 : s * 0.84;
+    const boothX = beltX - boothW / 2;
+    const boothY = -boothH / 2;
+    const vatR = isSq ? s * 0.22 : s * 0.36;
+    const neckH = isSq ? s * 0.24 : s * 0.3;
+
+    // 3-a. 외곽 실루엣 일괄 스트로크 후 내부 채우기 (어색한 사다리꼴 넥 제거, 짧고 단단한 결합 브릿지)
+    const traceUnifiedChassis = () => {
+      roundRectPath(ctx, boothX, boothY, boothW, boothH, s * 0.1);
+    };
+    const traceNeck = () => {
+      roundRectPath(ctx, beltX + boothW * 0.28, -neckH / 2, vatX - beltX - boothW * 0.28, neckH, s * 0.05);
+    };
+
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = frameLW * 2;
+    traceUnifiedChassis();
+    ctx.stroke();
+    traceNeck();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(vatX, 0, vatR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = metalFill;
+    traceUnifiedChassis();
+    ctx.fill();
+    traceNeck();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(vatX, 0, vatR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3-b. 도색 부스 중앙 오픈 윈도우 (네모 틀 아래로 도형이 지나가고 창문 안에서 도색)
+    const winW = isSq ? beltW * 0.96 : s * 0.66;
+    const winH = isSq ? boothH * 0.76 : s * 0.58;
+    const winX = beltX - winW / 2;
+    const winY = -winH / 2;
+
+    ctx.save();
+    roundRectPath(ctx, winX, winY, winW, winH, s * 0.055);
+    ctx.clip();
+    ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+    ctx.fillRect(winX, winY, winW, winH);
+    if (!ghostColor) {
+      // 원본 벨트와 동일한 레일 및 화살표 대비(#d2d4d9 바닥 + #c0c2c7 화살표)
+      ctx.strokeStyle = '#91949e';
+      ctx.lineWidth = railW;
+      ctx.beginPath();
+      ctx.moveTo(beltX - beltW / 2, winY);
+      ctx.lineTo(beltX - beltW / 2, winY + winH);
+      ctx.moveTo(beltX + beltW / 2, winY);
+      ctx.lineTo(beltX + beltW / 2, winY + winH);
+      ctx.stroke();
+
+      ctx.fillStyle = '#c0c2c7';
+      const step = s / 3;
+      const offset = phaseFrac * step;
+      const chevW = isSq ? s * 0.1 : s * 0.156;
+      const chevH = isSq ? s * 0.05 : s * 0.078;
+      for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+        const py = y - offset;
+        ctx.beginPath();
+        ctx.moveTo(beltX - chevW, py + chevH);
+        ctx.lineTo(beltX, py - chevH);
+        ctx.lineTo(beltX + chevW, py + chevH);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    roundRectPath(ctx, winX, winY, winW, winH, s * 0.055);
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.1, s * 0.022);
+    ctx.stroke();
+
+    // 슬림 롤러 가이드 레일 (창문 좌·우 벽면 얇은 슬롯)
+    if (!isSq) {
+      ctx.fillStyle = '#64748b';
+      const railSlotW = s * 0.026;
+      const railSlotH = winH * 0.86;
+      ctx.fillRect(winX - railSlotW * 1.5, -railSlotH / 2, railSlotW, railSlotH);
+      ctx.fillRect(winX + winW + railSlotW * 0.5, -railSlotH / 2, railSlotW, railSlotH);
+    }
+
+    const innerR = vatR * 0.72;
+    const pumpProg = opts.pumpProgress !== undefined ? opts.pumpProgress : 0;
+    const vatLevel = opts.vatLevel !== undefined ? opts.vatLevel : fluidHex ? 1 : 0;
+
+    // 아이콘 / 미리보기일 때는 상단 대기 위치에 페인트 롤러 + 단일 연결 호스 힌트 표시
+    if (isSq || ghostColor) {
+      const rW = winW * 0.9;
+      const rH = isSq ? s * 0.11 : s * 0.13;
+      const ry = -winH * 0.28;
+      // 단일 호스 힌트r
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.8, s * 0.045);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(vatX - innerR * 0.85, -vatR * 0.28);
+      ctx.quadraticCurveTo((vatX + beltX) * 0.5, -s * 0.34, beltX + rW / 2 + s * 0.02, ry);
+      ctx.stroke();
+
+      roundRectPath(ctx, beltX - rW / 2, ry - rH / 2, rW, rH, rH * 0.45);
+      ctx.fillStyle = fluidHex || '#94a3b8';
+      ctx.fill();
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.1, s * 0.024);
+      ctx.stroke();
+    }
+
+    // 5) 오른쪽 칸 원형 페인트통 수조 (찰랑거리는 수면 파동 + 흡입 스플래시)
+    const vatInProg = opts.dyeInProg !== undefined ? opts.dyeInProg : 1;
+    const vatSpin = opts.vatSpin !== undefined ? opts.vatSpin : 0;
+    ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
+    ctx.beginPath();
+    ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (fluidHex && vatLevel > 0.02) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(vatX, 0, innerR - 1, 0, Math.PI * 2);
+      ctx.clip();
+
+      const baseR = innerR * (0.28 + 0.72 * Math.max(0, Math.min(1, vatLevel)));
+      // 출렁임 강도: 평소엔 잔잔하게, 염료가 떨어져 녹을 때(0.45~1.0)는 크게 찰랑거림
+      const splashBoost = vatInProg >= 0.4 && vatInProg < 1 ? Math.sin(((vatInProg - 0.4) / 0.6) * Math.PI) : 0;
+      const sloshAmp = innerR * (0.045 + splashBoost * 0.14);
+      const sloshX = Math.sin(vatSpin * 2.1) * sloshAmp;
+      const sloshY = Math.cos(vatSpin * 1.7) * sloshAmp;
+
+      // 찰랑거리는 액체 본체 (미세하게 일렁이는 다각형 윤곽)
+      ctx.fillStyle = fluidHex;
+      ctx.beginPath();
+      const segs = 24;
+      for (let i = 0; i <= segs; i++) {
+        const ang = (i / segs) * Math.PI * 2;
+        const wave = Math.sin(ang * 3 + vatSpin * 3.2) * (sloshAmp * 0.55) + Math.cos(ang * 2 - vatSpin * 2.4) * (sloshAmp * 0.35);
+        const rr = baseR + wave;
+        const px = vatX + sloshX * 0.45 + Math.cos(ang) * rr;
+        const py = sloshY * 0.45 + Math.sin(ang) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // 수조 벽면 안쪽 깊이감 음영 (액체 가장자리 어두운 메니스커스)
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+      ctx.lineWidth = Math.max(1.6, s * 0.045);
+      ctx.beginPath();
+      ctx.arc(vatX, 0, innerR - 1, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 수면 위 아주 잔잔하고 미세하게 흔들리는 물결 광택 호 2줄
+      const vatSeed = opts.vatSeed !== undefined ? opts.vatSeed : 0;
+      const tWave = vatSpin * 0.45 + vatSeed;
+      const r1 = baseR * (0.60 + 0.025 * Math.sin(tWave * 1.1));
+      const ang1 = -2.42 + Math.sin(vatSeed * 0.5) * 0.12 + Math.sin(tWave * 0.8) * 0.08;
+      const span1 = 0.78 + 0.07 * Math.sin(tWave + 1.1);
+      const a1 = 0.28 + 0.05 * Math.sin(tWave * 1.3);
+
+      ctx.strokeStyle = `rgba(255, 255, 255, ${a1.toFixed(2)})`;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.0, s * 0.02);
+      ctx.beginPath();
+      ctx.arc(
+        vatX + sloshX * 0.45 + Math.cos(tWave) * innerR * 0.015,
+        sloshY * 0.45 + Math.sin(tWave * 1.2) * innerR * 0.015,
+        r1,
+        ang1,
+        ang1 + span1
+      );
+      ctx.stroke();
+
+      const r2 = baseR * (0.38 + 0.022 * Math.cos(tWave * 1.25 + vatSeed));
+      const ang2 = 0.52 + Math.cos(vatSeed * 0.6) * 0.12 + Math.cos(tWave * 0.9) * 0.09;
+      const span2 = 0.66 + 0.08 * Math.cos(tWave * 1.1 + 0.7);
+      const a2 = 0.18 + 0.04 * Math.cos(tWave * 1.4);
+
+      ctx.strokeStyle = `rgba(255, 255, 255, ${a2.toFixed(2)})`;
+      ctx.lineWidth = Math.max(0.9, s * 0.016);
+      ctx.beginPath();
+      ctx.arc(
+        vatX - sloshX * 0.35 + Math.sin(tWave * 1.1) * innerR * 0.015,
+        -sloshY * 0.35 + Math.cos(tWave * 0.95) * innerR * 0.015,
+        r2,
+        ang2,
+        ang2 + span2
+      );
+      ctx.stroke();
+
+      // 염료가 풍덩 완전히 들어갔을 때만 바깥으로 퍼지는 동심원 물결 링
+      const splashProg = opts.vatSplashProg !== undefined ? opts.vatSplashProg : 0;
+      if (splashProg > 0 && splashProg < 1) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - splashProg) * 0.72})`;
+        ctx.lineWidth = Math.max(1.2, s * 0.028 * (1 - splashProg * 0.5));
+        ctx.beginPath();
+        ctx.arc(vatX, 0, innerR * (0.12 + splashProg * 0.82), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // 수조 내측 링
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = Math.max(1.2, s * 0.025);
+    ctx.beginPath();
+    ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
+    ctx.stroke();
 
     ctx.restore();
     return;
@@ -2443,11 +2772,23 @@ export class ShapezEngine {
       }
       if (isPainterType(main.type)) {
         if (!isColorItem(code)) return false;
-        const colorSide = main.type === 'painter_mirrored' ? getRightDir(main.dir) : getLeftDir(main.dir);
-        if (fromDir !== colorSide) return false;
+        if (fromDir === getLeftDir(main.dir)) return false;
+        const portKey =
+          fromDir === main.dir ? 'sec_front' : fromDir === getRightDir(main.dir) ? 'sec_right' : 'sec_back';
+        const activePort = this.getPainterColorPort(main);
+        if (activePort && activePort !== portKey) return false;
         if (main.bufferB) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        main.bufferB = getColorFromItem(code);
+        main.colorLockedPort = portKey;
+        main.dyeInCode = code;
+        main.dyeInDir = fromDir;
+        main.dyeInProg = 0;
+        const nextCol = getColorFromItem(code);
+        if (main.chargeColor !== nextCol) {
+          main.prevChargeColor = main.chargeColor || null;
+          main.chargeColor = nextCol;
+          main.chargeProg = 0;
+        }
+        main.bufferB = nextCol;
         return true;
       }
       if (main.type === 'mixer') {
@@ -2620,10 +2961,10 @@ export class ShapezEngine {
     }
 
     if (isPainterType(target.type)) {
-      if (isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
-      if (target.bufferA) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
+      if (fromDir !== getBackDir(target.dir) || isColorItem(code)) return false;
+      if (target.item || target.bufferA) return false;
       target.bufferA = code;
+      target.bufferAProg = 0;
       return true;
     }
 
@@ -3060,21 +3401,69 @@ export class ShapezEngine {
       }
 
       if (isPainterType(b.type)) {
-        if (!b.item && b.bufferA && b.bufferB) {
+        if (b.vatSeed === undefined) {
+          b.vatSeed = (b.tx * 1.7 + b.ty * 2.3) % (Math.PI * 2);
+          b.vatTargetSeed = b.vatSeed;
+        }
+        if (b.vatTargetSeed !== undefined && b.vatSeed !== b.vatTargetSeed) {
+          b.vatSeed += (b.vatTargetSeed - b.vatSeed) * Math.min(1, dt * 2.5);
+        }
+        if (b.dyeInCode) {
+          const prevProg = b.dyeInProg || 0;
+          b.dyeInProg = Math.min(1, prevProg + dt * beltSpeed * 0.48);
+          if (prevProg < 0.85 && b.dyeInProg >= 0.85) {
+            b.vatSplashProg = 0.01;
+            b.vatTargetSeed = (b.vatTargetSeed !== undefined ? b.vatTargetSeed : b.vatSeed) + 0.32;
+          }
+          if (b.dyeInProg >= 1) {
+            b.dyeInCode = null;
+          }
+        }
+        if (b.chargeColor && (b.chargeProg === undefined || b.chargeProg < 1)) {
+          // 염료가 수조에 녹아들기 시작할 때(dyeInProg >= 0.55)부터 호스 -> 롤러 순으로 쭉 차오름
+          const readyToFlow = !b.dyeInCode || (b.dyeInProg || 0) >= 0.55;
+          if (readyToFlow) {
+            b.chargeProg = Math.min(1, (b.chargeProg || 0) + dt * beltSpeed * 0.72);
+            if (b.chargeProg >= 1) {
+              b.prevChargeColor = b.chargeColor;
+            }
+          }
+        }
+        if (b.vatSplashProg > 0) {
+          b.vatSplashProg = Math.min(1, b.vatSplashProg + dt * 2.2);
+          if (b.vatSplashProg >= 1) {
+            b.vatSplashProg = 0;
+          }
+        }
+        if (b.bufferA && !b.item) {
+          b.bufferAProg = Math.min(1, (b.bufferAProg || 0) + dt * beltSpeed * 2);
+        }
+        const chargeReady = !b.chargeColor || (b.chargeProg || 0) >= 1;
+        if (!b.item && b.bufferA && b.bufferB && chargeReady) {
+          b.rawItem = b.bufferA;
+          b.paintColor = b.bufferB;
           b.item = paintShape(b.bufferA, b.bufferB);
+          // 이미 부스 중앙까지 진입한 상태였다면 그 위치에서 바로 롤러 도색으로 이어져 역방향 순간이동 방지
+          b.progress = 0.22 * (b.bufferAProg || 0);
           b.bufferA = null;
           b.bufferB = null;
-          b.progress = 0;
+          b.bufferAProg = 0;
         }
         if (b.item) {
-          b.progress = Math.min(1, b.progress + dt * painterSpeed);
+          const stepSpeed =
+            b.progress < 0.22
+              ? beltSpeed * 0.44
+              : b.progress >= 0.74
+                ? beltSpeed * 0.52
+                : painterSpeed * 1.1;
+          b.progress = Math.min(1, b.progress + dt * stepSpeed);
           if (b.progress >= 1) {
-            const outX = b.secX !== undefined ? b.secX : b.tx;
-            const outY = b.secY !== undefined ? b.secY : b.ty;
-            const nx = outX + DIR_DX[b.dir];
-            const ny = outY + DIR_DY[b.dir];
+            const nx = b.tx + DIR_DX[b.dir];
+            const ny = b.ty + DIR_DY[b.dir];
             if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
+              b.rawItem = null;
+              b.paintColor = null;
               b.progress = 0;
             }
           }
@@ -4042,8 +4431,9 @@ export class ShapezEngine {
         const oy = sy + ((DIR_DY[rDir] + DIR_DY[it.dir]) * tilePx) / 2 + tilePx / 2;
         drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else if (isPainterType(it.type)) {
-        const ox = sx + (DIR_DX[it.dir] * tilePx) / 2 + tilePx / 2;
-        const oy = sy + (DIR_DY[it.dir] * tilePx) / 2 + tilePx / 2;
+        const rDir = getRightDir(it.dir);
+        const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+        const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
         drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else if (isTwoTile(it.type)) {
         const rDir = getRightDir(it.dir);
@@ -4173,6 +4563,8 @@ export class ShapezEngine {
         this.drawHalfDestroyerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'cutter') {
         this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (isPainterType(b.type)) {
+        this.drawPainterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'balancer' || b.type === 'balancer_merger' || b.type === 'balancer_splitter') {
         this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'extractor') {
@@ -4499,8 +4891,9 @@ export class ShapezEngine {
             ghostColor
           });
         } else if (isPainterType(this.activeTool)) {
-          const ox = sx + (DIR_DX[pDir] * tilePx) / 2 + tilePx / 2;
-          const oy = sy + (DIR_DY[pDir] * tilePx) / 2 + tilePx / 2;
+          const rDir = getRightDir(pDir);
+          const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+          const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
           drawBuildingGraphic(ctx, hoverSpriteType, ox, oy, tilePx, {
             dir: pDir,
             ghostColor
@@ -4558,38 +4951,41 @@ export class ShapezEngine {
             drawDirArrow(fx1 + DIR_DX[pDir] * tilePx * 0.68, fy1 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
             drawDirArrow(fx2 + DIR_DX[pDir] * tilePx * 0.68, fy2 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
           } else if (isPainterType(this.activeTool)) {
-            const fx = cx + DIR_DX[pDir] * tilePx;
-            const fy = cy + DIR_DY[pDir] * tilePx;
-            const colorSide = this.activeTool === 'painter_mirrored' ? getRightDir(pDir) : getLeftDir(pDir);
-            const colorInDir = getBackDir(colorSide);
+            const rDir = getRightDir(pDir);
+            const vx = cx + DIR_DX[rDir] * tilePx;
+            const vy = cy + DIR_DY[rDir] * tilePx;
             // 도형 입력 (주 타일 뒤쪽)
             drawDirArrow(
               cx - DIR_DX[pDir] * tilePx * 0.68,
               cy - DIR_DY[pDir] * tilePx * 0.68,
               '#38bdf8'
             );
-            // 색상 입력 (보조 타일 위/아래쪽)
-            ctx.save();
-            ctx.translate(fx + DIR_DX[colorSide] * tilePx * 0.68, fy + DIR_DY[colorSide] * tilePx * 0.68);
-            ctx.rotate((colorInDir * Math.PI) / 2);
-            ctx.fillStyle = '#f472b6';
-            ctx.beginPath();
-            ctx.moveTo(0, -tilePx * 0.16);
-            ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
-            ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
-            ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
-            ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
-            ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
-            ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-            // 도색된 도형 출력 (보조 타일 앞쪽)
+            // 도색된 도형 출력 (주 타일 앞쪽)
             drawDirArrow(
-              fx + DIR_DX[pDir] * tilePx * 0.68,
-              fy + DIR_DY[pDir] * tilePx * 0.68,
+              cx + DIR_DX[pDir] * tilePx * 0.68,
+              cy + DIR_DY[pDir] * tilePx * 0.68,
               '#4ade80'
             );
+            // 페인트통 3면 색 입력 화살표 (앞·우·뒤)
+            const vatPorts = [pDir, rDir, getBackDir(pDir)];
+            for (const sideDir of vatPorts) {
+              const colorInDir = getBackDir(sideDir);
+              ctx.save();
+              ctx.translate(vx + DIR_DX[sideDir] * tilePx * 0.62, vy + DIR_DY[sideDir] * tilePx * 0.62);
+              ctx.rotate((colorInDir * Math.PI) / 2);
+              ctx.fillStyle = '#f472b6';
+              ctx.beginPath();
+              ctx.moveTo(0, -tilePx * 0.13);
+              ctx.lineTo(tilePx * 0.11, tilePx * 0.03);
+              ctx.lineTo(tilePx * 0.04, tilePx * 0.03);
+              ctx.lineTo(tilePx * 0.04, tilePx * 0.13);
+              ctx.lineTo(-tilePx * 0.04, tilePx * 0.13);
+              ctx.lineTo(-tilePx * 0.04, tilePx * 0.03);
+              ctx.lineTo(-tilePx * 0.11, tilePx * 0.03);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
           } else if (isTwoTile(this.activeTool)) {
             const rDir = getRightDir(pDir);
             const sx2 = cx + DIR_DX[rDir] * tilePx;
@@ -4756,11 +5152,14 @@ export class ShapezEngine {
       return fromSide === backSide;
     }
     if (isPainterType(targetTile.type)) {
-      if (targetTile.isSecondary) {
-        const colorSide = targetTile.type === 'painter_mirrored' ? getRightDir(targetTile.dir) : getLeftDir(targetTile.dir);
-        return fromSide === colorSide;
-      }
-      return fromSide === backSide;
+      const main = targetTile.isSecondary ? this.buildings.get(keyOf(targetTile.mainX, targetTile.mainY)) : targetTile;
+      if (!main) return false;
+      if (!targetTile.isSecondary) return fromSide === backSide;
+      if (fromSide === getLeftDir(main.dir)) return false;
+      const portKey =
+        fromSide === main.dir ? 'sec_front' : fromSide === getRightDir(main.dir) ? 'sec_right' : 'sec_back';
+      const activePort = this.getPainterColorPort(main);
+      return !activePort || activePort === portKey;
     }
     return false;
   }
@@ -4826,12 +5225,36 @@ export class ShapezEngine {
       return !main.item && !main.secItem ? 1.0 : 0.74;
     }
     if (isPainterType(main.type)) {
-      return (next.isSecondary ? !main.bufferB : !main.bufferA) ? 1.0 : 0.74;
+      const isShapePort = !next.isSecondary && fromDir === getBackDir(main.dir);
+      return (isShapePort ? !main.item && !main.bufferA : !main.bufferB) ? 1.0 : 0.74;
     }
     if (main.type === 'mixer' || main.type === 'stacker') {
       return 1.0;
     }
     return 0.74;
+  }
+
+  getPainterColorPort(b) {
+    if (!b || !isPainterType(b.type)) return null;
+    const ports = [
+      { key: 'sec_front', tx: b.secX, ty: b.secY, dir: b.dir },
+      { key: 'sec_right', tx: b.secX, ty: b.secY, dir: getRightDir(b.dir) },
+      { key: 'sec_back', tx: b.secX, ty: b.secY, dir: getBackDir(b.dir) }
+    ];
+    if (b.colorLockedPort) {
+      const locked = ports.find((p) => p.key === b.colorLockedPort);
+      if (locked && locked.tx !== undefined && this.hasFeederFrom(locked.tx, locked.ty, locked.dir)) {
+        return b.colorLockedPort;
+      }
+      b.colorLockedPort = null;
+    }
+    for (const p of ports) {
+      if (p.tx !== undefined && this.hasFeederFrom(p.tx, p.ty, p.dir)) {
+        b.colorLockedPort = p.key;
+        return p.key;
+      }
+    }
+    return null;
   }
 
   shouldYieldBalancerInput(main, slot, minProg = 0.95) {
@@ -4887,9 +5310,8 @@ export class ShapezEngine {
       if (nb.type === 'storage') {
         return (nb.role === 'front' || nb.role === 'front-right') && nb.dir === towardDir;
       }
-      return (nb.type === 'cutter' || nb.type === 'balancer' || nb.type === 'filter' || isPainterType(nb.type)) && nb.dir === towardDir;
+      return (nb.type === 'cutter' || nb.type === 'balancer' || nb.type === 'filter') && nb.dir === towardDir;
     }
-    if (isPainterType(nb.type)) return false;
     if (nb.type === 'balancer_splitter') {
       return towardDir !== getBackDir(nb.dir);
     }
@@ -5243,16 +5665,12 @@ export class ShapezEngine {
     }
 
     // 허브로 직접 출력하는 기계도 연결 벨트 슈트 표시
-    if (b.type !== 'trash' && (!b.isSecondary || b.type === 'cutter' || b.type === 'balancer' || isPainterType(b.type))) {
-      if (isPainterType(b.type) && !b.isSecondary) {
-        // 주 타일은 출력 포트가 아님
-      } else {
-        const hx = b.tx + DIR_DX[b.dir];
-        const hy = b.ty + DIR_DY[b.dir];
-        if (this.isHubTile(hx, hy)) {
-          const extIn = b.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
-          drawStub(b.dir, tilePx * 0.16, extIn);
-        }
+    if (b.type !== 'trash' && (!b.isSecondary || b.type === 'cutter' || b.type === 'balancer')) {
+      const hx = b.tx + DIR_DX[b.dir];
+      const hy = b.ty + DIR_DY[b.dir];
+      if (this.isHubTile(hx, hy)) {
+        const extIn = b.type === 'extractor' ? tilePx * 0.08 : tilePx * 0.16;
+        drawStub(b.dir, tilePx * 0.16, extIn);
       }
     }
   }
@@ -5310,6 +5728,51 @@ export class ShapezEngine {
       dir: b.dir,
       selected: isSelected,
       phaseFrac
+    });
+  }
+
+  drawPainterBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const rDir = getRightDir(b.dir);
+    const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+    const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+    const activePort = this.getPainterColorPort(b);
+    const fluidColor = b.paintColor || b.bufferB || null;
+    const dyeInProg = b.dyeInCode ? b.dyeInProg || 0 : 1;
+    let pumpProgress = 0;
+    let vatLevel = fluidColor ? 1 : 0;
+    if (b.dyeInCode && !b.item) {
+      // 염료가 호로록 빨려들어가며 수조가 0.2 -> 1.0으로 차오름
+      const swellT = Math.max(0, Math.min(1, (dyeInProg - 0.25) / 0.75));
+      vatLevel = 0.2 + 0.8 * (1 - Math.pow(1 - swellT, 2));
+    }
+    if (b.item) {
+      const p = b.progress || 0;
+      if (p < 0.25) {
+        pumpProgress = p / 0.25;
+        vatLevel = 1 - pumpProgress * 0.15;
+      } else if (p < 0.72) {
+        pumpProgress = 1;
+        vatLevel = b.bufferB ? 1 : 0.85 - ((p - 0.25) / 0.47) * 0.65;
+      } else {
+        pumpProgress = 0;
+        vatLevel = b.bufferB ? 1 : 0;
+      }
+    }
+    drawBuildingGraphic(ctx, b.type, cx, cy, tilePx, {
+      dir: b.dir,
+      selected: isSelected,
+      phaseFrac,
+      fluidColor,
+      activePort,
+      pumpProgress,
+      vatLevel,
+      dyeInProg,
+      vatSplashProg: b.vatSplashProg || 0,
+      vatSeed: b.vatSeed !== undefined ? b.vatSeed : (b.tx * 1.7 + b.ty * 2.3) % (Math.PI * 2),
+      vatSpin: this.animClock * 1.4
     });
   }
 
@@ -5447,12 +5910,343 @@ export class ShapezEngine {
     }
 
     if (isPainterType(b.type)) {
-      const cx = sx + (DIR_DX[b.dir] * tilePx) / 2 + tilePx / 2;
-      const cy = sy + (DIR_DY[b.dir] * tilePx) / 2 + tilePx / 2;
-      drawBuildingGraphic(ctx, b.type, cx, cy, tilePx, {
-        dir: b.dir,
-        selected: isSelected
-      });
+      const rad = (b.dir * Math.PI) / 2;
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const drawAtLocal = (lx, ly, code) => {
+        if (!code) return;
+        const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+        const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+        drawItemCached(ctx, code, wx, wy, itemSize);
+      };
+
+      // 염료 3원이 입구에서부터 서서히 풀리며 수조 안쪽 소용돌이로 끊김 없이 빨려 들어가는 단일 연속 모션
+      if (b.dyeInCode && b.secX !== undefined) {
+        const dt = b.dyeInProg || 0;
+        const vx = sx + (b.secX - b.tx + 0.5) * tilePx;
+        const vy = sy + (b.secY - b.ty + 0.5) * tilePx;
+        const inDir = b.dyeInDir !== undefined ? b.dyeInDir : getRightDir(b.dir);
+        const vatInnerR = tilePx * 0.36 * 0.72;
+        const col = SHAPE_COLORS[getColorFromItem(b.dyeInCode)] || '#f472b6';
+
+        // 1) 중심 위치: 입구(0.5 * tilePx) -> 수조 중앙(0)으로 부드럽게 이동 (dt: 0 -> 0.42)
+        const slideT = Math.min(1, dt / 0.42);
+        const easedSlide = 1 - Math.pow(1 - slideT, 2);
+        const centerDist = (0.5 - easedSlide * 0.5) * tilePx;
+        const cx = vx + DIR_DX[inDir] * centerDist;
+        const cy = vy + DIR_DY[inDir] * centerDist;
+
+        // 2) 실제 염료 3원 오프셋에서 그대로 출발해, 이동 중 서서히 풀렸다가 중앙으로 소용돌이 수렴
+        const baseBlobs = [
+          { x: -0.14, y: -0.14 },
+          { x: 0.16, y: -0.03 },
+          { x: -0.04, y: 0.15 }
+        ];
+        const loosenT = Math.min(1, dt / 0.5);
+        const swirlT = Math.max(0, (dt - 0.22) / 0.78);
+        const inwardT = Math.max(0, (dt - 0.36) / 0.64);
+
+        // 겹쳐 있던 3원이 1.0 -> 1.48배로 자연스럽게 풀린 뒤, 안쪽으로 말려 들어감
+        const spreadFactor = (1 + 0.48 * Math.sin(loosenT * Math.PI * 0.85)) * Math.pow(1 - inwardT, 1.25);
+        const spinAng = Math.pow(swirlT, 1.45) * Math.PI * 2.5;
+        const dropR = itemSize * 0.24 * (1 - Math.pow(inwardT, 1.2) * 0.85);
+        const alpha = 1 - Math.pow(inwardT, 2.5) * 0.92;
+
+        if (dropR > 0.5 && alpha > 0.02) {
+          ctx.save();
+          if (dt >= 0.34) {
+            ctx.beginPath();
+            ctx.arc(vx, vy, vatInnerR - 1, 0, Math.PI * 2);
+            ctx.clip();
+          }
+
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = col;
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = Math.max(0.85, itemSize * 0.044 * (1 - inwardT * 0.45));
+
+          for (let k = 0; k < 3; k++) {
+            const ox = baseBlobs[k].x * itemSize * spreadFactor;
+            const oy = baseBlobs[k].y * itemSize * spreadFactor;
+            const rx = ox * Math.cos(spinAng) - oy * Math.sin(spinAng);
+            const ry = ox * Math.sin(spinAng) + oy * Math.cos(spinAng);
+            ctx.beginPath();
+            ctx.arc(cx + rx, cy + ry, dropR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 앞쪽 방울(k=2)의 광택이 바로 사라지지 않고 회전·수축에 맞춰 서서히 옅어짐
+            if (k === 2) {
+              const glossAlpha = Math.max(0, 1 - inwardT / 0.65);
+              if (glossAlpha > 0.02) {
+                ctx.save();
+                ctx.globalAlpha = alpha * glossAlpha;
+                ctx.fillStyle = getColorFromItem(b.dyeInCode) === 'w' ? 'rgba(148, 163, 184, 0.22)' : 'rgba(255, 255, 255, 0.34)';
+                ctx.beginPath();
+                ctx.ellipse(
+                  cx + rx - dropR * 0.16,
+                  cy + ry - dropR * 0.22,
+                  dropR * 0.36,
+                  dropR * 0.18,
+                  -0.45 + spinAng,
+                  0,
+                  Math.PI * 2
+                );
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      const rollerSpan = tilePx * 0.21;
+      const drawPaintRoller = (ry, fluidHex, prevHex = '#cbd5e1', chargeProg = 1) => {
+        const rollerW = tilePx * 0.56;
+        const rollerH = tilePx * 0.135;
+        ctx.save();
+        ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+        ctx.rotate(rad);
+
+        // 도형이 네모 틀(부스 입·출구 후드) 아래층으로 지나가도록 창문 폭 내 상·하단 틀을 도형 위에 덮어쓰기
+        const boothH = tilePx * 0.84;
+        const winW = tilePx * 0.66;
+        const winH = tilePx * 0.58;
+        const frameStroke = isSelected ? '#ffd166' : '#475569';
+        const frameLW = Math.max(1.6, tilePx * 0.036);
+        const lipH = (boothH - winH) / 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-winW / 2, -boothH / 2, winW, lipH);
+        ctx.rect(-winW / 2, winH / 2, winW, lipH);
+        ctx.clip();
+
+        ctx.fillStyle = '#e2e7f0';
+        ctx.fillRect(-winW / 2, -boothH / 2, winW, lipH);
+        ctx.fillRect(-winW / 2, winH / 2, winW, lipH);
+
+        // 외곽선 상·하 직선부
+        ctx.strokeStyle = frameStroke;
+        ctx.lineWidth = frameLW * 2;
+        ctx.beginPath();
+        ctx.moveTo(-winW / 2, -boothH / 2);
+        ctx.lineTo(winW / 2, -boothH / 2);
+        ctx.moveTo(-winW / 2, boothH / 2);
+        ctx.lineTo(winW / 2, boothH / 2);
+        ctx.stroke();
+
+        // 창문 내측 테두리 상·하 직선부
+        ctx.lineWidth = Math.max(1.1, tilePx * 0.022);
+        ctx.beginPath();
+        ctx.moveTo(-winW / 2, -winH / 2);
+        ctx.lineTo(winW / 2, -winH / 2);
+        ctx.moveTo(-winW / 2, winH / 2);
+        ctx.lineTo(winW / 2, winH / 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // 페인트통 -> 움직이는 롤러 오른쪽 축으로 이어지는 단일 가느다란 유연 호스
+        const hoseStartX = tilePx * 0.78;
+        const hoseStartY = -tilePx * 0.14;
+        const hoseEndX = rollerW / 2 + tilePx * 0.03;
+        const hoseEndY = ry;
+        const ctrl1X = tilePx * 0.58;
+        const ctrl1Y = -tilePx * 0.32 + (ry + rollerSpan) * 0.35;
+        const ctrl2X = tilePx * 0.42;
+        const ctrl2Y = ry - tilePx * 0.12;
+
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = Math.max(2.2, tilePx * 0.056);
+        ctx.beginPath();
+        ctx.moveTo(hoseStartX, hoseStartY);
+        ctx.bezierCurveTo(ctrl1X, ctrl1Y, ctrl2X, ctrl2Y, hoseEndX, hoseEndY);
+        ctx.stroke();
+
+        // 호스 내부 기본 색 (비어있거나 직전 색)
+        ctx.strokeStyle = prevHex || '#cbd5e1';
+        ctx.lineWidth = Math.max(1.2, tilePx * 0.028);
+        ctx.stroke();
+
+        // 염료통에서 시작해 롤러 축까지 순차적으로 차오르는 호스 색 (chargeProg: 0 -> 0.5)
+        const hoseFill = Math.max(0, Math.min(1, chargeProg / 0.5));
+        if (fluidHex && hoseFill > 0.01) {
+          if (hoseFill >= 0.99) {
+            ctx.strokeStyle = fluidHex;
+            ctx.stroke();
+          } else {
+            // 베지어 곡선 길이 근사 후 시작점부터 hoseFill 비율만큼만 대시로 채움
+            let approxLen = 0;
+            let px0 = hoseStartX;
+            let py0 = hoseStartY;
+            for (let step = 1; step <= 8; step++) {
+              const t = step / 8;
+              const u = 1 - t;
+              const qx = u * u * u * hoseStartX + 3 * u * u * t * ctrl1X + 3 * u * t * t * ctrl2X + t * t * t * hoseEndX;
+              const qy = u * u * u * hoseStartY + 3 * u * u * t * ctrl1Y + 3 * u * t * t * ctrl2Y + t * t * t * hoseEndY;
+              approxLen += Math.hypot(qx - px0, qy - py0);
+              px0 = qx;
+              py0 = qy;
+            }
+            ctx.save();
+            ctx.strokeStyle = fluidHex;
+            ctx.setLineDash([approxLen * hoseFill, approxLen * 2]);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // 호스 시작점 파이프 니플 커넥터 (페인트통 테두리에 깔끔하게 맞물리는 각진 슬리브)
+        const hoseAng = Math.atan2(ctrl1Y - hoseStartY, ctrl1X - hoseStartX);
+        ctx.save();
+        ctx.translate(hoseStartX, hoseStartY);
+        ctx.rotate(hoseAng);
+        roundRectPath(ctx, -tilePx * 0.03, -tilePx * 0.042, tilePx * 0.075, tilePx * 0.084, tilePx * 0.018);
+        ctx.fillStyle = '#64748b';
+        ctx.fill();
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = Math.max(1, tilePx * 0.02);
+        ctx.stroke();
+        ctx.restore();
+
+        // 롤러 아래 부드러운 그림자
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+        roundRectPath(ctx, -rollerW / 2, ry - rollerH * 0.38, rollerW, rollerH * 1.15, rollerH * 0.45);
+        ctx.fill();
+
+        // 롤러 양끝 레일 슬라이더 브라켓
+        ctx.fillStyle = '#64748b';
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = Math.max(1, tilePx * 0.022);
+        for (const xSign of [-1, 1]) {
+          const bx = xSign > 0 ? rollerW / 2 - tilePx * 0.03 : -rollerW / 2 - tilePx * 0.05;
+          roundRectPath(ctx, bx, ry - rollerH * 0.55, tilePx * 0.08, rollerH * 1.1, tilePx * 0.02);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 페인트가 묻은 롤러 본체 + 오른쪽 끝에서 왼쪽 끝까지 순차적으로 차오르는 연출 (chargeProg: 0.5 -> 1.0)
+        roundRectPath(ctx, -rollerW / 2, ry - rollerH / 2, rollerW, rollerH, rollerH * 0.42);
+        ctx.fillStyle = prevHex || '#cbd5e1';
+        ctx.fill();
+
+        const rollerFill = Math.max(0, Math.min(1, (chargeProg - 0.5) / 0.5));
+        if (fluidHex && rollerFill > 0.01) {
+          ctx.save();
+          roundRectPath(ctx, -rollerW / 2, ry - rollerH / 2, rollerW, rollerH, rollerH * 0.42);
+          ctx.clip();
+          const fillW = rollerW * rollerFill;
+          ctx.fillStyle = fluidHex;
+          ctx.fillRect(rollerW / 2 - fillW, ry - rollerH / 2, fillW, rollerH);
+          ctx.restore();
+        }
+
+        // 원통이 굴러가는 질감 (이동 거리 ry에 비례해 롤러 표면 이음선/명암이 세로로 회전 스크롤)
+        ctx.save();
+        roundRectPath(ctx, -rollerW / 2 + 1, ry - rollerH / 2 + 1, rollerW - 2, rollerH - 2, rollerH * 0.38);
+        ctx.clip();
+
+        // 원통 상·하 입체 음영
+        const cylGrad = ctx.createLinearGradient(0, ry - rollerH / 2, 0, ry + rollerH / 2);
+        cylGrad.addColorStop(0, 'rgba(15, 23, 42, 0.26)');
+        cylGrad.addColorStop(0.32, 'rgba(255, 255, 255, 0.34)');
+        cylGrad.addColorStop(0.68, 'rgba(15, 23, 42, 0.04)');
+        cylGrad.addColorStop(1, 'rgba(15, 23, 42, 0.32)');
+        ctx.fillStyle = cylGrad;
+        ctx.fillRect(-rollerW / 2, ry - rollerH / 2, rollerW, rollerH);
+
+        // 회전하는 스펀지/롤러 리브 패턴 (ry에 따라 위아래로 구르는 줄무늬)
+        const spinOffset = (((ry + rollerSpan) * 2.2) % rollerH + rollerH) % rollerH;
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.lineWidth = Math.max(1, tilePx * 0.018);
+        for (let k = -1; k <= 1; k++) {
+          const bandY = ry - rollerH / 2 + spinOffset + k * (rollerH * 0.52);
+          if (bandY < ry - rollerH / 2 || bandY > ry + rollerH / 2) continue;
+          ctx.beginPath();
+          ctx.moveTo(-rollerW * 0.46, bandY);
+          ctx.lineTo(rollerW * 0.46, bandY);
+          ctx.stroke();
+        }
+        // 회전하는 하이라이트 점선 (질감 강조)
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.lineWidth = Math.max(1, tilePx * 0.02);
+        const hiY = ry - rollerH / 2 + ((spinOffset + rollerH * 0.26) % rollerH);
+        ctx.beginPath();
+        ctx.moveTo(-rollerW * 0.38, hiY);
+        ctx.lineTo(rollerW * 0.38, hiY);
+        ctx.stroke();
+        ctx.restore();
+
+        roundRectPath(ctx, -rollerW / 2, ry - rollerH / 2, rollerW, rollerH, rollerH * 0.42);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = Math.max(1.2, tilePx * 0.026);
+        ctx.stroke();
+
+        ctx.restore();
+      };
+
+      const targetColorKey = b.paintColor || b.chargeColor || b.bufferB || null;
+      const idleFluidHex = targetColorKey ? SHAPE_COLORS[targetColorKey] || null : null;
+      const prevFluidHex = b.prevChargeColor ? SHAPE_COLORS[b.prevChargeColor] || '#cbd5e1' : '#cbd5e1';
+      const chargeProg = b.chargeColor ? (b.chargeProg !== undefined ? b.chargeProg : 1) : 0;
+
+      // 1) 색상을 기다리며 도형 칸 중앙(0, 0)에서 멈춰 대기 중인 도형
+      if (b.bufferA && !b.item) {
+        const bp = b.bufferAProg !== undefined ? b.bufferAProg : 1;
+        const ly = (0.5 - bp * 0.5) * tilePx;
+        drawAtLocal(0, ly, b.bufferA);
+        drawPaintRoller(-rollerSpan, idleFluidHex, prevFluidHex, chargeProg);
+        return;
+      }
+
+      if (!b.item) {
+        drawPaintRoller(-rollerSpan, idleFluidHex, prevFluidHex, chargeProg);
+        return;
+      }
+
+      const p = b.progress || 0;
+      const canExit =
+        this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+      const activeFluidHex = SHAPE_COLORS[b.paintColor] || '#f472b6';
+
+      if (p < 0.22) {
+        // 진입: (+0.5 * tilePx) -> 중앙(0)
+        const ly = (0.5 - (p / 0.22) * 0.5) * tilePx;
+        drawAtLocal(0, ly, b.rawItem || b.item);
+        drawPaintRoller(-rollerSpan, activeFluidHex, prevFluidHex, 1);
+      } else if (p < 0.74) {
+        // 중앙(0)에 멈춘 상태에서 롤러가 위->아래->위로 스윕하며 판화에 잉크 칠하듯 도색
+        const sweepT = (p - 0.22) / 0.52;
+        const goingDown = sweepT < 0.5;
+        const moveT = goingDown ? sweepT / 0.5 : 1 - (sweepT - 0.5) / 0.5;
+        const eased = moveT < 0.5 ? 2 * moveT * moveT : 1 - Math.pow(-2 * moveT + 2, 2) / 2;
+        const ry = -rollerSpan + eased * (rollerSpan * 2);
+
+        if (goingDown) {
+          // 기본 도형 위에 롤러가 지나간 위쪽 영역만 즉시 새 색으로 칠해짐
+          drawAtLocal(0, 0, b.rawItem || b.item);
+          ctx.save();
+          ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+          ctx.rotate(rad);
+          ctx.beginPath();
+          ctx.rect(-tilePx * 0.45, -tilePx * 0.45, tilePx * 0.9, ry + tilePx * 0.45);
+          ctx.clip();
+          drawItemCached(ctx, b.item, 0, 0, itemSize);
+          ctx.restore();
+        } else {
+          // 돌아오는 왕복 구간: 이미 도색 완료된 도형 유지
+          drawAtLocal(0, 0, b.item);
+        }
+
+        drawPaintRoller(ry, activeFluidHex, prevFluidHex, 1);
+      } else {
+        // 도색 완료 후 앞쪽 출구(-0.5 * tilePx)로 배출 (막힘 시 -0.22 * tilePx에서 정지)
+        const lyBase = -((p - 0.74) / 0.26) * 0.5 * tilePx;
+        const ly = canExit ? lyBase : Math.max(-0.22 * tilePx, lyBase);
+        drawAtLocal(0, ly, b.item);
+        drawPaintRoller(-rollerSpan, idleFluidHex, prevFluidHex, chargeProg);
+      }
       return;
     }
 

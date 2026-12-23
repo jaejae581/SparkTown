@@ -53,14 +53,10 @@ export const DOCK_BUILDINGS = [
   {
     id: 'painter',
     name: '색칠기',
-    desc: '도형 최상단 레이어에 색상 도색',
+    desc: '사방에서 색상을 받아 도형 최상단 레이어에 락카 분사 도색',
     unlockLevel: 7,
     size: [2, 1],
-    rotatable: true,
-    variants: [
-      { id: 'painter', name: '색칠기 (기본)', desc: '왼쪽 입력 도형에 위쪽 색상을 도색', unlockLevel: 7, size: [2, 1], rotatable: true },
-      { id: 'painter_mirrored', name: '색칠기 (반전)', desc: '왼쪽 입력 도형에 아래쪽 색상을 도색', unlockLevel: 7, size: [2, 1], rotatable: true }
-    ]
+    rotatable: true
   },
   { id: 'trash', name: '폐기통', desc: '들어온 도형·색상을 즉시 폐기', unlockLevel: 2, size: [1, 1], rotatable: false },
   { id: 'reader', name: '벨트 판독기', desc: '벨트를 통과하는 초당 유량을 측정', unlockLevel: 15, size: [1, 1], rotatable: true, lateUnlock: true },

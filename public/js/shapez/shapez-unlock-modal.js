@@ -32,7 +32,7 @@ const UNLOCK_GUIDES = {
   },
   7: {
     title: '색칠기 해금',
-    desc: '왼쪽에서 들어온 도형에 옆에서 공급된 색상을 입힙니다. 상단 색칠기 버튼을 한 번 더 눌러 기본(위쪽 입력)과 반전(아래쪽 입력) 버전을 전환할 수 있습니다.',
+    desc: '도형이 통과하는 부스 옆 페인트통의 세 방향 중 원하는 곳에 색상을 연결하면 롤러로 도형 최상단을 도색합니다.',
     demo: 'painter'
   },
   8: {
@@ -42,7 +42,7 @@ const UNLOCK_GUIDES = {
   },
   9: {
     title: '혼합기 해금',
-    desc: '혼합기는 두 가지 색상을 입력받아 섞어서 새로운 조합 색상(노랑·보라·청록·흰색)을 만듭니다.',
+    desc: '혼합기는 두 가지 색상을 입력받아 섞어서 새로운 조합 색상(노랑·자홍·청록·하양)을 만듭니다.',
     demo: 'mixer'
   },
   10: {
@@ -285,25 +285,25 @@ export class ShapezUnlockModal {
       this.hubEdgeY = 0;
       m.isHubTile = () => false;
 
-      // 1) 위쪽: 기본 색칠기 (Default) — 원형 도형(왼쪽) + 빨간색(위쪽) -> 오른쪽 출력
-      m.placeBuildingInternal(-1, -2, 'painter', 1, true);
-      placeHLine(-11, -2, -2, 1);
-      placeLine(0, -7, -3, 2);
-      placeHLine(1, 10, -2, 1);
-      m.placeBuildingInternal(11, -2, 'trash', 0, true);
+      // 1) 위쪽: 아래쪽 색상 연결 — 왼쪽->오른쪽 직통 벨트(-1, -3) + 아래쪽 페인트통(-1, -2)에 빨간색 입력
+      m.placeBuildingInternal(-1, -3, 'painter', 1, true);
+      placeHLine(-11, -2, -3, 1);
+      placeHLine(0, 10, -3, 1);
+      m.placeBuildingInternal(11, -3, 'trash', 0, true);
+      placeLine(-1, 0, -1, 0);
 
-      // 2) 아래쪽: 반전 색칠기 (Mirrored) — 사각 도형(왼쪽) + 파란색(아래쪽) -> 오른쪽 출력
-      m.placeBuildingInternal(-1, 2, 'painter_mirrored', 1, true);
+      // 2) 아래쪽: 오른쪽 색상 연결 — 왼쪽->오른쪽 직통 벨트(-1, 2) + 아래쪽 페인트통(-1, 3)에 파란색 입력
+      m.placeBuildingInternal(-1, 2, 'painter', 1, true);
       placeHLine(-11, -2, 2, 1);
-      placeLine(0, 7, 3, 0);
-      placeHLine(1, 10, 2, 1);
+      placeHLine(0, 10, 2, 1);
       m.placeBuildingInternal(11, 2, 'trash', 0, true);
+      placeHLine(5, 0, 3, 3);
 
       this.feeders = [
-        { tx: -11, ty: -2, code: 'CuCuCuCu' },
-        { tx: 0, ty: -7, code: 'color:r' },
+        { tx: -11, ty: -3, code: 'CuCuCuCu' },
+        { tx: -1, ty: 0, code: 'color:r' },
         { tx: -11, ty: 2, code: 'RuRuRuRu' },
-        { tx: 0, ty: 7, code: 'color:b' }
+        { tx: 5, ty: 3, code: 'color:b' }
       ];
       this.prewarmDemo(3.4);
       return;
@@ -311,7 +311,7 @@ export class ShapezUnlockModal {
 
     if (this.demoType === 'mixer') {
       const topOutTy = configureTopHub(1.42);
-      // 좌측 혼합기 (-3, 1): 빨강 + 파랑 -> 보라
+      // 좌측 혼합기 (-3, 1): 빨강 + 파랑 -> 자홍
       m.placeBuildingInternal(-3, 1, 'mixer', 0, true);
       placeLine(-3, 9, 2, 0);
       placeLine(-2, 9, 2, 0);
@@ -514,8 +514,8 @@ export class ShapezUnlockModal {
       const tilePx = BASE_TILE_PX * m.zoom;
       const lx = m.width / 2 + ((-4.2 + 0.5) * tilePx - m.camX * m.zoom);
       const labels = [
-        { ty: -3.2, text: '기본 (위쪽 색상 입력)', color: '#0284c7' },
-        { ty: 3.2, text: '반전 · Mirrored (아래쪽 색상 입력)', color: '#7c3aed' }
+        { ty: -4.2, text: '아래쪽 색상 입력 (3면 자동 연결)', color: '#0284c7' },
+        { ty: 1.0, text: '측면 색상 입력 (3면 자동 연결)', color: '#7c3aed' }
       ];
       ctx.save();
       ctx.font = '800 12px Pretendard, sans-serif';

@@ -1,17 +1,28 @@
 // Shapez 1 도형 코드 파싱 · 변환 · Canvas/SVG 렌더링 (현대식 ES 모듈)
 // 코드 형식: 레이어(:) 구분, 각 레이어 8글자 (TR, BR, BL, TL 각 2글자: [모양][색상] 또는 '--')
 // 모양: C(원), R(사각), S(별), W(바람개비)
-// 색상: u(무색), r(빨강), g(초록), b(파랑), y(노랑), p(보라), c(청록), w(하양)
+// 색상: u(무색), r(빨강), g(초록), b(파랑), y(노랑), p(자홍), c(청록), w(하양)
 
 export const SHAPE_COLORS = {
   u: '#9298a8',
-  r: '#ff4b5c',
-  g: '#4ade80',
-  b: '#38bdf8',
-  y: '#ffd166',
-  p: '#c084fc',
-  c: '#2dd4bf',
+  r: '#e85d68',
+  g: '#4cc97a',
+  b: '#4b7bec',
+  y: '#f0c446',
+  p: '#c864e8',
+  c: '#2bc4d8',
   w: '#f8fafc'
+};
+
+export const COLOR_LABELS_KO = {
+  u: '무색',
+  r: '빨강',
+  g: '초록',
+  b: '파랑',
+  y: '노랑',
+  p: '자홍',
+  c: '청록',
+  w: '하양'
 };
 
 const COLOR_BITS = {
@@ -180,59 +191,80 @@ function traceQuadrant(ctx, shapeType, quadIdx, r) {
   ctx.restore();
 }
 
+function traceQuadrantOuter(ctx, shapeType, quadIdx, r) {
+  const angleOffset = (quadIdx - 1) * (Math.PI / 2);
+  ctx.save();
+  ctx.rotate(angleOffset);
+  ctx.beginPath();
+
+  if (shapeType === 'C') {
+    ctx.arc(0, 0, r, 0, Math.PI / 2);
+  } else if (shapeType === 'R') {
+    ctx.moveTo(r, 0);
+    ctx.lineTo(r, r);
+    ctx.lineTo(0, r);
+  } else if (shapeType === 'S') {
+    ctx.moveTo(r * 0.58, 0);
+    ctx.lineTo(r * 1.02, r * 1.02);
+    ctx.lineTo(0, r * 0.58);
+  } else if (shapeType === 'W') {
+    ctx.moveTo(r * 0.95, 0);
+    ctx.lineTo(r * 0.65, r * 0.65);
+    ctx.lineTo(0, r * 0.45);
+  } else {
+    ctx.arc(0, 0, r, 0, Math.PI / 2);
+  }
+
+  ctx.restore();
+}
+
+function traceQuadrantRadials(ctx, shapeType, quadIdx, r) {
+  const angleOffset = (quadIdx - 1) * (Math.PI / 2);
+  const edge1 = shapeType === 'S' ? r * 0.58 : shapeType === 'W' ? r * 0.95 : r;
+  const edge2 = shapeType === 'S' ? r * 0.58 : shapeType === 'W' ? r * 0.45 : r;
+  ctx.save();
+  ctx.rotate(angleOffset);
+  ctx.beginPath();
+  ctx.moveTo(edge1, 0);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(0, edge2);
+  ctx.restore();
+}
+
 const spriteCache = new Map();
 const dataUrlCache = new Map();
-
-const COLOR_NAME_MAP = {
-  r: 'red',
-  g: 'green',
-  b: 'blue',
-  y: 'yellow',
-  p: 'purple',
-  c: 'cyan',
-  w: 'white',
-  u: 'uncolored'
-};
-const colorSprites = new Map();
-
-function getColorSprite(colorCode) {
-  const name = COLOR_NAME_MAP[colorCode] || 'uncolored';
-  let img = colorSprites.get(name);
-  if (!img) {
-    img = new Image();
-    img.src = `/assets/shapez/colors/${name}.png`;
-    colorSprites.set(name, img);
-  }
-  return img;
-}
 
 export function renderItemToContext(ctx, code, cx, cy, size) {
   if (!code) return;
   if (isColorItem(code)) {
     const colorCode = getColorFromItem(code);
-    const img = getColorSprite(colorCode);
-    if (img && img.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, cx - size * 0.48, cy - size * 0.48, size * 0.96, size * 0.96);
-      return;
-    }
     const col = SHAPE_COLORS[colorCode] || SHAPE_COLORS.u;
-    const r = size * 0.25;
+    const r = size * 0.24;
     const blobs = [
       { x: -size * 0.14, y: -size * 0.14 },
-      { x: -size * 0.04, y: size * 0.15 },
-      { x: size * 0.16, y: -size * 0.01 }
+      { x: size * 0.16, y: -size * 0.03 },
+      { x: -size * 0.04, y: size * 0.15 }
     ];
+    const outlineW = Math.max(1.0, size * 0.044);
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.lineWidth = outlineW;
+    ctx.strokeStyle = '#334155';
     ctx.fillStyle = col;
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = Math.max(1.4, size * 0.068);
+
+    // 1) 각각 외곽선을 가진 3개의 원이 겹쳐진 염료 형태
     blobs.forEach((b) => {
       ctx.beginPath();
       ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     });
+
+    // 2) 앞쪽 물방울에 은은한 광택 하이라이트 포인트
+    ctx.fillStyle = colorCode === 'w' ? 'rgba(148, 163, 184, 0.22)' : 'rgba(255, 255, 255, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(-size * 0.08, size * 0.1, r * 0.36, r * 0.18, -0.45, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
     return;
   }
@@ -242,21 +274,35 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
 
   ctx.save();
   ctx.translate(cx, cy);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
 
-  // 배경 베이스 원
+  const outlineW = Math.max(1.0, size * 0.044);
   const layerScales = [0.42, 0.31, 0.22, 0.14];
+
   layers.forEach((quads, layerIdx) => {
     const r = size * (layerScales[layerIdx] || 0.14);
+
+    // 각 사분면 내부로 클리핑해 외곽선·분할선이 경계 밖으로 1px도 삐져나오지 않도록 렌더링
     quads.forEach((q, quadIdx) => {
       if (q === '--') return;
       const shapeType = q[0];
       const colorCode = q[1];
+      ctx.save();
       traceQuadrant(ctx, shapeType, quadIdx, r);
       ctx.fillStyle = SHAPE_COLORS[colorCode] || SHAPE_COLORS.u;
       ctx.fill();
-      ctx.lineWidth = Math.max(1.2, size * 0.065);
+      ctx.clip();
+
       ctx.strokeStyle = '#334155';
+      traceQuadrantOuter(ctx, shapeType, quadIdx, r);
+      ctx.lineWidth = outlineW * 2;
       ctx.stroke();
+
+      traceQuadrantRadials(ctx, shapeType, quadIdx, r);
+      ctx.lineWidth = outlineW;
+      ctx.stroke();
+      ctx.restore();
     });
   });
 
@@ -264,16 +310,6 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
 }
 
 export function drawItemCached(ctx, code, cx, cy, size) {
-  if (isColorItem(code)) {
-    const img = getColorSprite(getColorFromItem(code));
-    if (img && img.complete && img.naturalWidth > 0) {
-      const ds = size * 0.96;
-      ctx.drawImage(img, cx - ds / 2, cy - ds / 2, ds, ds);
-      return;
-    }
-    renderItemToContext(ctx, code, cx, cy, size);
-    return;
-  }
   const bucket = Math.max(16, Math.round(size));
   const key = `${code}@${bucket}`;
   let offscreen = spriteCache.get(key);
