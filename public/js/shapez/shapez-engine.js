@@ -1007,10 +1007,11 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     drawCross(beltW + railW, railStroke);
     drawCross(beltW - railW, '#c2c6d0');
 
-    // 화살표: 좌·우·하 -> 중앙 -> 상 (원본 벨트 규격)
+    // 화살표: 좌·우·하 -> 중앙 -> 상 (원본 벨트 규격과 동일한 step = s/3 연속 스크롤)
     const chevW = s * 0.156;
     const chevH = s * 0.078;
-    const off = phaseFrac * (s / 3);
+    const step = s / 3;
+    const off = phaseFrac * step;
     const drawChev = (x, y, ang, color) => {
       ctx.save();
       ctx.translate(x, y);
@@ -1025,14 +1026,28 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
     };
 
-    // 하 -> 상
-    for (let y = s * 0.5 + s / 3; y >= -s * 0.5 - s / 3; y -= s / 3) {
+    // 하 -> 상 (중앙 연속 스크롤)
+    for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
       drawChev(0, y - off, 0, '#aeb3be');
     }
-    // 좌 -> 중앙
-    drawChev(-s * 0.34 + off * 0.55, 0, Math.PI / 2, '#aeb3be');
-    // 우 -> 중앙
-    drawChev(s * 0.34 - off * 0.55, 0, -Math.PI / 2, '#aeb3be');
+    // 좌 -> 중앙 (타일 경계에서 중앙 합류부까지 끊김 없이 스크롤)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-s * 0.5, -beltW * 0.48, s * 0.36, beltW * 0.96);
+    ctx.clip();
+    for (let x = -s * 0.5 - step; x <= -s * 0.1 + step; x += step) {
+      drawChev(x + off, 0, Math.PI / 2, '#aeb3be');
+    }
+    ctx.restore();
+    // 우 -> 중앙 (타일 경계에서 중앙 합류부까지 끊김 없이 스크롤)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(s * 0.14, -beltW * 0.48, s * 0.36, beltW * 0.96);
+    ctx.clip();
+    for (let x = s * 0.5 + step; x >= s * 0.1 - step; x -= step) {
+      drawChev(x - off, 0, -Math.PI / 2, '#aeb3be');
+    }
+    ctx.restore();
     // 상단 출구 강조 쉐브론
     drawChev(0, -s * 0.34, 0, '#475569');
 
@@ -1084,10 +1099,11 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     drawCross(beltW + railW, railStroke);
     drawCross(beltW - railW, '#c2c6d0');
 
-    // 화살표: 하 -> 중앙 -> 좌·상·우 (원본 벨트 규격)
+    // 화살표: 하 -> 중앙 -> 좌·상·우 (원본 벨트 규격과 동일한 step = s/3 연속 스크롤)
     const chevW = s * 0.156;
     const chevH = s * 0.078;
-    const off = phaseFrac * (s / 3);
+    const step = s / 3;
+    const off = phaseFrac * step;
     const drawChev = (x, y, ang, color) => {
       ctx.save();
       ctx.translate(x, y);
@@ -1102,12 +1118,27 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
     };
 
-    for (let y = s * 0.5 + s / 3; y >= -s * 0.5 - s / 3; y -= s / 3) {
+    for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
       drawChev(0, y - off, 0, '#aeb3be');
     }
-    // 중앙 -> 좌·우·상 출구 강조 쉐브론
-    drawChev(-s * 0.3 - off * 0.55, 0, -Math.PI / 2, '#475569');
-    drawChev(s * 0.3 + off * 0.55, 0, Math.PI / 2, '#475569');
+    // 중앙 -> 좌측 출구 (끊김 없이 스크롤)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-s * 0.5, -beltW * 0.48, s * 0.36, beltW * 0.96);
+    ctx.clip();
+    for (let x = -s * 0.1 + step; x >= -s * 0.5 - step; x -= step) {
+      drawChev(x - off, 0, -Math.PI / 2, '#475569');
+    }
+    ctx.restore();
+    // 중앙 -> 우측 출구 (끊김 없이 스크롤)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(s * 0.14, -beltW * 0.48, s * 0.36, beltW * 0.96);
+    ctx.clip();
+    for (let x = s * 0.1 - step; x <= s * 0.5 + step; x += step) {
+      drawChev(x + off, 0, Math.PI / 2, '#475569');
+    }
+    ctx.restore();
     drawChev(0, -s * 0.34, 0, '#475569');
 
     // 4개 코너 기계식 브라켓 (벨트 레일 바깥선부터 타일 외곽까지 빈틈없이 맞닿는 진한 테두리)
@@ -2269,6 +2300,12 @@ export class ShapezEngine {
     if (target.type === 'balancer_merger') {
       if (fromDir === target.dir) return false;
       if (target.item) return false;
+      if (this.shouldYieldMergerInput(target, fromDir)) return false;
+      const inDirs = [getLeftDir(target.dir), getBackDir(target.dir), getRightDir(target.dir)];
+      const idx = inDirs.indexOf(fromDir);
+      if (idx !== -1) {
+        target.inToggle = (idx + 1) % 3;
+      }
       target.item = code;
       target.progress = 0;
       target.fromDir = fromDir;
@@ -4427,6 +4464,35 @@ export class ShapezEngine {
     if (!feeder || feeder.type !== 'belt' || feeder.dir !== main.dir) return false;
     const front = feeder.items?.[0];
     return Boolean(front && front.progress >= minProg);
+  }
+
+  // 병합기(balancer_merger)가 왼쪽 -> 가운데 -> 오른쪽 순환(inToggle) 순서대로 공정하게 받도록 양보 판정
+  shouldYieldMergerInput(merger, fromDir) {
+    if (!merger || merger.type !== 'balancer_merger') return false;
+    const inDirs = [getLeftDir(merger.dir), getBackDir(merger.dir), getRightDir(merger.dir)];
+    const myIdx = inDirs.indexOf(fromDir);
+    if (myIdx === -1) return false;
+    const startIdx = merger.inToggle || 0;
+    for (let offset = 0; offset < 3; offset++) {
+      const idx = (startIdx + offset) % 3;
+      if (idx === myIdx) return false;
+      const d = inDirs[idx];
+      const fx = merger.tx + DIR_DX[d];
+      const fy = merger.ty + DIR_DY[d];
+      const feeder = this.buildings.get(keyOf(fx, fy));
+      if (!feeder) continue;
+      const towardMerger = getBackDir(d);
+      if (feeder.type === 'belt' && feeder.dir === towardMerger) {
+        const front = feeder.items?.[0];
+        if (front && front.progress >= 0.95) return true;
+      } else if (this.hasFeederFrom(merger.tx, merger.ty, d)) {
+        const main = feeder.isSecondary ? this.buildings.get(keyOf(feeder.mainX, feeder.mainY)) : feeder;
+        if (main && ((main.item && (main.progress || 0) >= 0.95) || (main.secItem && (main.secProgress || 0) >= 0.95))) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   hasFeederFrom(tx, ty, fromDir) {
