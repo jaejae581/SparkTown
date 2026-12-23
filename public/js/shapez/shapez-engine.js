@@ -1121,24 +1121,27 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
       drawChev(0, y - off, 0, '#aeb3be');
     }
-    // 중앙 -> 좌측 출구 (끊김 없이 스크롤)
+    // 중앙 -> 좌측 출구 (연한 화살표가 끊김 없이 스크롤)
     ctx.save();
     ctx.beginPath();
     ctx.rect(-s * 0.5, -beltW * 0.48, s * 0.36, beltW * 0.96);
     ctx.clip();
     for (let x = -s * 0.1 + step; x >= -s * 0.5 - step; x -= step) {
-      drawChev(x - off, 0, -Math.PI / 2, '#475569');
+      drawChev(x - off, 0, -Math.PI / 2, '#aeb3be');
     }
     ctx.restore();
-    // 중앙 -> 우측 출구 (끊김 없이 스크롤)
+    // 중앙 -> 우측 출구 (연한 화살표가 끊김 없이 스크롤)
     ctx.save();
     ctx.beginPath();
     ctx.rect(s * 0.14, -beltW * 0.48, s * 0.36, beltW * 0.96);
     ctx.clip();
     for (let x = s * 0.1 - step; x <= s * 0.5 + step; x += step) {
-      drawChev(x + off, 0, Math.PI / 2, '#475569');
+      drawChev(x + off, 0, Math.PI / 2, '#aeb3be');
     }
     ctx.restore();
+    // 3방향 출구(좌·상·우) 고정 강조 쉐브론
+    drawChev(-s * 0.34, 0, -Math.PI / 2, '#475569');
+    drawChev(s * 0.34, 0, Math.PI / 2, '#475569');
     drawChev(0, -s * 0.34, 0, '#475569');
 
     // 4개 코너 기계식 브라켓 (벨트 레일 바깥선부터 타일 외곽까지 빈틈없이 맞닿는 진한 테두리)
