@@ -5032,19 +5032,19 @@ export class ShapezEngine {
         const outSlot = connPref ? pref : connAlt ? alt : pref;
         const canExit = checkExitOpen(outSlot);
 
-        // 막힘 시 -0.22 지점에서 정지하도록 유효 진행도 클램프
-        const pEff = canExit ? p : Math.min(p, 0.1 + 0.8 * ((0.42 + 0.22) / 0.84));
+        // 막힘 시 -0.22 지점에서 정지하도록 유효 진행도 클램프 (대각선 끝점과 일치)
+        const pEff = canExit ? p : Math.min(p, 0.72);
         let lx = inSlot * tilePx;
         let ly = 0;
-        if (pEff < 0.1) {
-          ly = (0.5 - (pEff / 0.1) * 0.08) * tilePx;
-        } else if (pEff < 0.9) {
-          const t = (pEff - 0.1) / 0.8;
+        if (pEff < 0.28) {
+          ly = (0.5 - pEff) * tilePx;
+        } else if (pEff < 0.72) {
+          const t = (pEff - 0.28) / 0.44;
           lx = (inSlot + (outSlot - inSlot) * t) * tilePx;
-          ly = (0.42 - 0.84 * t) * tilePx;
+          ly = (0.22 - 0.44 * t) * tilePx;
         } else {
           lx = outSlot * tilePx;
-          ly = (-0.42 - ((pEff - 0.9) / 0.1) * 0.08) * tilePx;
+          ly = (0.5 - pEff) * tilePx;
         }
 
         const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
