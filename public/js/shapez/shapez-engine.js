@@ -1178,22 +1178,23 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
     const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
     const railCol = ghostColor || '#91949e';
-    const chevCol = ghostColor || '#b8bcc6';
+    const chevCol = ghostColor || '#aeb4c0';
     const phaseFrac = opts.phaseFrac !== undefined && opts.phaseFrac !== null ? opts.phaseFrac : 0;
 
     const tw = s * 0.56;
     const halfTw = tw / 2;
+    const caveHalfW = s * 0.19; // 지하 통로 폭(0.38s)과 일치
     const hh = s * 0.5;
-    const wallOuter = s * 0.44;
+    const wallOuter = s * 0.45;
     const wallInner = halfTw + s * 0.015;
-    const pitLen = s * 0.46;
 
     ctx.save();
 
-    // 1. BASE LAYER: 지상 벨트 슈트 + 지하 경사 구멍 + 좌·우 금속 측벽
+    // 1. BASE LAYER: 지상 슈트 + 사다리꼴 원근 경사로 + 깊은 동굴 구멍 + 측벽
     if (layer === 'base' || layer === 'full') {
-      const chuteY0 = isExit ? -hh : -s * 0.04;
-      const chuteH = hh + s * 0.04;
+      // 1-a. 지상 벨트 연결 슈트 (입구: +0.5 -> +0.22 / 출구: -0.22 -> -0.5)
+      const chuteY0 = isExit ? -hh : s * 0.22;
+      const chuteH = s * 0.28;
       ctx.fillStyle = beltFill;
       ctx.fillRect(-halfTw, chuteY0, tw, chuteH);
       ctx.strokeStyle = railCol;
@@ -1205,18 +1206,82 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.lineTo(halfTw, chuteY0 + chuteH);
       ctx.stroke();
 
-      // 슈트 위 흐르는 화살표
+      // 1-b. 사다리꼴 경사로 (입구: +0.22 -> -0.24 / 출구: +0.24 -> -0.22)
+      const rampTopY = isExit ? -s * 0.22 : -s * 0.24;
+      const rampBotY = isExit ? s * 0.24 : s * 0.22;
+      const topHalfW = isExit ? halfTw : caveHalfW;
+      const botHalfW = isExit ? caveHalfW : halfTw;
+
+      const rampGrad = ctx.createLinearGradient(0, rampTopY, 0, rampBotY);
+      if (isExit) {
+        rampGrad.addColorStop(0, ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9');
+        rampGrad.addColorStop(0.55, ghostColor ? 'rgba(100, 116, 139, 0.4)' : '#64748b');
+        rampGrad.addColorStop(1, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#1e293b');
+      } else {
+        rampGrad.addColorStop(0, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#1e293b');
+        rampGrad.addColorStop(0.45, ghostColor ? 'rgba(100, 116, 139, 0.4)' : '#64748b');
+        rampGrad.addColorStop(1, ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9');
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(-topHalfW, rampTopY);
+      ctx.lineTo(topHalfW, rampTopY);
+      ctx.lineTo(botHalfW, rampBotY);
+      ctx.lineTo(-botHalfW, rampBotY);
+      ctx.closePath();
+      ctx.fillStyle = rampGrad;
+      ctx.fill();
+
+      // 경사로 횡단 깊이감 리브(계단 음영) & 양측 원근 레일
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.lineWidth = Math.max(1, s * 0.02);
+      for (const t of [0.25, 0.5, 0.75]) {
+        const ry = rampTopY + (rampBotY - rampTopY) * t;
+        const rhw = topHalfW + (botHalfW - topHalfW) * t;
+        ctx.beginPath();
+        ctx.moveTo(-rhw + s * 0.02, ry);
+        ctx.lineTo(rhw - s * 0.02, ry);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = Math.max(1.3, s * 0.026);
+      ctx.beginPath();
+      ctx.moveTo(-topHalfW, rampTopY);
+      ctx.lineTo(-botHalfW, rampBotY);
+      ctx.moveTo(topHalfW, rampTopY);
+      ctx.lineTo(botHalfW, rampBotY);
+      ctx.stroke();
+
+      // 1-c. 슈트·경사로 위 원근 축소/확대 화살표 흐름
       const step = s / 3;
       const offset = phaseFrac * step;
-      const cw = s * 0.145;
-      const ch = s * 0.072;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(-halfTw, chuteY0, tw, chuteH);
+      ctx.moveTo(-halfTw, hh);
+      ctx.lineTo(-halfTw, s * 0.22);
+      if (isExit) {
+        ctx.lineTo(-halfTw, -hh);
+        ctx.lineTo(halfTw, -hh);
+        ctx.lineTo(halfTw, s * 0.22);
+        ctx.lineTo(caveHalfW, s * 0.24);
+      } else {
+        ctx.lineTo(-caveHalfW, -s * 0.24);
+        ctx.lineTo(caveHalfW, -s * 0.24);
+        ctx.lineTo(halfTw, s * 0.22);
+      }
+      ctx.lineTo(halfTw, hh);
+      ctx.closePath();
       ctx.clip();
-      ctx.fillStyle = chevCol;
+
       for (let y = hh + step; y >= -hh - step; y -= step) {
         const py = y - offset;
+        const depthT = isExit
+          ? Math.max(0, Math.min(1, (py + s * 0.22) / s * 0.46))
+          : Math.max(0, Math.min(1, (s * 0.22 - py) / s * 0.46));
+        const sc = 1 - 0.32 * depthT;
+        const cw = s * 0.145 * sc;
+        const ch = s * 0.072 * sc;
+        ctx.fillStyle = depthT > 0.35 ? 'rgba(226, 232, 240, 0.38)' : chevCol;
         ctx.beginPath();
         ctx.moveTo(-cw, py + ch);
         ctx.lineTo(0, py - ch);
@@ -1226,46 +1291,19 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       }
       ctx.restore();
 
-      // 지하로 이어지는 어두운 터널 구멍 (입구: 앞쪽 -y / 출구: 뒤쪽 +y)
-      const pitY0 = isExit ? s * 0.02 : -s * 0.44;
-      const pitGrad = ctx.createLinearGradient(0, pitY0, 0, pitY0 + pitLen);
-      if (isExit) {
-        pitGrad.addColorStop(0, ghostColor ? 'rgba(51, 65, 85, 0.35)' : '#334155');
-        pitGrad.addColorStop(1, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#0f172a');
-      } else {
-        pitGrad.addColorStop(0, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#0f172a');
-        pitGrad.addColorStop(1, ghostColor ? 'rgba(51, 65, 85, 0.35)' : '#334155');
-      }
-      roundRectPath(ctx, -halfTw * 0.96, pitY0, tw * 0.96, pitLen, s * 0.06);
-      ctx.fillStyle = pitGrad;
+      // 1-d. 깊은 지하 동굴 입구 바닥 (#0f172a)
+      const pitY0 = isExit ? s * 0.20 : -s * 0.45;
+      const pitH = s * 0.25;
+      roundRectPath(ctx, -caveHalfW - s * 0.02, pitY0, (caveHalfW + s * 0.02) * 2, pitH, s * 0.05);
+      ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#0f172a';
       ctx.fill();
-      ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = Math.max(1.4, s * 0.032);
-      ctx.stroke();
 
-      // 지하 구멍 내부 깊이감 가이드 (사다리꼴 경사선)
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-      ctx.lineWidth = Math.max(1, s * 0.02);
-      ctx.beginPath();
-      if (isExit) {
-        ctx.moveTo(-halfTw * 0.65, pitY0 + pitLen - s * 0.04);
-        ctx.lineTo(-halfTw * 0.88, pitY0 + s * 0.04);
-        ctx.moveTo(halfTw * 0.65, pitY0 + pitLen - s * 0.04);
-        ctx.lineTo(halfTw * 0.88, pitY0 + s * 0.04);
-      } else {
-        ctx.moveTo(-halfTw * 0.88, pitY0 + pitLen - s * 0.04);
-        ctx.lineTo(-halfTw * 0.65, pitY0 + s * 0.04);
-        ctx.moveTo(halfTw * 0.88, pitY0 + pitLen - s * 0.04);
-        ctx.lineTo(halfTw * 0.65, pitY0 + s * 0.04);
-      }
-      ctx.stroke();
-
-      // 좌·우 금속 측벽 프레임
+      // 1-e. 좌·우 옹벽(금속 측벽 프레임)
       ctx.fillStyle = metalFill;
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = Math.max(1.5, s * 0.036);
-      const wallY = -s * 0.44;
-      const wallH = s * 0.88;
+      const wallY = -s * 0.45;
+      const wallH = s * 0.90;
       const wallW = wallOuter - wallInner;
       for (const sign of [-1, 1]) {
         const wx = sign > 0 ? wallInner : -wallOuter;
@@ -1275,12 +1313,20 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       }
     }
 
-    // 2. HOOD LAYER: 아치형 터널 지붕 (투명 관측창을 두어 내부를 통과하는 도형이 보임)
+    // 2. HOOD LAYER: 콤팩트 동굴 포털 아치 (앞/뒤 30%만 덮어 경사로 70%의 물품 이동이 선명히 보임)
     if (layer === 'hood' || layer === 'full') {
-      const archY = isExit ? s * 0.02 : -s * 0.30;
-      const archH = s * 0.28;
+      const archY = isExit ? s * 0.16 : -s * 0.45;
+      const archH = s * 0.29;
       const archW = wallOuter * 2;
 
+      // 동굴 아치 입술(어두운 내부 그림자 립)
+      const lipY = isExit ? archY - s * 0.035 : archY + archH - s * 0.02;
+      ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.4)' : '#0f172a';
+      ctx.beginPath();
+      ctx.ellipse(0, lipY + s * 0.02, caveHalfW * 1.15, s * 0.06, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 아치 포털 본체
       ctx.fillStyle = metalFill;
       ctx.strokeStyle = strokeCol;
       ctx.lineWidth = Math.max(1.6, s * 0.04);
@@ -1288,38 +1334,43 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.fill();
       ctx.stroke();
 
-      // 아치 상단 반투명 관측창
-      const winW = tw * 0.72;
-      const winH = archH * 0.54;
-      const winY = archY + (archH - winH) / 2;
-      roundRectPath(ctx, -winW / 2, winY, winW, winH, s * 0.035);
-      ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.2)' : 'rgba(15, 23, 42, 0.52)';
-      ctx.fill();
-      ctx.strokeStyle = strokeCol;
-      ctx.lineWidth = Math.max(1.1, s * 0.024);
-      ctx.stroke();
-
-      // 입구(스카이 블루 진입 화살표) vs 출구(에메랄드 배출 화살표) 직관적 마커
+      // 아치 상단 2단 크기 변화 화살표 ("지하로 내려감 / 지하에서 올라옴" 명시)
       const accent = ghostColor || (isExit ? '#10b981' : '#38bdf8');
-      ctx.fillStyle = accent;
-      const markerY = isExit ? archY - s * 0.04 : archY + archH + s * 0.04;
-      const mW = s * 0.16;
-      const mH = s * 0.085;
-      ctx.beginPath();
-      ctx.moveTo(0, markerY - mH);
-      ctx.lineTo(mW, markerY + mH * 0.5);
-      ctx.lineTo(-mW, markerY + mH * 0.5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1, s * 0.022);
-      ctx.stroke();
+      const midY = archY + archH / 2;
+      const tiers = isExit
+        ? [
+            { y: midY + s * 0.055, w: s * 0.11, h: s * 0.052, alpha: 0.68 },
+            { y: midY - s * 0.035, w: s * 0.17, h: s * 0.072, alpha: 1.0 }
+          ]
+        : [
+            { y: midY + s * 0.055, w: s * 0.17, h: s * 0.072, alpha: 1.0 },
+            { y: midY - s * 0.035, w: s * 0.11, h: s * 0.052, alpha: 0.68 }
+          ];
 
-      // 지붕 좌·우 리벳 볼트
-      ctx.fillStyle = strokeCol;
-      for (const bx of [-wallOuter + s * 0.075, wallOuter - s * 0.075]) {
+      for (const tr of tiers) {
+        ctx.save();
+        ctx.globalAlpha *= tr.alpha;
+        ctx.fillStyle = accent;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1, s * 0.02);
         ctx.beginPath();
-        ctx.arc(bx, archY + archH / 2, s * 0.026, 0, Math.PI * 2);
+        ctx.moveTo(0, tr.y - tr.h * 0.65);
+        ctx.lineTo(tr.w, tr.y + tr.h * 0.45);
+        ctx.lineTo(tr.w * 0.48, tr.y + tr.h * 0.45);
+        ctx.lineTo(0, tr.y - tr.h * 0.1);
+        ctx.lineTo(-tr.w * 0.48, tr.y + tr.h * 0.45);
+        ctx.lineTo(-tr.w, tr.y + tr.h * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 포털 좌·우 리벳 볼트
+      ctx.fillStyle = strokeCol;
+      for (const bx of [-wallOuter + s * 0.08, wallOuter - s * 0.08]) {
+        ctx.beginPath();
+        ctx.arc(bx, midY, s * 0.026, 0, Math.PI * 2);
         ctx.fill();
       }
     }
