@@ -3965,6 +3965,14 @@ export class ShapezEngine {
         for (let i = b.items.length - 1; i >= 0; i--) {
           drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
         }
+      } else if (b.type === 'tunnel' && b.tunnelKind !== 'exit' && b.tunnelItems && b.tunnelItems.length > 0) {
+        // 터널 입구(0 <= progress < 0.5)로 진입 중인 물품은 벨트 위·터널 지붕 아래에서 머리부터 스윽 들어가도록 표시
+        for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
+          const it = b.tunnelItems[i];
+          if (it.progress < 0.5) {
+            drawItemOnTile(b, it.code, it.progress, 'straight');
+          }
+        }
       }
     });
 
@@ -4729,11 +4737,11 @@ export class ShapezEngine {
       ctx.stroke();
       ctx.restore();
 
-      // 지하 통로 위 벨트 속도로 흐르는 은은한 쉐브론 화살표
+      // 지하 통로 위 벨트 속도로 흐르는 은은한 쉐브론 화살표 (진행 방향 +u로 스크롤)
       const step = tilePx / 3;
       const offset = phaseFrac * step;
-      for (let k = 0; k <= span * 3 + 1; k++) {
-        const u = (k * step - offset) / tilePx;
+      for (let k = -1; k <= span * 3 + 1; k++) {
+        const u = (k * step + offset) / tilePx;
         if (u < 0.22 || u > span - 0.22) continue;
         const d = getDepth(u);
         const sc = 1 - 0.28 * d;
@@ -4754,7 +4762,7 @@ export class ShapezEngine {
         for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
           const it = b.tunnelItems[i];
           const u = it.progress - 0.5;
-          if (u < -0.25 || u > span + 0.25) continue;
+          if (u < 0 || u > span + 0.25) continue;
           const d = getDepth(u);
           const itemScale = 1 - 0.30 * d;
           const itemAlpha = 0.85 - 0.52 * d;
