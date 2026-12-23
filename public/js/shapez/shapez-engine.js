@@ -1403,18 +1403,19 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.stroke();
       }
 
-      // 2-d. 아치 정수리 위 진한 단일 방향 화살표 (초기 디자인: 선명한 단일 삼각 화살표)
-      const accent = ghostColor || (isExit ? '#059669' : '#0284c7');
-      const midY = isExit ? s * 0.285 : -s * 0.285;
-      const mW = s * 0.165;
-      const mH = s * 0.095;
+      // 2-d. 아치 정수리 위 고채도·둥근 모서리 단일 삼각 화살표 (아치 테두리 안쪽에 깔끔히 수납)
+      const accent = ghostColor || (isExit ? '#12c964' : '#008cff');
+      const midY = isExit ? s * 0.305 : -s * 0.305;
+      const mW = s * 0.115;
+      const mH = s * 0.065;
       ctx.fillStyle = accent;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.2, s * 0.025);
+      ctx.strokeStyle = accent;
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1.5, s * 0.032);
       ctx.beginPath();
       ctx.moveTo(0, midY - mH);
-      ctx.lineTo(mW, midY + mH * 0.55);
-      ctx.lineTo(-mW, midY + mH * 0.55);
+      ctx.lineTo(mW, midY + mH * 0.65);
+      ctx.lineTo(-mW, midY + mH * 0.65);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
