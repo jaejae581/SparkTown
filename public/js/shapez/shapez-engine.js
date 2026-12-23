@@ -1256,19 +1256,21 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       const offset = phaseFrac * step;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(-halfTw, hh);
-      ctx.lineTo(-halfTw, s * 0.22);
       if (isExit) {
+        ctx.moveTo(-caveHalfW, s * 0.24);
+        ctx.lineTo(-halfTw, -s * 0.22);
         ctx.lineTo(-halfTw, -hh);
         ctx.lineTo(halfTw, -hh);
-        ctx.lineTo(halfTw, s * 0.22);
+        ctx.lineTo(halfTw, -s * 0.22);
         ctx.lineTo(caveHalfW, s * 0.24);
       } else {
+        ctx.moveTo(-halfTw, hh);
+        ctx.lineTo(-halfTw, s * 0.22);
         ctx.lineTo(-caveHalfW, -s * 0.24);
         ctx.lineTo(caveHalfW, -s * 0.24);
         ctx.lineTo(halfTw, s * 0.22);
+        ctx.lineTo(halfTw, hh);
       }
-      ctx.lineTo(halfTw, hh);
       ctx.closePath();
       ctx.clip();
 
@@ -1277,10 +1279,10 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         const depthT = isExit
           ? Math.max(0, Math.min(1, (py + s * 0.22) / (s * 0.46)))
           : Math.max(0, Math.min(1, (s * 0.22 - py) / (s * 0.46)));
-        const sc = 1 - 0.32 * depthT;
-        const cw = s * 0.145 * sc;
-        const ch = s * 0.072 * sc;
-        ctx.fillStyle = depthT > 0.35 ? 'rgba(226, 232, 240, 0.38)' : chevCol;
+        const sc = 1 - 0.40 * depthT;
+        const cw = s * 0.156 * sc;
+        const ch = s * 0.078 * sc;
+        ctx.fillStyle = ghostColor || (depthT > 0.25 ? `rgba(226, 232, 240, ${0.46 - 0.12 * depthT})` : chevCol);
         ctx.beginPath();
         ctx.moveTo(-cw, py + ch);
         ctx.lineTo(0, py - ch);
