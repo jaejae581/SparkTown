@@ -47,10 +47,14 @@ function hash2D(x, y) {
   return n - Math.floor(n);
 }
 
-const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'painter_mirrored', 'mixer', 'stacker', 'filter']);
+const TWO_TILE_BUILDINGS = new Set(['balancer', 'cutter', 'painter', 'painter_mirrored', 'stacker', 'filter']);
 
 function isTwoTile(type) {
   return TWO_TILE_BUILDINGS.has(type);
+}
+
+function isThreeTile(type) {
+  return type === 'mixer';
 }
 
 function isPainterType(type) {
@@ -67,6 +71,12 @@ function isFourTile(type) {
 
 function getExtraTileOffsets(type, dir) {
   const rDir = getRightDir(dir);
+  if (isThreeTile(type)) {
+    return [
+      { dx: -DIR_DX[rDir], dy: -DIR_DY[rDir], role: 'left' },
+      { dx: DIR_DX[rDir], dy: DIR_DY[rDir], role: 'right' }
+    ];
+  }
   if (isTwoTile(type)) {
     return [{ dx: DIR_DX[rDir], dy: DIR_DY[rDir], role: 'right' }];
   }
@@ -113,7 +123,6 @@ const SPRITE_BUILDINGS = new Set([
   'belt_left',
   'belt_right',
   'cutter',
-  'mixer',
   'stacker',
   'storage',
   'reader',
@@ -779,7 +788,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.stroke();
     }
 
-    // 5) 오른쪽 칸 원형 페인트통 수조 (찰랑거리는 수면 파동 + 흡입 스플래시)
+    // 5) 오른쪽 칸 원형 페인트통 수조 (빈 통일 때도 실린더 입체감 유지)
     const vatInProg = opts.dyeInProg !== undefined ? opts.dyeInProg : 1;
     const vatSpin = opts.vatSpin !== undefined ? opts.vatSpin : 0;
     ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
@@ -787,78 +796,113 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
     ctx.fill();
 
-    if (fluidHex && vatLevel > 0.02) {
-      ctx.save();
+    // 빈 통에서도 유지되는 유리 실린더 깊이감 및 반짝임 하이라이트
+    if (!ghostColor) {
+      const emptyCyl = ctx.createRadialGradient(vatX - innerR * 0.26, -innerR * 0.26, innerR * 0.06, vatX, 0, innerR);
+      emptyCyl.addColorStop(0, 'rgba(226, 232, 240, 0.28)');
+      emptyCyl.addColorStop(0.45, 'rgba(148, 163, 184, 0.08)');
+      emptyCyl.addColorStop(1, 'rgba(2, 6, 23, 0.48)');
+      ctx.fillStyle = emptyCyl;
       ctx.beginPath();
-      ctx.arc(vatX, 0, innerR - 1, 0, Math.PI * 2);
-      ctx.clip();
-
-      const baseR = innerR * (0.28 + 0.72 * Math.max(0, Math.min(1, vatLevel)));
-      // 출렁임 강도: 평소엔 잔잔하게, 염료가 떨어져 녹을 때(0.45~1.0)는 크게 찰랑거림
-      const splashBoost = vatInProg >= 0.4 && vatInProg < 1 ? Math.sin(((vatInProg - 0.4) / 0.6) * Math.PI) : 0;
-      const sloshAmp = innerR * (0.045 + splashBoost * 0.14);
-      const sloshX = Math.sin(vatSpin * 2.1) * sloshAmp;
-      const sloshY = Math.cos(vatSpin * 1.7) * sloshAmp;
-
-      // 찰랑거리는 액체 본체 (미세하게 일렁이는 다각형 윤곽)
-      ctx.fillStyle = fluidHex;
-      ctx.beginPath();
-      const segs = 24;
-      for (let i = 0; i <= segs; i++) {
-        const ang = (i / segs) * Math.PI * 2;
-        const wave = Math.sin(ang * 3 + vatSpin * 3.2) * (sloshAmp * 0.55) + Math.cos(ang * 2 - vatSpin * 2.4) * (sloshAmp * 0.35);
-        const rr = baseR + wave;
-        const px = vatX + sloshX * 0.45 + Math.cos(ang) * rr;
-        const py = sloshY * 0.45 + Math.sin(ang) * rr;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
+      ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
       ctx.fill();
 
-      // 수조 벽면 안쪽 깊이감 음영 (액체 가장자리 어두운 메니스커스)
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
-      ctx.lineWidth = Math.max(1.6, s * 0.045);
+      // 상단 좌측 대각선 유리 광택 스폿 & 2단 반사 호
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.beginPath();
-      ctx.arc(vatX, 0, innerR - 1, 0, Math.PI * 2);
+      ctx.ellipse(vatX - innerR * 0.34, -innerR * 0.34, innerR * 0.24, innerR * 0.11, -0.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.1, s * 0.022);
+      ctx.beginPath();
+      ctx.arc(vatX, 0, innerR * 0.72, -2.55, -1.65);
       ctx.stroke();
 
-      // 수면 위 아주 잔잔하고 미세하게 흔들리는 물결 광택 호 2줄
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = Math.max(0.9, s * 0.016);
+      ctx.beginPath();
+      ctx.arc(vatX, 0, innerR * 0.48, 0.45, 1.25);
+      ctx.stroke();
+    }
+
+    if (fluidHex && vatLevel > 0.01) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
+      ctx.clip();
+
+      const clampedLevel = Math.max(0, Math.min(1, vatLevel));
+      // 0부터 부드럽게 차오르되, 가득 찬 상태에서는 수조 벽면(innerR + 0.5)까지 빈틈없이 채워 검은 틈 노출 원천 차단
+      const baseR = clampedLevel >= 0.98 ? innerR + 0.5 : innerR * Math.pow(clampedLevel, 0.72);
+      const splashBoost = vatInProg >= 0.45 && vatInProg < 1 ? Math.sin(((vatInProg - 0.45) / 0.55) * Math.PI) : 0;
+
+      // 1) 완벽한 원형 액체 베이스 채우기 (찌그러짐·검은 틈 없음)
+      ctx.fillStyle = fluidHex;
+      ctx.beginPath();
+      ctx.arc(vatX, 0, baseR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2) 3D 입체 수면 그라데이션 (수조가 기울어 찰랑거릴 때 빛 반사 초점이 부드럽게 이동)
+      if (baseR > 2) {
+        const tiltAmp = baseR * (0.08 + splashBoost * 0.24);
+        const tiltX = Math.sin(vatSpin * 1.35) * tiltAmp;
+        const tiltY = Math.cos(vatSpin * 1.05) * tiltAmp;
+        const liqGrad = ctx.createRadialGradient(
+          vatX - baseR * 0.22 + tiltX,
+          -baseR * 0.22 + tiltY,
+          baseR * 0.08,
+          vatX + tiltX * 0.25,
+          tiltY * 0.25,
+          baseR
+        );
+        liqGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.22 + splashBoost * 0.14).toFixed(2)})`);
+        liqGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
+        liqGrad.addColorStop(1, 'rgba(15, 23, 42, 0.22)');
+        ctx.fillStyle = liqGrad;
+        ctx.beginPath();
+        ctx.arc(vatX, 0, baseR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 수조 벽면 안쪽 깊이감 음영 (수위가 차오를수록 자연스럽게 표시)
+      if (clampedLevel > 0.35) {
+        const rimAlpha = 0.22 * Math.min(1, (clampedLevel - 0.35) / 0.65);
+        ctx.strokeStyle = `rgba(15, 23, 42, ${rimAlpha.toFixed(2)})`;
+        ctx.lineWidth = Math.max(1.6, s * 0.045);
+        ctx.beginPath();
+        ctx.arc(vatX, 0, innerR - 1, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 수면 위 아주 천천히 일렁이는 물결 광택 호 2줄 (염료가 안 들어올 때도 지속적으로 아주 느리게 움직임)
       const vatSeed = opts.vatSeed !== undefined ? opts.vatSeed : 0;
-      const tWave = vatSpin * 0.45 + vatSeed;
-      const r1 = baseR * (0.60 + 0.025 * Math.sin(tWave * 1.1));
-      const ang1 = -2.42 + Math.sin(vatSeed * 0.5) * 0.12 + Math.sin(tWave * 0.8) * 0.08;
-      const span1 = 0.78 + 0.07 * Math.sin(tWave + 1.1);
-      const a1 = 0.28 + 0.05 * Math.sin(tWave * 1.3);
+      const tWave = vatSpin * 0.22 + vatSeed;
+      const driftX = Math.sin(tWave * 0.9) * innerR * 0.025;
+      const driftY = Math.cos(tWave * 0.75) * innerR * 0.025;
+      const waveFade = Math.min(1, clampedLevel * 1.4);
+      const r1 = baseR * (0.60 + 0.02 * Math.sin(tWave * 1.1));
+      const ang1 = -2.42 + Math.sin(vatSeed * 0.5) * 0.12 + Math.sin(tWave * 0.8) * 0.1;
+      const span1 = 0.78 + 0.06 * Math.sin(tWave + 1.1);
+      const a1 = (0.28 + 0.04 * Math.sin(tWave * 1.3)) * waveFade;
 
       ctx.strokeStyle = `rgba(255, 255, 255, ${a1.toFixed(2)})`;
       ctx.lineCap = 'round';
       ctx.lineWidth = Math.max(1.0, s * 0.02);
       ctx.beginPath();
-      ctx.arc(
-        vatX + sloshX * 0.45 + Math.cos(tWave) * innerR * 0.015,
-        sloshY * 0.45 + Math.sin(tWave * 1.2) * innerR * 0.015,
-        r1,
-        ang1,
-        ang1 + span1
-      );
+      ctx.arc(vatX + driftX, driftY, r1, ang1, ang1 + span1);
       ctx.stroke();
 
-      const r2 = baseR * (0.38 + 0.022 * Math.cos(tWave * 1.25 + vatSeed));
-      const ang2 = 0.52 + Math.cos(vatSeed * 0.6) * 0.12 + Math.cos(tWave * 0.9) * 0.09;
-      const span2 = 0.66 + 0.08 * Math.cos(tWave * 1.1 + 0.7);
-      const a2 = 0.18 + 0.04 * Math.cos(tWave * 1.4);
+      const r2 = baseR * (0.38 + 0.018 * Math.cos(tWave * 1.25 + vatSeed));
+      const ang2 = 0.52 + Math.cos(vatSeed * 0.6) * 0.12 + Math.cos(tWave * 0.9) * 0.11;
+      const span2 = 0.66 + 0.06 * Math.cos(tWave * 1.1 + 0.7);
+      const a2 = (0.18 + 0.03 * Math.cos(tWave * 1.4)) * waveFade;
 
       ctx.strokeStyle = `rgba(255, 255, 255, ${a2.toFixed(2)})`;
       ctx.lineWidth = Math.max(0.9, s * 0.016);
       ctx.beginPath();
-      ctx.arc(
-        vatX - sloshX * 0.35 + Math.sin(tWave * 1.1) * innerR * 0.015,
-        -sloshY * 0.35 + Math.cos(tWave * 0.95) * innerR * 0.015,
-        r2,
-        ang2,
-        ang2 + span2
-      );
+      ctx.arc(vatX - driftX * 0.8, -driftY * 0.8, r2, ang2, ang2 + span2);
       ctx.stroke();
 
       // 염료가 풍덩 완전히 들어갔을 때만 바깥으로 퍼지는 동심원 물결 링
@@ -880,6 +924,352 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.beginPath();
     ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
     ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'mixer') {
+    const isSq = !!opts.squareIcon;
+    const leftX = isSq ? -s * 0.31 : -s;
+    const rightX = isSq ? s * 0.31 : s;
+    const beltW = isSq ? s * 0.24 : s * 0.56;
+    const railW = Math.max(1.3, s * 0.026);
+    const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    const frameLW = Math.max(1.6, s * 0.036);
+    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
+
+    // 1) 좌·우 꺾임 입력 벨트 트랙 + 중앙 위쪽 출력 벨트 트랙
+    const traceSideInlet = (sign) => {
+      const ix = sign < 0 ? leftX : rightX;
+      ctx.beginPath();
+      ctx.moveTo(ix, s * 0.52);
+      ctx.lineTo(ix, s * 0.08);
+      ctx.quadraticCurveTo(ix, 0, ix - sign * s * 0.14, 0);
+      ctx.lineTo(0, 0);
+    };
+
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    // 외곽 레일
+    ctx.strokeStyle = ghostColor || '#91949e';
+    ctx.lineWidth = beltW + railW * 2;
+    traceSideInlet(-1);
+    ctx.stroke();
+    traceSideInlet(1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -s * 0.52);
+    ctx.stroke();
+
+    // 내부 벨트 바닥
+    ctx.strokeStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+    ctx.lineWidth = beltW;
+    traceSideInlet(-1);
+    ctx.stroke();
+    traceSideInlet(1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -s * 0.52);
+    ctx.stroke();
+
+    // 벨트 진행 화살표 (좌·우 입력은 위->중앙 안쪽, 중앙 출구는 위쪽)
+    if (!ghostColor) {
+      const chevW = isSq ? s * 0.065 : s * 0.156;
+      const chevH = isSq ? s * 0.032 : s * 0.078;
+      const drawChev = (x, y, ang) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#c0c2c7';
+        ctx.beginPath();
+        ctx.moveTo(-chevW, chevH);
+        ctx.lineTo(0, -chevH);
+        ctx.lineTo(chevW, chevH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      const off = phaseFrac * (s / 3);
+      for (const sign of [-1, 1]) {
+        const ix = sign < 0 ? leftX : rightX;
+        drawChev(ix, s * 0.36 - off * 0.45, 0);
+        drawChev(ix - sign * (isSq ? s * 0.14 : s * 0.48 + off * 0.55), 0, sign < 0 ? Math.PI / 2 : -Math.PI / 2);
+      }
+      drawChev(0, -s * 0.26 - off * 0.55, 0);
+    }
+
+    // 2) 일체형 3×1 믹서 브릿지 & 중앙 원형 챔버 하우징
+    const vatR = isSq ? s * 0.24 : s * 0.40;
+    const armH = isSq ? s * 0.34 : s * 0.64;
+    const armSpan = isSq ? s * 0.72 : s * 2.52;
+
+    // 좌·우 벨트와 강하게 결합하는 입구 후드/메탈 칼라 (벨트가 믹서 안으로 쏙 들어가는 연결감)
+    if (!isSq) {
+      for (const ix of [leftX, rightX]) {
+        roundRectPath(ctx, ix - beltW * 0.6, s * 0.22, beltW * 1.2, s * 0.24, s * 0.05);
+        ctx.fillStyle = metalFill;
+        ctx.fill();
+        ctx.lineWidth = frameLW;
+        ctx.strokeStyle = frameStroke;
+        ctx.stroke();
+
+        // 입구 상·하 볼트 리벳 포인트
+        ctx.fillStyle = '#64748b';
+        for (const rxOff of [-beltW * 0.44, beltW * 0.44]) {
+          ctx.beginPath();
+          ctx.arc(ix + rxOff, s * 0.34, Math.max(1.2, s * 0.025), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = frameLW * 2;
+    roundRectPath(ctx, -armSpan / 2, -armH / 2, armSpan, armH, s * 0.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, vatR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = metalFill;
+    roundRectPath(ctx, -armSpan / 2, -armH / 2, armSpan, armH, s * 0.1);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, vatR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 좌·우 유리 액체 도관 (도관 입구에서 풀어진 염료 액체가 중앙 수조로 흘러 들어가는 통로)
+    const innerR = vatR * 0.72;
+    const leftFlow = opts.mixLeftFlow !== undefined ? opts.mixLeftFlow : 0;
+    const rightFlow = opts.mixRightFlow !== undefined ? opts.mixRightFlow : 0;
+    const leftCol = opts.mixLeftColor ? SHAPE_COLORS[opts.mixLeftColor] || null : null;
+    const rightCol = opts.mixRightColor ? SHAPE_COLORS[opts.mixRightColor] || null : null;
+
+    if (!isSq) {
+      const pipeH = s * 0.22;
+      const pipeOuter = armSpan / 2 - s * 0.14;
+      const pipeInner = innerR * 0.92;
+      const pipeLen = pipeOuter - pipeInner;
+      for (const [sign, col, flow] of [
+        [-1, leftCol, leftFlow],
+        [1, rightCol, rightFlow]
+      ]) {
+        const px = sign < 0 ? -pipeOuter : pipeInner;
+        roundRectPath(ctx, px, -pipeH / 2, pipeLen, pipeH, pipeH * 0.45);
+        ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
+        ctx.fill();
+
+        // 도관 입구 -> 중앙 수조로 흘러 들어가는 액체 줄기 (flow: 0 -> 1 앞머리 전진, 1 -> 2 꼬리 빨려들어감)
+        if (col && flow > 0.01 && flow < 1.99) {
+          const head = Math.min(1, flow);
+          const tail = Math.max(0, flow - 1);
+          const startFrac = tail;
+          const endFrac = head;
+          if (endFrac > startFrac) {
+            ctx.save();
+            roundRectPath(ctx, px + 1, -pipeH / 2 + 1, pipeLen - 2, pipeH - 2, pipeH * 0.4);
+            ctx.clip();
+            ctx.fillStyle = col;
+            if (sign < 0) {
+              const x0 = -pipeOuter + startFrac * pipeLen;
+              const w = (endFrac - startFrac) * pipeLen;
+              ctx.fillRect(x0, -pipeH / 2, w, pipeH);
+            } else {
+              const x0 = pipeOuter - endFrac * pipeLen;
+              const w = (endFrac - startFrac) * pipeLen;
+              ctx.fillRect(x0, -pipeH / 2, w, pipeH);
+            }
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+            ctx.fillRect(px, -pipeH * 0.3, pipeLen, pipeH * 0.24);
+            ctx.restore();
+          }
+        }
+
+        roundRectPath(ctx, px, -pipeH / 2, pipeLen, pipeH, pipeH * 0.45);
+        ctx.strokeStyle = frameStroke;
+        ctx.lineWidth = Math.max(1.1, s * 0.024);
+        ctx.stroke();
+      }
+    }
+
+    // 3) 중앙 원형 혼합 수조 (빈 통일 때도 실린더 입체감 유지)
+    ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!ghostColor) {
+      const emptyCyl = ctx.createRadialGradient(-innerR * 0.26, -innerR * 0.26, innerR * 0.06, 0, 0, innerR);
+      emptyCyl.addColorStop(0, 'rgba(226, 232, 240, 0.28)');
+      emptyCyl.addColorStop(0.45, 'rgba(148, 163, 184, 0.08)');
+      emptyCyl.addColorStop(1, 'rgba(2, 6, 23, 0.48)');
+      ctx.fillStyle = emptyCyl;
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 상단 좌측 대각선 유리 광택 스폿 & 2단 반사 호
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(-innerR * 0.34, -innerR * 0.34, innerR * 0.24, innerR * 0.11, -0.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.1, s * 0.022);
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR * 0.72, -2.55, -1.65);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.lineWidth = Math.max(0.9, s * 0.016);
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR * 0.48, 0.45, 1.25);
+      ctx.stroke();
+    }
+
+    const fluidHex = opts.fluidColor ? SHAPE_COLORS[opts.fluidColor] || null : null;
+    const leftFill = opts.mixLeftFill !== undefined ? opts.mixLeftFill : 1;
+    const rightFill = opts.mixRightFill !== undefined ? opts.mixRightFill : 1;
+    const mixProg = opts.mixProgress !== undefined ? opts.mixProgress : 0;
+    const mixSpin = opts.mixSpin !== undefined ? opts.mixSpin : 0;
+    const mixVatLevel = opts.mixVatLevel !== undefined ? opts.mixVatLevel : 1;
+    const vatSpin = opts.vatSpin !== undefined ? opts.vatSpin : 0;
+
+    if ((fluidHex || (leftCol && leftFill > 0.01) || (rightCol && rightFill > 0.01)) && mixVatLevel > 0.02) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR * Math.min(1, mixVatLevel), 0, Math.PI * 2);
+      ctx.clip();
+
+      if (mixProg > 0 && leftCol && rightCol) {
+        // 1) 두 반원이 휠 회전에 맞춰 함께 돌며 물감이 소용돌이쳐 섞이는 구간
+        ctx.save();
+        ctx.rotate(mixSpin);
+
+        ctx.fillStyle = leftCol;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, innerR + 0.5, Math.PI / 2, (Math.PI * 3) / 2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = rightCol;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, innerR + 0.5, -Math.PI / 2, Math.PI / 2);
+        ctx.closePath();
+        ctx.fill();
+
+        // 두 물감이 굽이치며 휘감기는 S자 스월 리본
+        const swirlStretch = Math.sin(mixProg * Math.PI) * innerR * 0.65;
+        ctx.fillStyle = leftCol;
+        ctx.beginPath();
+        ctx.moveTo(0, -innerR);
+        ctx.bezierCurveTo(swirlStretch, -innerR * 0.45, swirlStretch, -innerR * 0.05, 0, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = rightCol;
+        ctx.beginPath();
+        ctx.moveTo(0, innerR);
+        ctx.bezierCurveTo(-swirlStretch, innerR * 0.45, -swirlStretch, innerR * 0.05, 0, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 2) 섞이면서 최종 혼합색으로 서서히 블렌딩되어 짠! 완성
+        if (fluidHex) {
+          const blendAlpha = Math.pow(mixProg, 1.15);
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, blendAlpha);
+          ctx.fillStyle = fluidHex;
+          ctx.beginPath();
+          ctx.arc(0, 0, innerR + 0.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      } else if (fluidHex && !leftCol && !rightCol) {
+        ctx.fillStyle = fluidHex;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR + 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // 혼합 전 대기 상태: 왼쪽 염료는 왼쪽 반원, 오른쪽 염료는 오른쪽 반원만 서서히 차오르며 채움
+        if (leftCol && leftFill > 0.01) {
+          const lr = (innerR + 0.5) * Math.pow(Math.min(1, leftFill), 0.72);
+          ctx.fillStyle = leftCol;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, lr, Math.PI / 2, (Math.PI * 3) / 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (rightCol && rightFill > 0.01) {
+          const rr = (innerR + 0.5) * Math.pow(Math.min(1, rightFill), 0.72);
+          ctx.fillStyle = rightCol;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, rr, -Math.PI / 2, Math.PI / 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // 3D 수면 그라데이션 & 잔잔한 물결 호 2줄
+      const liqGrad = ctx.createRadialGradient(-innerR * 0.22, -innerR * 0.22, innerR * 0.08, 0, 0, innerR);
+      liqGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+      liqGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
+      liqGrad.addColorStop(1, 'rgba(15, 23, 42, 0.22)');
+      ctx.fillStyle = liqGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const tWave = vatSpin * 0.22;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = Math.max(1.0, s * 0.02);
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR * 0.58, -2.4 + Math.sin(tWave) * 0.1, -1.6 + Math.sin(tWave) * 0.1);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = Math.max(0.9, s * 0.016);
+      ctx.beginPath();
+      ctx.arc(0, 0, innerR * 0.38, 0.5 + Math.cos(tWave) * 0.1, 1.2 + Math.cos(tWave) * 0.1);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 수조 내측 테두리 링
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = Math.max(1.2, s * 0.025);
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 중앙 세로 절반 구분 교반 휠 힌트 (아이콘/고스트용)
+    if (isSq || ghostColor) {
+      const bladeR = innerR * 0.88;
+      ctx.strokeStyle = ghostColor || '#475569';
+      ctx.lineWidth = Math.max(1.5, s * 0.036);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -bladeR);
+      ctx.lineTo(0, bladeR);
+      ctx.stroke();
+      ctx.fillStyle = '#e2e7f0';
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.055, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     ctx.restore();
     return;
@@ -2793,10 +3183,21 @@ export class ShapezEngine {
       }
       if (main.type === 'mixer') {
         if (!isColorItem(code) || fromDir !== getBackDir(main.dir)) return false;
-        if (main.bufferB) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
-        main.bufferB = getColorFromItem(code);
-        return true;
+        if (target.role === 'left') {
+          if (main.item || main.bufferA) return false;
+          main.dyeInLeft = code;
+          main.dyeInLeftProg = 0;
+          main.bufferA = getColorFromItem(code);
+          return true;
+        }
+        if (target.role === 'right') {
+          if (main.item || main.bufferB) return false;
+          main.dyeInRight = code;
+          main.dyeInRightProg = 0;
+          main.bufferB = getColorFromItem(code);
+          return true;
+        }
+        return false;
       }
       if (main.type === 'stacker') {
         if (isColorItem(code) || fromDir !== getBackDir(main.dir)) return false;
@@ -2969,11 +3370,7 @@ export class ShapezEngine {
     }
 
     if (target.type === 'mixer') {
-      if (!isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
-      if (target.bufferA) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
-      target.bufferA = getColorFromItem(code);
-      return true;
+      return false;
     }
 
     if (target.type === 'stacker') {
@@ -3013,8 +3410,8 @@ export class ShapezEngine {
     const rotatorSpeed = 2.0 * procMult;
     const stackerSpeed = 0.5 * procMult;
     const paintMult = getUpgradeMultiplier('painter', this.upgrades.painter);
-    const painterSpeed = 0.5 * paintMult;
-    const mixerSpeed = 1.0 * paintMult;
+    const painterSpeed = 0.25 * paintMult;
+    const mixerSpeed = 0.35 * paintMult;
 
     for (let i = this.enteringItems.length - 1; i >= 0; i--) {
       const ent = this.enteringItems[i];
@@ -3472,19 +3869,35 @@ export class ShapezEngine {
       }
 
       if (b.type === 'mixer') {
-        if (!b.item && b.bufferA && b.bufferB) {
-          b.item = `color:${mixColors(b.bufferA, b.bufferB)}`;
+        if (b.dyeInLeft) {
+          b.dyeInLeftProg = Math.min(1, (b.dyeInLeftProg || 0) + dt * beltSpeed * 0.52);
+          if (b.dyeInLeftProg >= 1) b.dyeInLeft = null;
+        }
+        if (b.dyeInRight) {
+          b.dyeInRightProg = Math.min(1, (b.dyeInRightProg || 0) + dt * beltSpeed * 0.52);
+          if (b.dyeInRightProg >= 1) b.dyeInRight = null;
+        }
+        if (!b.item && b.bufferA && b.bufferB && !b.dyeInLeft && !b.dyeInRight) {
+          b.mixLeftColor = b.bufferA;
+          b.mixRightColor = b.bufferB;
+          b.mixResultColor = mixColors(b.bufferA, b.bufferB);
+          b.item = `color:${b.mixResultColor}`;
           b.bufferA = null;
           b.bufferB = null;
           b.progress = 0;
         }
         if (b.item) {
-          b.progress = Math.min(1, b.progress + dt * mixerSpeed);
+          // 0~0.58: 교반 혼합, 0.58~0.78: 고체 염료 추출(수조 비워짐), 0.78~1.0: 출구 배출
+          const stepSpeed = b.progress < 0.78 ? mixerSpeed : beltSpeed * 0.55;
+          b.progress = Math.min(1, b.progress + dt * stepSpeed);
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
             if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
+              b.mixLeftColor = null;
+              b.mixRightColor = null;
+              b.mixResultColor = null;
               b.progress = 0;
             }
           }
@@ -4565,6 +4978,8 @@ export class ShapezEngine {
         this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (isPainterType(b.type)) {
         this.drawPainterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'mixer') {
+        this.drawMixerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'balancer' || b.type === 'balancer_merger' || b.type === 'balancer_splitter') {
         this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'extractor') {
@@ -4986,6 +5401,17 @@ export class ShapezEngine {
               ctx.fill();
               ctx.restore();
             }
+          } else if (isThreeTile(this.activeTool)) {
+            const rDir = getRightDir(pDir);
+            const lx = cx - DIR_DX[rDir] * tilePx;
+            const ly = cy - DIR_DY[rDir] * tilePx;
+            const rx = cx + DIR_DX[rDir] * tilePx;
+            const ry = cy + DIR_DY[rDir] * tilePx;
+            // 좌·우 칸 뒤쪽 입력 (염료 1, 염료 2)
+            drawDirArrow(lx - DIR_DX[pDir] * tilePx * 0.68, ly - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+            drawDirArrow(rx - DIR_DX[pDir] * tilePx * 0.68, ry - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+            // 중앙 칸 앞쪽 출력 (혼합된 염료)
+            drawDirArrow(cx + DIR_DX[pDir] * tilePx * 0.68, cy + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
           } else if (isTwoTile(this.activeTool)) {
             const rDir = getRightDir(pDir);
             const sx2 = cx + DIR_DX[rDir] * tilePx;
@@ -5148,7 +5574,10 @@ export class ShapezEngine {
     if (targetTile.type === 'storage') {
       return (!targetTile.isSecondary || targetTile.role === 'right') && fromSide === backSide;
     }
-    if (targetTile.type === 'balancer' || targetTile.type === 'mixer' || targetTile.type === 'stacker') {
+    if (targetTile.type === 'mixer') {
+      return Boolean(targetTile.isSecondary) && fromSide === backSide;
+    }
+    if (targetTile.type === 'balancer' || targetTile.type === 'stacker') {
       return fromSide === backSide;
     }
     if (isPainterType(targetTile.type)) {
@@ -5228,7 +5657,11 @@ export class ShapezEngine {
       const isShapePort = !next.isSecondary && fromDir === getBackDir(main.dir);
       return (isShapePort ? !main.item && !main.bufferA : !main.bufferB) ? 1.0 : 0.74;
     }
-    if (main.type === 'mixer' || main.type === 'stacker') {
+    if (main.type === 'mixer') {
+      if (!next.isSecondary) return 0.72;
+      return (next.role === 'left' ? !main.item && !main.bufferA : !main.item && !main.bufferB) ? 1.0 : 0.74;
+    }
+    if (main.type === 'stacker') {
       return 1.0;
     }
     return 0.74;
@@ -5739,27 +6172,20 @@ export class ShapezEngine {
     const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
     const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
     const activePort = this.getPainterColorPort(b);
-    const fluidColor = b.paintColor || b.bufferB || null;
+    const fluidColor = b.paintColor || b.chargeColor || b.bufferB || null;
     const dyeInProg = b.dyeInCode ? b.dyeInProg || 0 : 1;
     let pumpProgress = 0;
     let vatLevel = fluidColor ? 1 : 0;
-    if (b.dyeInCode && !b.item) {
-      // 염료가 호로록 빨려들어가며 수조가 0.2 -> 1.0으로 차오름
-      const swellT = Math.max(0, Math.min(1, (dyeInProg - 0.25) / 0.75));
-      vatLevel = 0.2 + 0.8 * (1 - Math.pow(1 - swellT, 2));
+    if (b.dyeInCode && !b.item && !b.prevChargeColor) {
+      // 완전히 빈 페인트통에 최초 염료가 들어올 때만 0 -> 1로 차오름
+      const swellT = Math.max(0, Math.min(1, (dyeInProg - 0.42) / 0.58));
+      vatLevel = swellT < 0.5 ? 2 * swellT * swellT : 1 - Math.pow(-2 * swellT + 2, 2) / 2;
     }
     if (b.item) {
+      // 도색 중에도 수조 수위를 1로 유지해 수축으로 인한 검은색 틈새가 절대 보이지 않도록 고정
       const p = b.progress || 0;
-      if (p < 0.25) {
-        pumpProgress = p / 0.25;
-        vatLevel = 1 - pumpProgress * 0.15;
-      } else if (p < 0.72) {
-        pumpProgress = 1;
-        vatLevel = b.bufferB ? 1 : 0.85 - ((p - 0.25) / 0.47) * 0.65;
-      } else {
-        pumpProgress = 0;
-        vatLevel = b.bufferB ? 1 : 0;
-      }
+      pumpProgress = p < 0.25 ? p / 0.25 : p < 0.72 ? 1 : 0;
+      vatLevel = 1;
     }
     drawBuildingGraphic(ctx, b.type, cx, cy, tilePx, {
       dir: b.dir,
@@ -5772,6 +6198,68 @@ export class ShapezEngine {
       dyeInProg,
       vatSplashProg: b.vatSplashProg || 0,
       vatSeed: b.vatSeed !== undefined ? b.vatSeed : (b.tx * 1.7 + b.ty * 2.3) % (Math.PI * 2),
+      vatSpin: this.animClock * 1.4
+    });
+  }
+
+  drawMixerBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const p = b.item ? b.progress || 0 : 0;
+    const mixProg = b.item ? Math.min(1, p / 0.58) : 0;
+    const easedSpin = mixProg < 0.5 ? 2 * mixProg * mixProg : 1 - Math.pow(-2 * mixProg + 2, 2) / 2;
+    const mixSpin = b.item && p < 0.58 ? easedSpin * Math.PI * 4 : 0;
+
+    // 0.58~0.78 구간에서 고체 염료로 추출되며 수조 액체가 1 -> 0으로 빠지고 비어있는 검은 통으로 복귀
+    let mixVatLevel = 1;
+    if (b.item && p >= 0.58) {
+      const drainT = Math.min(1, (p - 0.58) / 0.2);
+      mixVatLevel = Math.max(0, 1 - Math.pow(drainT, 1.35));
+    }
+
+    // 0.28~0.68: 도관 속 액체가 수조까지 전진(0->1), 0.68~1.0: 꼬리가 수조로 빨려 들어감(1->2)
+    const calcFlow = (prog) => {
+      if (prog < 0.28) return 0;
+      if (prog < 0.68) return (prog - 0.28) / 0.4;
+      return 1 + (prog - 0.68) / 0.32;
+    };
+    const leftFlow = b.dyeInLeft ? calcFlow(b.dyeInLeftProg || 0) : 0;
+    const rightFlow = b.dyeInRight ? calcFlow(b.dyeInRightProg || 0) : 0;
+
+    // 수조 반원은 액체 앞머리가 수조 벽면에 닿는 시점(prog >= 0.62)부터 서서히 차오름
+    const leftFill = b.item
+      ? 1
+      : b.dyeInLeft
+        ? Math.max(0, Math.min(1, ((b.dyeInLeftProg || 0) - 0.62) / 0.38))
+        : b.bufferA
+          ? 1
+          : 0;
+    const rightFill = b.item
+      ? 1
+      : b.dyeInRight
+        ? Math.max(0, Math.min(1, ((b.dyeInRightProg || 0) - 0.62) / 0.38))
+        : b.bufferB
+          ? 1
+          : 0;
+
+    const leftReady = (b.item && p < 0.78 && b.mixLeftColor) || Boolean(b.bufferA);
+    const rightReady = (b.item && p < 0.78 && b.mixRightColor) || Boolean(b.bufferB);
+
+    drawBuildingGraphic(ctx, 'mixer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+      dir: b.dir,
+      selected: isSelected,
+      phaseFrac,
+      fluidColor: b.item && p < 0.78 ? b.mixResultColor : null,
+      mixLeftColor: leftReady ? (b.item && p < 0.78 ? b.mixLeftColor : b.bufferA) : null,
+      mixRightColor: rightReady ? (b.item && p < 0.78 ? b.mixRightColor : b.bufferB) : null,
+      mixLeftFill: leftFill,
+      mixRightFill: rightFill,
+      mixLeftFlow: leftFlow,
+      mixRightFlow: rightFlow,
+      mixProgress: mixProg,
+      mixSpin,
+      mixVatLevel: b.item && p >= 0.78 && !b.bufferA && !b.bufferB ? 0 : mixVatLevel,
       vatSpin: this.animClock * 1.4
     });
   }
@@ -6412,6 +6900,119 @@ export class ShapezEngine {
       const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
       const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
       drawItemCached(ctx, b.item, wx, wy, itemSize);
+      return;
+    }
+
+    if (b.type === 'mixer') {
+      const rad = (b.dir * Math.PI) / 2;
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const drawAtLocal = (lx, ly, code, scale = 1, alpha = 1) => {
+        if (!code || alpha <= 0.02 || scale <= 0.05) return;
+        const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+        const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+        ctx.save();
+        if (alpha < 0.99) ctx.globalAlpha = alpha;
+        drawItemCached(ctx, code, wx, wy, itemSize * scale);
+        ctx.restore();
+      };
+
+      // 1) 좌·우 칸 앞쪽으로 들어가며 3개 원이 풀려 액체화되어 도관으로 녹아드는 애니메이션
+      const drawInletDye = (sign, code, prog) => {
+        if (!code) return;
+        const t = Math.max(0, Math.min(1, prog || 0));
+        if (t >= 0.54) return;
+        if (t < 0.28) {
+          const u = t / 0.28;
+          const ly = (0.5 - u * 0.5) * tilePx;
+          drawAtLocal(sign * tilePx, ly, code, 1, 1);
+        } else {
+          // 0.28~0.54: 도관 입구에서 3개 방울이 풀리며 액체 도관 속으로 녹아듦
+          const u = (t - 0.28) / 0.26;
+          const col = SHAPE_COLORS[getColorFromItem(code)] || '#f472b6';
+          const baseBlobs = [
+            { x: -0.14, y: -0.14 },
+            { x: 0.16, y: -0.03 },
+            { x: -0.04, y: 0.15 }
+          ];
+          const cxLocal = sign * tilePx * (1 - u * 0.22);
+          const spread = 1 + u * 0.45;
+          const dropR = itemSize * 0.24 * (1 - u * 0.55);
+          const alpha = 1 - Math.pow(u, 1.6);
+          const wx = sx + tilePx / 2 + cxLocal * Math.cos(rad);
+          const wy = sy + tilePx / 2 + cxLocal * Math.sin(rad);
+          if (dropR > 0.5 && alpha > 0.02) {
+            ctx.save();
+            ctx.translate(wx, wy);
+            ctx.rotate(rad + u * 0.8 * sign);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = col;
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = Math.max(0.85, itemSize * 0.044 * (1 - u * 0.4));
+            for (let k = 0; k < 3; k++) {
+              ctx.beginPath();
+              ctx.arc(baseBlobs[k].x * itemSize * spread, baseBlobs[k].y * itemSize * spread, dropR, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+      };
+
+      drawInletDye(-1, b.dyeInLeft, b.dyeInLeftProg);
+      drawInletDye(1, b.dyeInRight, b.dyeInRightProg);
+
+      // 2) 중앙 수조 절반 구분 교반 휠 회전 & 고체 염료 추출·배출
+      const p = b.item ? b.progress || 0 : 0;
+      const mixProg = b.item ? Math.min(1, p / 0.58) : 0;
+      const easedSpin = mixProg < 0.5 ? 2 * mixProg * mixProg : 1 - Math.pow(-2 * mixProg + 2, 2) / 2;
+      const spinAngle = b.item && p < 0.58 ? easedSpin * Math.PI * 4 : 0;
+
+      // 수조를 정확히 좌·우 반으로 나누는 일자 교반 휠 (혼합 시 2바퀴 회전 후 다시 세로 정위치)
+      const bladeR = tilePx * 0.4 * 0.72 * 0.92;
+      ctx.save();
+      ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+      ctx.rotate(rad + spinAngle);
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = Math.max(1.8, tilePx * 0.042);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -bladeR);
+      ctx.lineTo(0, bladeR);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e2e7f0';
+      ctx.lineWidth = Math.max(1.4, tilePx * 0.032);
+      ctx.beginPath();
+      ctx.arc(0, 0, tilePx * 0.06, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      if (b.item && p >= 0.58) {
+        if (p < 0.78) {
+          // 0.58~0.78: 수조 액체가 중앙으로 응축되며 회전하던 물감이 서서히 고체 염료 방울로 실체화
+          const extractT = (p - 0.58) / 0.2;
+          const eased = 1 - Math.pow(1 - extractT, 2);
+          const popScale = 0.45 + 0.55 * eased;
+          const popAlpha = Math.min(1, 0.15 + eased * 0.85);
+          const settleRot = (1 - eased) * 0.7;
+          ctx.save();
+          ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+          ctx.rotate(settleRot);
+          ctx.globalAlpha = popAlpha;
+          drawItemCached(ctx, b.item, 0, 0, itemSize * popScale);
+          ctx.restore();
+        } else {
+          // 0.78~1.0: 고체화된 염료가 빈 수조 위에서 앞쪽 출구로 부드럽게 배출 (막힘 시 -0.22 * tilePx 정지)
+          const outT = (p - 0.78) / 0.22;
+          const canExit =
+            this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+          const lyBase = -outT * 0.5 * tilePx;
+          const ly = canExit ? lyBase : Math.max(-0.22 * tilePx, lyBase);
+          drawAtLocal(0, ly, b.item, 1, 1);
+        }
+      }
       return;
     }
 

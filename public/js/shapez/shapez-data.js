@@ -49,7 +49,7 @@ export const DOCK_BUILDINGS = [
     ]
   },
   { id: 'stacker', name: '합성기', desc: '두 도형을 위아래 레이어로 결합', unlockLevel: 11, size: [2, 1], rotatable: true },
-  { id: 'mixer', name: '혼합기', desc: '두 가지 색상을 섞어 새 색상 생성', unlockLevel: 9, size: [2, 1], rotatable: true },
+  { id: 'mixer', name: '혼합기', desc: '좌·우 두 가지 색상을 중앙에서 섞어 새 색상 생성', unlockLevel: 9, size: [3, 1], rotatable: true },
   {
     id: 'painter',
     name: '색칠기',
