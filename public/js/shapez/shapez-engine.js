@@ -17,6 +17,7 @@ import {
   rotateShape180,
   cutShape,
   stackShapes,
+  parseShapeLayers,
   paintShape,
   drawItemCached,
   renderItemToContext
@@ -123,7 +124,6 @@ const SPRITE_BUILDINGS = new Set([
   'belt_left',
   'belt_right',
   'cutter',
-  'stacker',
   'storage',
   'reader',
   'switch',
@@ -179,64 +179,133 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   if (isRotatorType(type)) {
     const ccw = type === 'rotator_ccw';
     const is180 = type === 'rotator_180';
+    const isSq = !!opts.squareIcon;
+    const frameStroke = ghostColor || (selected ? '#ffd166' : '#475569');
+    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.35)' : '#e2e7f0';
+    const phaseFrac = opts.phaseFrac !== undefined && opts.phaseFrac !== null ? opts.phaseFrac : 0;
+    const conns = opts.beltConns || { in: false, out: false };
 
-    // 1. 관통 벨트 (뒤에서 들어가 앞으로 나가는 흐름이 그대로 보임)
+    // 1. 동적 연결 벨트 (연결된 입·출구 방향으로만 타일 경계 ±0.5s까지 연장)
     const tw = s * 0.56;
     const hh = s * 0.5;
-    ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
-    ctx.fillRect(-tw / 2, -hh, tw, s);
-    ctx.strokeStyle = ghostColor || '#91949e';
-    ctx.lineWidth = Math.max(1.3, s * 0.028);
-    ctx.beginPath();
-    ctx.moveTo(-tw / 2, -hh);
-    ctx.lineTo(-tw / 2, hh);
-    ctx.moveTo(tw / 2, -hh);
-    ctx.lineTo(tw / 2, hh);
-    ctx.stroke();
-
-    // 입·출력 쉐브론
-    ctx.fillStyle = ghostColor || '#9ca3af';
-    [-hh + s * 0.14, hh - s * 0.06].forEach((cy) => {
+    const beltTopY = conns.out ? -hh : -s * 0.26;
+    const beltBotY = conns.in ? hh : s * 0.26;
+    if (conns.in || conns.out) {
+      ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.35)' : '#d2d4d9';
+      ctx.fillRect(-tw / 2, beltTopY, tw, beltBotY - beltTopY);
+      ctx.strokeStyle = ghostColor || '#91949e';
+      ctx.lineWidth = Math.max(1.3, s * 0.026);
       ctx.beginPath();
-      ctx.moveTo(0, cy - s * 0.075);
-      ctx.lineTo(s * 0.14, cy + s * 0.035);
-      ctx.lineTo(-s * 0.14, cy + s * 0.035);
-      ctx.closePath();
-      ctx.fill();
-    });
+      ctx.moveTo(-tw / 2, beltTopY);
+      ctx.lineTo(-tw / 2, beltBotY);
+      ctx.moveTo(tw / 2, beltTopY);
+      ctx.lineTo(tw / 2, beltBotY);
+      ctx.stroke();
+
+      if (!ghostColor) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-tw / 2, beltTopY, tw, beltBotY - beltTopY);
+        ctx.clip();
+        ctx.fillStyle = '#c0c2c7';
+        const step = s / 3;
+        const offset = phaseFrac * step;
+        const chevW = isSq ? s * 0.12 : s * 0.156;
+        const chevH = isSq ? s * 0.06 : s * 0.078;
+        for (let y = hh + step; y >= -hh - step; y -= step) {
+          const py = y - offset;
+          ctx.beginPath();
+          ctx.moveTo(-chevW, py + chevH);
+          ctx.lineTo(0, py - chevH);
+          ctx.lineTo(chevW, py + chevH);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
 
     // 2. 중앙 원형 회전 플랫폼 (도형과 함께 회전)
     ctx.save();
     if (opts.turntableAngle) ctx.rotate(opts.turntableAngle);
     ctx.beginPath();
-    ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2);
-    ctx.fillStyle = ghostColor ? 'rgba(238, 241, 246, 0.6)' : '#eef1f6';
+    ctx.arc(0, 0, s * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = ghostColor ? 'rgba(238, 241, 246, 0.55)' : '#eef1f6';
     ctx.fill();
-    ctx.lineWidth = Math.max(1.5, s * 0.04);
-    ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#64748b');
+    ctx.lineWidth = Math.max(1.4, s * 0.032);
+    ctx.strokeStyle = frameStroke;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(0, 0, s * 0.19, 0, Math.PI * 2);
-    ctx.fillStyle = ghostColor ? 'rgba(221, 226, 236, 0.5)' : '#dde2ec';
+    ctx.arc(0, 0, s * 0.18, 0, Math.PI * 2);
+    ctx.fillStyle = ghostColor ? 'rgba(221, 226, 236, 0.45)' : '#dde2ec';
     ctx.fill();
 
     // 턴테이블 4방향 회전 눈금
     ctx.strokeStyle = ghostColor || '#94a3b8';
-    ctx.lineWidth = Math.max(1.6, s * 0.05);
+    ctx.lineWidth = Math.max(1.5, s * 0.042);
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * s * 0.2, Math.sin(a) * s * 0.2);
-      ctx.lineTo(Math.cos(a) * s * 0.29, Math.sin(a) * s * 0.29);
+      ctx.moveTo(Math.cos(a) * s * 0.185, Math.sin(a) * s * 0.185);
+      ctx.lineTo(Math.cos(a) * s * 0.265, Math.sin(a) * s * 0.265);
       ctx.stroke();
     }
     ctx.restore();
 
-    // 3. 외곽 회전 가이드 아크 화살표 (몸통·머리 일체형 둥근 패스 + 사분면 배치)
-    const rimR = s * 0.4;
-    const halfW = Math.max(1.4, s * 0.042);
-    const headWing = Math.max(1.6, s * 0.045);
+    // 3. 1x1 기계 하우징 프레임 (중앙 원형 창을 뚫어 턴테이블·벨트와 통합)
+    const boxSize = s * 0.84;
+    const hBox = boxSize / 2;
+    const holeR = s * 0.31;
+    const frameLW = Math.max(1.6, s * 0.036);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
+    ctx.moveTo(holeR, 0);
+    ctx.arc(0, 0, holeR, 0, Math.PI * 2, true);
+    ctx.clip('evenodd');
+
+    roundRectPath(ctx, -hBox, -hBox, boxSize, boxSize, s * 0.12);
+    ctx.fillStyle = metalFill;
+    ctx.fill();
+    ctx.lineWidth = frameLW;
+    ctx.strokeStyle = frameStroke;
+    ctx.stroke();
+    ctx.restore();
+
+    // 중앙 원형 창 내측 테두리
+    ctx.beginPath();
+    ctx.arc(0, 0, holeR, 0, Math.PI * 2);
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.2, s * 0.026);
+    ctx.stroke();
+
+    // 입·출구 방향 포트 마크 (독립 배치 시에도 진입/배출 방향 즉시 인지)
+    if (!ghostColor) {
+      // 상단 출구 방향 화살표 탭
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.moveTo(0, -hBox - s * 0.045);
+      ctx.lineTo(s * 0.08, -hBox + s * 0.035);
+      ctx.lineTo(-s * 0.08, -hBox + s * 0.035);
+      ctx.closePath();
+      ctx.fill();
+
+      // 하단 입구 방향 인입 노치
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.075, hBox - s * 0.02);
+      ctx.lineTo(s * 0.075, hBox - s * 0.02);
+      ctx.lineTo(0, hBox - s * 0.085);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4. 외곽 회전 가이드 아크 화살표 (하우징 베젤 위 배치)
+    const rimR = s * 0.375;
+    const halfW = Math.max(1.3, s * 0.036);
+    const headWing = Math.max(1.5, s * 0.038);
     const headArc = is180 ? 0.24 : 0.22;
     const pairs = is180
       ? [
@@ -270,8 +339,8 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
-      ctx.strokeStyle = ghostColor || (selected ? '#f59e0b' : '#5a606d');
-      ctx.lineWidth = Math.max(1.8, s * 0.052);
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.4, s * 0.036);
       ctx.stroke();
 
       ctx.fillStyle = ghostColor ? '#e2e8f0' : p.fill;
@@ -295,11 +364,15 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const x2 = s / 2;
     const railW = Math.max(1.4, s * 0.026);
     const lanePhase = opts.phaseFrac ?? 0;
+    const conns = opts.beltConns || { in: false, outLeft: false, outRight: false };
+    const leftTopY = conns.outLeft ? -hh : -s * 0.32;
+    const leftBotY = conns.in ? hh : s * 0.32;
+    const rightTopY = conns.outRight ? -hh : -s * 0.32;
 
-    // 1. 직각 ㄱ자 교량 + 오른쪽 칸 출구 벨트 (두께 tw 1:1 통일)
+    // 1. 직각 ㄱ자 교량 + 오른쪽 칸 출구 벨트 (연결 시에만 타일 끝까지 연장)
     ctx.fillStyle = beltFill;
     ctx.fillRect(x1, -tw / 2, x2 + tw / 2 - x1, tw);
-    ctx.fillRect(x2 - tw / 2, -hh, tw, hh + tw / 2);
+    ctx.fillRect(x2 - tw / 2, rightTopY, tw, tw / 2 - rightTopY);
 
     ctx.strokeStyle = railCol;
     ctx.lineWidth = railW;
@@ -310,24 +383,36 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.moveTo(x1 + tw / 2, tw / 2);
     ctx.lineTo(x2 + tw / 2, tw / 2);
     // 오른쪽 칸 좌·우 레일
-    ctx.moveTo(x2 - tw / 2, -hh);
+    ctx.moveTo(x2 - tw / 2, rightTopY);
     ctx.lineTo(x2 - tw / 2, -tw / 2);
-    ctx.moveTo(x2 + tw / 2, -hh);
+    ctx.moveTo(x2 + tw / 2, rightTopY);
     ctx.lineTo(x2 + tw / 2, tw / 2);
+    if (!conns.outRight) {
+      ctx.moveTo(x2 - tw / 2, rightTopY);
+      ctx.lineTo(x2 + tw / 2, rightTopY);
+    }
     ctx.stroke();
 
-    // 2. 왼쪽 칸 관통 벨트 (뒤 -> 앞)
+    // 2. 왼쪽 칸 관통 벨트 (뒤 -> 앞, 연결 시에만 타일 끝까지 연장)
     ctx.fillStyle = beltFill;
-    ctx.fillRect(x1 - tw / 2, -hh, tw, s);
+    ctx.fillRect(x1 - tw / 2, leftTopY, tw, leftBotY - leftTopY);
     ctx.strokeStyle = railCol;
     ctx.lineWidth = railW;
     ctx.beginPath();
-    ctx.moveTo(x1 - tw / 2, -hh);
-    ctx.lineTo(x1 - tw / 2, hh);
-    ctx.moveTo(x1 + tw / 2, -hh);
+    ctx.moveTo(x1 - tw / 2, leftTopY);
+    ctx.lineTo(x1 - tw / 2, leftBotY);
+    ctx.moveTo(x1 + tw / 2, leftTopY);
     ctx.lineTo(x1 + tw / 2, -tw / 2);
     ctx.moveTo(x1 + tw / 2, tw / 2);
-    ctx.lineTo(x1 + tw / 2, hh);
+    ctx.lineTo(x1 + tw / 2, leftBotY);
+    if (!conns.outLeft) {
+      ctx.moveTo(x1 - tw / 2, leftTopY);
+      ctx.lineTo(x1 + tw / 2, leftTopY);
+    }
+    if (!conns.in) {
+      ctx.moveTo(x1 - tw / 2, leftBotY);
+      ctx.lineTo(x1 + tw / 2, leftBotY);
+    }
     ctx.stroke();
 
     // 3. 왼쪽 직선 반쪽 화살표 흐름 (길로틴 칼날과 간격 확보)
@@ -337,7 +422,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const laneX = x1 - tw * 0.3;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(laneX - halfChevW * 1.3, -hh, halfChevW * 2.6, s);
+    ctx.rect(laneX - halfChevW * 1.3, leftTopY, halfChevW * 2.6, leftBotY - leftTopY);
     ctx.clip();
     ctx.fillStyle = chevronCol;
     for (let y = hh + laneStep; y >= -hh - laneStep; y -= laneStep) {
@@ -364,7 +449,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const pathStep = totalPathLen / 5;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(straightStart, -hh, x2 + tw / 2 - straightStart, s);
+    ctx.rect(straightStart, rightTopY, x2 + tw / 2 - straightStart, tw / 2 - rightTopY);
     ctx.clip();
     ctx.fillStyle = chevronCol;
     for (let d = -pathStep; d <= totalPathLen + pathStep; d += pathStep) {
@@ -438,19 +523,30 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
     const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
     const chevronCol = ghostColor || '#c0c2c7';
+    const conns = opts.beltConns || { in: false, out: false };
 
-    // 1. 관통 벨트 (실제 컨베이어 벨트 폭 0.56 · 색상과 1:1 일치)
+    // 1. 관통 벨트 (연결된 입·출구 방향으로만 타일 끝까지 연장)
     const tw = s * 0.56;
     const hh = s * 0.5;
+    const topY = conns.out ? -hh : -s * 0.32;
+    const botY = conns.in ? hh : s * 0.32;
     ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
-    ctx.fillRect(-tw / 2, -hh, tw, s);
+    ctx.fillRect(-tw / 2, topY, tw, botY - topY);
     ctx.strokeStyle = ghostColor || '#91949e';
     ctx.lineWidth = Math.max(1.4, s * 0.026);
     ctx.beginPath();
-    ctx.moveTo(-tw / 2, -hh);
-    ctx.lineTo(-tw / 2, hh);
-    ctx.moveTo(tw / 2, -hh);
-    ctx.lineTo(tw / 2, hh);
+    ctx.moveTo(-tw / 2, topY);
+    ctx.lineTo(-tw / 2, botY);
+    ctx.moveTo(tw / 2, topY);
+    ctx.lineTo(tw / 2, botY);
+    if (!conns.out) {
+      ctx.moveTo(-tw / 2, topY);
+      ctx.lineTo(tw / 2, topY);
+    }
+    if (!conns.in) {
+      ctx.moveTo(-tw / 2, botY);
+      ctx.lineTo(tw / 2, botY);
+    }
     ctx.stroke();
 
     // 왼쪽 순항 반쪽 레일: 입구부터 출구까지 반쪽 화살표만 쭉 이어지며 흐름
@@ -463,7 +559,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const lanePhase = opts.phaseFrac ?? 0;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(-tw / 2 + 1, -hh, tw / 2 - 1, s);
+    ctx.rect(-tw / 2 + 1, topY, tw / 2 - 1, botY - topY);
     ctx.clip();
     ctx.fillStyle = chevronCol;
     for (let y = hh + laneStep; y >= -hh - laneStep; y -= laneStep) {
@@ -569,22 +665,25 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const activePort = opts.activePort || null;
     const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
 
-    // 1) 왼쪽(메인) 칸 관통 컨베이어 벨트 트랙 (부스 아래로 입·출력 연결)
+    // 1) 왼쪽(메인) 칸 컨베이어 벨트 (연결 시에만 타일 끝 ±0.5s까지 연장)
+    const pConns = opts.beltConns || { in: false, out: false };
+    const pTopY = pConns.out ? -s * 0.5 : -s * 0.36;
+    const pBotY = pConns.in ? s * 0.5 : s * 0.36;
     ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
-    ctx.fillRect(beltX - beltW / 2, -s * 0.5, beltW, s);
+    ctx.fillRect(beltX - beltW / 2, pTopY, beltW, pBotY - pTopY);
     ctx.strokeStyle = ghostColor || '#91949e';
     ctx.lineWidth = railW;
     ctx.beginPath();
-    ctx.moveTo(beltX - beltW / 2, -s * 0.5);
-    ctx.lineTo(beltX - beltW / 2, s * 0.5);
-    ctx.moveTo(beltX + beltW / 2, -s * 0.5);
-    ctx.lineTo(beltX + beltW / 2, s * 0.5);
+    ctx.moveTo(beltX - beltW / 2, pTopY);
+    ctx.lineTo(beltX - beltW / 2, pBotY);
+    ctx.moveTo(beltX + beltW / 2, pTopY);
+    ctx.lineTo(beltX + beltW / 2, pBotY);
     ctx.stroke();
 
     if (!ghostColor) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(beltX - beltW / 2, -s * 0.5, beltW, s);
+      ctx.rect(beltX - beltW / 2, pTopY, beltW, pBotY - pTopY);
       ctx.clip();
       ctx.fillStyle = '#c0c2c7';
       const step = s / 3;
@@ -931,6 +1030,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   if (type === 'mixer') {
     const isSq = !!opts.squareIcon;
+    const layer = opts.layer || 'full'; // 'belt' (1층), 'housing' (3층), 'full' (아이콘/고스트)
     const leftX = isSq ? -s * 0.31 : -s;
     const rightX = isSq ? s * 0.31 : s;
     const beltW = isSq ? s * 0.24 : s * 0.56;
@@ -940,69 +1040,79 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const frameLW = Math.max(1.6, s * 0.036);
     const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
 
-    // 1) 좌·우 꺾임 입력 벨트 트랙 + 중앙 위쪽 출력 벨트 트랙
-    const traceSideInlet = (sign) => {
-      const ix = sign < 0 ? leftX : rightX;
-      ctx.beginPath();
-      ctx.moveTo(ix, s * 0.52);
-      ctx.lineTo(ix, s * 0.08);
-      ctx.quadraticCurveTo(ix, 0, ix - sign * s * 0.14, 0);
-      ctx.lineTo(0, 0);
-    };
-
-    ctx.lineCap = 'butt';
-    ctx.lineJoin = 'round';
-    // 외곽 레일
-    ctx.strokeStyle = ghostColor || '#91949e';
-    ctx.lineWidth = beltW + railW * 2;
-    traceSideInlet(-1);
-    ctx.stroke();
-    traceSideInlet(1);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -s * 0.52);
-    ctx.stroke();
-
-    // 내부 벨트 바닥
-    ctx.strokeStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
-    ctx.lineWidth = beltW;
-    traceSideInlet(-1);
-    ctx.stroke();
-    traceSideInlet(1);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(0, -s * 0.52);
-    ctx.stroke();
-
-    // 벨트 진행 화살표 (좌·우 입력은 위->중앙 안쪽, 중앙 출구는 위쪽)
-    if (!ghostColor) {
-      const chevW = isSq ? s * 0.065 : s * 0.156;
-      const chevH = isSq ? s * 0.032 : s * 0.078;
-      const drawChev = (x, y, ang) => {
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(ang);
-        ctx.fillStyle = '#c0c2c7';
-        ctx.beginPath();
-        ctx.moveTo(-chevW, chevH);
-        ctx.lineTo(0, -chevH);
-        ctx.lineTo(chevW, chevH);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      };
-      const off = phaseFrac * (s / 3);
-      for (const sign of [-1, 1]) {
+    // 1층: 좌·우 꺾임 입력 벨트 트랙 + 중앙 위쪽 출력 벨트 트랙 (연결 시에만 타일 끝 ±0.5s까지 연장)
+    const mConns = opts.beltConns || { inLeft: false, inRight: false, out: false };
+    if (layer === 'belt' || layer === 'full') {
+      const traceSideInlet = (sign) => {
         const ix = sign < 0 ? leftX : rightX;
-        drawChev(ix, s * 0.36 - off * 0.45, 0);
-        drawChev(ix - sign * (isSq ? s * 0.14 : s * 0.48 + off * 0.55), 0, sign < 0 ? Math.PI / 2 : -Math.PI / 2);
+        const startY = (sign < 0 ? mConns.inLeft : mConns.inRight) ? s * 0.5 : s * 0.34;
+        ctx.beginPath();
+        ctx.moveTo(ix, startY);
+        ctx.lineTo(ix, s * 0.08);
+        ctx.quadraticCurveTo(ix, 0, ix - sign * s * 0.14, 0);
+        ctx.lineTo(0, 0);
+      };
+      const outEndY = mConns.out ? -s * 0.5 : -s * 0.25;
+
+      ctx.lineCap = 'butt';
+      ctx.lineJoin = 'round';
+      // 외곽 레일 (drawBelt의 trackW + railWidth 규격과 1:1 일치)
+      ctx.strokeStyle = ghostColor || '#91949e';
+      ctx.lineWidth = beltW + railW;
+      traceSideInlet(-1);
+      ctx.stroke();
+      traceSideInlet(1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, outEndY);
+      ctx.stroke();
+
+      // 내부 벨트 바닥 (drawBelt의 trackW - railWidth 규격과 1:1 일치)
+      ctx.strokeStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+      ctx.lineWidth = beltW - railW;
+      traceSideInlet(-1);
+      ctx.stroke();
+      traceSideInlet(1);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, outEndY);
+      ctx.stroke();
+
+      // 벨트 진행 화살표 (좌·우 입력은 위->중앙 안쪽, 중앙 출구는 위쪽)
+      if (!ghostColor) {
+        const chevW = isSq ? s * 0.065 : s * 0.156;
+        const chevH = isSq ? s * 0.032 : s * 0.078;
+        const drawChev = (x, y, ang) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          ctx.fillStyle = '#c0c2c7';
+          ctx.beginPath();
+          ctx.moveTo(-chevW, chevH);
+          ctx.lineTo(0, -chevH);
+          ctx.lineTo(chevW, chevH);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+        const off = phaseFrac * (s / 3);
+        for (const sign of [-1, 1]) {
+          const ix = sign < 0 ? leftX : rightX;
+          const isConn = sign < 0 ? mConns.inLeft : mConns.inRight;
+          if (isConn) drawChev(ix, s * 0.36 - off * 0.45, 0);
+          drawChev(ix - sign * (isSq ? s * 0.14 : s * 0.48 + off * 0.55), 0, sign < 0 ? Math.PI / 2 : -Math.PI / 2);
+        }
+        if (mConns.out) drawChev(0, -s * 0.26 - off * 0.55, 0);
       }
-      drawChev(0, -s * 0.26 - off * 0.55, 0);
+      if (layer === 'belt') {
+        ctx.restore();
+        return;
+      }
     }
 
-    // 2) 일체형 3×1 믹서 브릿지 & 중앙 원형 챔버 하우징
+    // 3층: 일체형 3×1 믹서 브릿지 & 중앙 원형 챔버 하우징 (2층 염료 위)
     const vatR = isSq ? s * 0.24 : s * 0.40;
     const armH = isSq ? s * 0.34 : s * 0.64;
     const armSpan = isSq ? s * 0.72 : s * 2.52;
@@ -1064,30 +1174,48 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
         ctx.fill();
 
-        // 도관 입구 -> 중앙 수조로 흘러 들어가는 액체 줄기 (flow: 0 -> 1 앞머리 전진, 1 -> 2 꼬리 빨려들어감)
-        if (col && flow > 0.01 && flow < 1.99) {
-          const head = Math.min(1, flow);
-          const tail = Math.max(0, flow - 1);
-          const startFrac = tail;
-          const endFrac = head;
-          if (endFrac > startFrac) {
-            ctx.save();
-            roundRectPath(ctx, px + 1, -pipeH / 2 + 1, pipeLen - 2, pipeH - 2, pipeH * 0.4);
-            ctx.clip();
-            ctx.fillStyle = col;
-            if (sign < 0) {
-              const x0 = -pipeOuter + startFrac * pipeLen;
-              const w = (endFrac - startFrac) * pipeLen;
-              ctx.fillRect(x0, -pipeH / 2, w, pipeH);
-            } else {
-              const x0 = pipeOuter - endFrac * pipeLen;
-              const w = (endFrac - startFrac) * pipeLen;
-              ctx.fillRect(x0, -pipeH / 2, w, pipeH);
+        if (!ghostColor) {
+          ctx.save();
+          roundRectPath(ctx, px + 1, -pipeH / 2 + 1, pipeLen - 2, pipeH - 2, pipeH * 0.4);
+          ctx.clip();
+
+          // 도관 입구 -> 중앙 수조로 흘러 들어가는 액체 줄기 (flow: 0 -> 1 앞머리 전진, 1 -> 2 꼬리 빨려들어감)
+          if (col && flow > 0.01 && flow < 1.99) {
+            const head = Math.min(1, flow);
+            const tail = Math.max(0, flow - 1);
+            const startFrac = tail;
+            const endFrac = head;
+            if (endFrac > startFrac) {
+              ctx.fillStyle = col;
+              if (sign < 0) {
+                const x0 = -pipeOuter + startFrac * pipeLen;
+                const w = (endFrac - startFrac) * pipeLen;
+                ctx.fillRect(x0, -pipeH / 2, w, pipeH);
+              } else {
+                const x0 = pipeOuter - endFrac * pipeLen;
+                const w = (endFrac - startFrac) * pipeLen;
+                ctx.fillRect(x0, -pipeH / 2, w, pipeH);
+              }
             }
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-            ctx.fillRect(px, -pipeH * 0.3, pipeLen, pipeH * 0.24);
-            ctx.restore();
           }
+
+          // 평소 비어있을 때도 항상 유지되는 투명 유리 실린더 관 재질 (입체 음영 + 상단/하단 유리 광택)
+          const glassGrad = ctx.createLinearGradient(0, -pipeH / 2, 0, pipeH / 2);
+          glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+          glassGrad.addColorStop(0.28, 'rgba(255, 255, 255, 0.05)');
+          glassGrad.addColorStop(0.65, 'rgba(15, 23, 42, 0.08)');
+          glassGrad.addColorStop(1, 'rgba(2, 6, 23, 0.36)');
+          ctx.fillStyle = glassGrad;
+          ctx.fillRect(px, -pipeH / 2, pipeLen, pipeH);
+
+          // 상단 유리 반사 띠
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+          ctx.fillRect(px, -pipeH * 0.32, pipeLen, pipeH * 0.2);
+
+          // 하단 얇은 유리 림 반사선
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+          ctx.fillRect(px, pipeH * 0.24, pipeLen, pipeH * 0.1);
+          ctx.restore();
         }
 
         roundRectPath(ctx, px, -pipeH / 2, pipeLen, pipeH, pipeH * 0.45);
@@ -1200,24 +1328,36 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.arc(0, 0, innerR + 0.5, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        // 혼합 전 대기 상태: 왼쪽 염료는 왼쪽 반원, 오른쪽 염료는 오른쪽 반원만 서서히 차오르며 채움
+        // 혼합 전 대기 상태: 각 도관 출구(±innerR, 0)에서 물감이 쏟아져 나와 해당 반원을 바깥에서 중앙 쪽으로 채움
         if (leftCol && leftFill > 0.01) {
-          const lr = (innerR + 0.5) * Math.pow(Math.min(1, leftFill), 0.72);
+          const tL = Math.min(1, leftFill);
+          const easedL = 1 - Math.pow(1 - tL, 1.5);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.arc(0, 0, innerR + 0.5, Math.PI / 2, (Math.PI * 3) / 2);
+          ctx.closePath();
+          ctx.clip();
           ctx.fillStyle = leftCol;
           ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.arc(0, 0, lr, Math.PI / 2, (Math.PI * 3) / 2);
-          ctx.closePath();
+          ctx.arc(-innerR * 0.96, 0, innerR * 1.48 * easedL, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
         }
         if (rightCol && rightFill > 0.01) {
-          const rr = (innerR + 0.5) * Math.pow(Math.min(1, rightFill), 0.72);
-          ctx.fillStyle = rightCol;
+          const tR = Math.min(1, rightFill);
+          const easedR = 1 - Math.pow(1 - tR, 1.5);
+          ctx.save();
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.arc(0, 0, rr, -Math.PI / 2, Math.PI / 2);
+          ctx.arc(0, 0, innerR + 0.5, -Math.PI / 2, Math.PI / 2);
           ctx.closePath();
+          ctx.clip();
+          ctx.fillStyle = rightCol;
+          ctx.beginPath();
+          ctx.arc(innerR * 0.96, 0, innerR * 1.48 * easedR, 0, Math.PI * 2);
           ctx.fill();
+          ctx.restore();
         }
       }
 
@@ -1268,6 +1408,251 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.beginPath();
       ctx.arc(0, 0, s * 0.055, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    return;
+  }
+
+  if (type === 'stacker') {
+    const isSq = !!opts.squareIcon;
+    const layer = opts.layer || 'full'; // 'belt' (1층), 'housing' (3층), 'full' (아이콘/고스트)
+    const leftX = isSq ? -s * 0.22 : -s * 0.5;
+    const rightX = isSq ? s * 0.22 : s * 0.5;
+    const beltW = isSq ? s * 0.32 : s * 0.56;
+    const railW = Math.max(1.3, s * 0.026);
+    const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
+    const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
+    const frameLW = Math.max(1.6, s * 0.036);
+    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
+
+    // 1층: 왼쪽(아래층) 직통 벨트 + 오른쪽(위층) 픽업 진입 벨트
+    if (layer === 'belt' || layer === 'full') {
+      const drawTrack = (bx, topY, botY) => {
+        ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+        ctx.fillRect(bx - (beltW - railW) / 2, topY, beltW - railW, botY - topY);
+        ctx.strokeStyle = ghostColor || '#91949e';
+        ctx.lineWidth = railW;
+        ctx.beginPath();
+        ctx.moveTo(bx - beltW / 2, topY);
+        ctx.lineTo(bx - beltW / 2, botY);
+        ctx.moveTo(bx + beltW / 2, topY);
+        ctx.lineTo(bx + beltW / 2, botY);
+        ctx.stroke();
+
+        if (!ghostColor) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(bx - beltW / 2, topY, beltW, botY - topY);
+          ctx.clip();
+          ctx.fillStyle = '#c0c2c7';
+          const step = s / 3;
+          const offset = phaseFrac * step;
+          const chevW = isSq ? s * 0.085 : s * 0.156;
+          const chevH = isSq ? s * 0.042 : s * 0.078;
+          for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+            const py = y - offset;
+            ctx.beginPath();
+            ctx.moveTo(bx - chevW, py + chevH);
+            ctx.lineTo(bx, py - chevH);
+            ctx.lineTo(bx + chevW, py + chevH);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      };
+
+      const sConns = opts.beltConns || { inLeft: false, inRight: false, outLeft: false };
+      drawTrack(leftX, sConns.outLeft ? -s * 0.5 : -s * 0.4, sConns.inLeft ? s * 0.5 : s * 0.4);
+      drawTrack(rightX, -s * 0.25, sConns.inRight ? s * 0.5 : s * 0.36);
+      if (layer === 'belt') {
+        ctx.restore();
+        return;
+      }
+    }
+
+    // 3층: 왼쪽 조립 프레스 스테이지 + 이중 갠트리 브릿지 + 오른쪽 U형 픽업 베이
+    const stageW = isSq ? s * 0.42 : s * 0.88;
+    const stageH = isSq ? s * 0.7 : s * 0.84;
+    const pickW = isSq ? s * 0.38 : s * 0.76;
+    const pickH = isSq ? s * 0.56 : s * 0.7;
+    const railH = isSq ? s * 0.22 : s * 0.32;
+    const winW = isSq ? s * 0.29 : s * 0.62;
+    const winH = isSq ? s * 0.44 : s * 0.56;
+    const pWinW = isSq ? s * 0.25 : s * 0.52;
+    const pWinH = isSq ? s * 0.34 : s * 0.44;
+    const pickYOff = isSq ? s * 0.04 : s * 0.04;
+
+    // 외곽 실루엣 일체형 스트로크 -> 채우기 (layer === 'housing'일 때는 창문 내부를 evenodd 클리핑으로 뚫어 1·2층이 보이게 함)
+    const addWindowSubpath = (cxBox, cyBox, wBox, hBox, rad) => {
+      const x = cxBox - wBox / 2;
+      const y = cyBox - hBox / 2;
+      ctx.moveTo(x + rad, y);
+      ctx.lineTo(x + wBox - rad, y);
+      ctx.quadraticCurveTo(x + wBox, y, x + wBox, y + rad);
+      ctx.lineTo(x + wBox, y + hBox - rad);
+      ctx.quadraticCurveTo(x + wBox, y + hBox, x + wBox - rad, y + hBox);
+      ctx.lineTo(x + rad, y + hBox);
+      ctx.quadraticCurveTo(x, y + hBox, x, y + hBox - rad);
+      ctx.lineTo(x, y + rad);
+      ctx.quadraticCurveTo(x, y, x + rad, y);
+      ctx.closePath();
+    };
+
+    ctx.save();
+    if (layer === 'housing') {
+      ctx.beginPath();
+      ctx.rect(-s * 1.2, -s * 0.7, s * 2.4, s * 1.4);
+      addWindowSubpath(leftX, 0, winW, winH, s * 0.05);
+      addWindowSubpath(rightX, pickYOff, pWinW, pWinH, s * 0.05);
+      ctx.clip('evenodd');
+    }
+
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = frameLW * 2;
+    roundRectPath(ctx, leftX - stageW / 2, -stageH / 2, stageW, stageH, s * 0.09);
+    ctx.stroke();
+    roundRectPath(ctx, leftX, -railH / 2, rightX - leftX, railH, s * 0.04);
+    ctx.stroke();
+    roundRectPath(ctx, rightX - pickW / 2, pickYOff - pickH / 2, pickW, pickH, s * 0.09);
+    ctx.stroke();
+
+    ctx.fillStyle = metalFill;
+    roundRectPath(ctx, leftX - stageW / 2, -stageH / 2, stageW, stageH, s * 0.09);
+    ctx.fill();
+    roundRectPath(ctx, leftX, -railH / 2, rightX - leftX, railH, s * 0.04);
+    ctx.fill();
+    roundRectPath(ctx, rightX - pickW / 2, pickYOff - pickH / 2, pickW, pickH, s * 0.09);
+    ctx.fill();
+    ctx.restore();
+
+    // 창문 내측 테두리 (아이콘/고스트일 때만 바닥 벨트 채움, 실기계에서는 아래층이 그대로 비침)
+    const punchWindow = (cxBox, cyBox, wBox, hBox, hasExit) => {
+      const wx = cxBox - wBox / 2;
+      const wy = cyBox - hBox / 2;
+      if (layer === 'full') {
+        ctx.save();
+        roundRectPath(ctx, wx, wy, wBox, hBox, s * 0.05);
+        ctx.clip();
+        ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+        ctx.fillRect(wx, wy, wBox, hBox);
+        if (!ghostColor) {
+          ctx.strokeStyle = '#91949e';
+          ctx.lineWidth = railW;
+          ctx.beginPath();
+          ctx.moveTo(cxBox - beltW / 2, wy);
+          ctx.lineTo(cxBox - beltW / 2, wy + hBox);
+          ctx.moveTo(cxBox + beltW / 2, wy);
+          ctx.lineTo(cxBox + beltW / 2, wy + hBox);
+          ctx.stroke();
+
+          ctx.fillStyle = '#c0c2c7';
+          const step = s / 3;
+          const offset = phaseFrac * step;
+          const chevW = isSq ? s * 0.085 : s * 0.156;
+          const chevH = isSq ? s * 0.042 : s * 0.078;
+          for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+            const py = y - offset;
+            ctx.beginPath();
+            ctx.moveTo(cxBox - chevW, py + chevH);
+            ctx.lineTo(cxBox, py - chevH);
+            ctx.lineTo(cxBox + chevW, py + chevH);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      roundRectPath(ctx, wx, wy, wBox, hBox, s * 0.05);
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.1, s * 0.022);
+      ctx.stroke();
+    };
+
+    punchWindow(leftX, 0, winW, winH, true);
+    punchWindow(rightX, pickYOff, pWinW, pWinH, false);
+
+    // 적층기 고유 디테일: 왼쪽 조립대 4코너 클램프 볼트 + 오른쪽 픽업 베이 상단 스토퍼 범퍼
+    if (!ghostColor) {
+      const boltR = isSq ? s * 0.022 : s * 0.032;
+      const bxOff = stageW * 0.37;
+      const byOff = stageH * 0.37;
+      ctx.fillStyle = '#64748b';
+      [
+        [leftX - bxOff, -byOff],
+        [leftX + bxOff, -byOff],
+        [leftX - bxOff, byOff],
+        [leftX + bxOff, byOff]
+      ].forEach(([bx, by]) => {
+        ctx.beginPath();
+        ctx.arc(bx, by, boltR, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 오른쪽 픽업 베이 상단 스토퍼(도형 정지 범퍼 바)
+      const stopW = pWinW * 0.72;
+      const stopH = isSq ? s * 0.045 : s * 0.06;
+      const stopY = pickYOff - pWinH / 2 - stopH * 0.65;
+      roundRectPath(ctx, rightX - stopW / 2, stopY, stopW, stopH, stopH * 0.4);
+      ctx.fillStyle = '#475569';
+      ctx.fill();
+    }
+
+    // 우->좌 오버헤드 이중 갠트리 레일 (오른쪽 픽업 베이 정중앙 -> 왼쪽 조립 스테이지 정중앙)
+    const gantryY = -s * 0.02;
+    const gantryLeft = leftX;
+    const gantryRight = rightX;
+    const gantryH = isSq ? s * 0.11 : s * 0.15;
+    roundRectPath(ctx, gantryLeft, gantryY - gantryH / 2, gantryRight - gantryLeft, gantryH, gantryH * 0.42);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fill();
+    ctx.strokeStyle = frameStroke;
+    ctx.lineWidth = Math.max(1.1, s * 0.022);
+    ctx.stroke();
+
+    // 이중 평행 레일 홈 + 중앙 우->좌 이송 방향 셰브론(<<)
+    const trackGap = gantryH * 0.24;
+    const trackInset = isSq ? s * 0.03 : s * 0.05;
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = Math.max(1.1, s * 0.02);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(gantryLeft + trackInset, gantryY - trackGap);
+    ctx.lineTo(gantryRight - trackInset, gantryY - trackGap);
+    ctx.moveTo(gantryLeft + trackInset, gantryY + trackGap);
+    ctx.lineTo(gantryRight - trackInset, gantryY + trackGap);
+    ctx.stroke();
+
+    if (!ghostColor) {
+      const midX = (leftX + rightX) * 0.5;
+      const cw = isSq ? s * 0.035 : s * 0.055;
+      const ch = isSq ? s * 0.03 : s * 0.042;
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = Math.max(1.1, s * 0.022);
+      ctx.beginPath();
+      ctx.moveTo(midX + cw, gantryY - ch);
+      ctx.lineTo(midX, gantryY);
+      ctx.lineTo(midX + cw, gantryY + ch);
+      ctx.moveTo(midX - cw * 0.2, gantryY - ch);
+      ctx.lineTo(midX - cw * 1.2, gantryY);
+      ctx.lineTo(midX - cw * 0.2, gantryY + ch);
+      ctx.stroke();
+    }
+
+    // 아이콘/고스트용: 갠트리 위 로봇 그리퍼 힌트
+    if (isSq || ghostColor) {
+      const gx = (leftX + rightX) * 0.5;
+      const gw = isSq ? s * 0.14 : s * 0.2;
+      const gh = isSq ? s * 0.2 : s * 0.26;
+      roundRectPath(ctx, gx - gw / 2, gantryY - gh / 2, gw, gh, s * 0.04);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fill();
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.1, s * 0.024);
       ctx.stroke();
     }
 
@@ -1339,48 +1724,52 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.stroke();
     }
 
-    // 1. 앞쪽 배출구에서 타일 끝까지 이어지는 벨트 슈트 (진행 방향 개방 연결)
+    // 1. 앞쪽 배출구: 연결 시에만 타일 끝(-hh)까지 벨트 슈트 연장, 독립 상태에서는 출구 포트 플랜지 표시
+    const extConnected = opts.beltConns ? opts.beltConns.out : false;
     const beltStartY = -hi;
     const beltEndY = -hh;
-    ctx.fillStyle = beltFill;
-    ctx.fillRect(-ht, beltEndY, tw, beltStartY - beltEndY + 1);
-    ctx.strokeStyle = railCol;
-    ctx.lineWidth = Math.max(1.4, s * 0.026);
-    ctx.beginPath();
-    ctx.moveTo(-ht, beltStartY);
-    ctx.lineTo(-ht, beltEndY);
-    ctx.moveTo(ht, beltStartY);
-    ctx.lineTo(ht, beltEndY);
-    ctx.stroke();
-
-    // 배출 벨트 위 방향 화살표 (벨트와 동일한 hh - k*step 격자 정렬로 이음매 없이 연결)
     const chevW = s * 0.156;
     const chevH = s * 0.078;
-    ctx.fillStyle = chevronCol;
-    if (opts.phaseFrac !== undefined && opts.phaseFrac !== null) {
-      const step = s / 3;
-      const offset = opts.phaseFrac * step;
-      ctx.save();
+    if (extConnected) {
+      ctx.fillStyle = beltFill;
+      ctx.fillRect(-ht, beltEndY, tw, beltStartY - beltEndY + 1);
+      ctx.strokeStyle = railCol;
+      ctx.lineWidth = Math.max(1.4, s * 0.026);
       ctx.beginPath();
-      ctx.rect(-ht + 1, beltEndY - 0.5, tw - 2, beltStartY - beltEndY + 1);
-      ctx.clip();
-      for (let y = hh + step; y >= -hh - step; y -= step) {
-        const py = y - offset;
-        if (py + chevH < beltEndY - 1 || py - chevH > beltStartY + 1) continue;
+      ctx.moveTo(-ht, beltStartY);
+      ctx.lineTo(-ht, beltEndY);
+      ctx.moveTo(ht, beltStartY);
+      ctx.lineTo(ht, beltEndY);
+      ctx.stroke();
+
+      // 배출 벨트 위 방향 화살표 (벨트와 동일한 hh - k*step 격자 정렬로 이음매 없이 연결)
+      ctx.fillStyle = chevronCol;
+      if (opts.phaseFrac !== undefined && opts.phaseFrac !== null) {
+        const step = s / 3;
+        const offset = opts.phaseFrac * step;
+        ctx.save();
         ctx.beginPath();
-        ctx.moveTo(0, py - chevH);
-        ctx.lineTo(chevW, py + chevH);
-        ctx.lineTo(-chevW, py + chevH);
-        ctx.closePath();
-        ctx.fill();
+        ctx.rect(-ht + 1, beltEndY - 0.5, tw - 2, beltStartY - beltEndY + 1);
+        ctx.clip();
+        for (let y = hh + step; y >= -hh - step; y -= step) {
+          const py = y - offset;
+          if (py + chevH < beltEndY - 1 || py - chevH > beltStartY + 1) continue;
+          ctx.beginPath();
+          ctx.moveTo(0, py - chevH);
+          ctx.lineTo(chevW, py + chevH);
+          ctx.lineTo(-chevW, py + chevH);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
-    } else {
-      const cy = -ho + (ho - hi) * 0.15;
+    } else if (!ghostColor) {
+      const cy = -ho + (ho - hi) * 0.25;
+      ctx.fillStyle = railCol;
       ctx.beginPath();
-      ctx.moveTo(0, cy - chevH);
-      ctx.lineTo(chevW, cy + chevH);
-      ctx.lineTo(-chevW, cy + chevH);
+      ctx.moveTo(0, cy - chevH * 0.85);
+      ctx.lineTo(chevW * 0.8, cy + chevH * 0.85);
+      ctx.lineTo(-chevW * 0.8, cy + chevH * 0.85);
       ctx.closePath();
       ctx.fill();
     }
@@ -3201,9 +3590,9 @@ export class ShapezEngine {
       }
       if (main.type === 'stacker') {
         if (isColorItem(code) || fromDir !== getBackDir(main.dir)) return false;
-        if (main.bufferB) return false;
-        this.spawnEnteringItem(tx, ty, fromDir, code);
+        if (main.item || main.bufferB) return false;
         main.bufferB = code;
+        main.bufferBProg = 0;
         return true;
       }
       if (main.type === 'storage' && target.role === 'right') {
@@ -3375,9 +3764,9 @@ export class ShapezEngine {
 
     if (target.type === 'stacker') {
       if (isColorItem(code) || fromDir !== getBackDir(target.dir)) return false;
-      if (target.bufferA) return false;
-      this.spawnEnteringItem(tx, ty, fromDir, code);
+      if (target.item || target.bufferA) return false;
       target.bufferA = code;
+      target.bufferAProg = 0;
       return true;
     }
 
@@ -3906,19 +4295,42 @@ export class ShapezEngine {
       }
 
       if (b.type === 'stacker') {
+        if (b.bufferA && !b.item) {
+          b.bufferAProg = Math.min(1, (b.bufferAProg || 0) + dt * beltSpeed * 2);
+        }
+        if (b.bufferB && !b.item) {
+          b.bufferBProg = Math.min(1, (b.bufferBProg || 0) + dt * beltSpeed * 2);
+        }
         if (!b.item && b.bufferA && b.bufferB) {
+          b.stackBottom = b.bufferA;
+          b.stackTop = b.bufferB;
           b.item = stackShapes(b.bufferA, b.bufferB);
+          const bottomLayers = parseShapeLayers(b.bufferA).length;
+          const mergedLayers = parseShapeLayers(b.item).length;
+          // 같은 레이어 빈 자리에 끼워지는 경우(1.0) vs 위층 레이어로 적층되는 경우(0.74)
+          b.stackSameLayer = mergedLayers <= bottomLayers;
+          b.progress = 0.2 * Math.min(b.bufferAProg || 0, b.bufferBProg || 0);
           b.bufferA = null;
           b.bufferB = null;
-          b.progress = 0;
+          b.bufferAProg = 0;
+          b.bufferBProg = 0;
         }
         if (b.item) {
-          b.progress = Math.min(1, b.progress + dt * stackerSpeed);
+          const stepSpeed =
+            b.progress < 0.2
+              ? beltSpeed * 0.48
+              : b.progress >= 0.74
+                ? beltSpeed * 0.52
+                : stackerSpeed * 0.9;
+          b.progress = Math.min(1, b.progress + dt * stepSpeed);
           if (b.progress >= 1) {
             const nx = b.tx + DIR_DX[b.dir];
             const ny = b.ty + DIR_DY[b.dir];
             if (this.tryPushItem(nx, ny, getBackDir(b.dir), b.item, 0)) {
               b.item = null;
+              b.stackBottom = null;
+              b.stackTop = null;
+              b.stackSameLayer = false;
               b.progress = 0;
             }
           }
@@ -4980,6 +5392,8 @@ export class ShapezEngine {
         this.drawPainterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'mixer') {
         this.drawMixerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      } else if (b.type === 'stacker') {
+        this.drawStackerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'balancer' || b.type === 'balancer_merger' || b.type === 'balancer_splitter') {
         this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
       } else if (b.type === 'extractor') {
@@ -5662,7 +6076,7 @@ export class ShapezEngine {
       return (next.role === 'left' ? !main.item && !main.bufferA : !main.item && !main.bufferB) ? 1.0 : 0.74;
     }
     if (main.type === 'stacker') {
-      return 1.0;
+      return (next.isSecondary ? !main.item && !main.bufferB : !main.item && !main.bufferA) ? 1.0 : 0.74;
     }
     return 0.74;
   }
@@ -6129,13 +6543,30 @@ export class ShapezEngine {
     return { ly, angle };
   }
 
+  isPortOutputConnected(tx, ty, outDir) {
+    const nx = tx + DIR_DX[outDir];
+    const ny = ty + DIR_DY[outDir];
+    if (this.isHubTile(nx, ny)) return true;
+    const nb = this.buildings.get(keyOf(nx, ny));
+    if (!nb) return false;
+    const backDir = getBackDir(outDir);
+    return nb.type === 'belt' ? this.acceptsBeltFrom(nb, backDir) : this.acceptsMachineInputFrom(nb, backDir);
+  }
+
   drawRotatorBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     const { angle } = this.getRotatorAnimState(b, tilePx);
     drawBuildingGraphic(ctx, b.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected,
-      turntableAngle: angle
+      turntableAngle: angle,
+      phaseFrac,
+      beltConns: {
+        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
+        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+      }
     });
   }
 
@@ -6146,7 +6577,11 @@ export class ShapezEngine {
     drawBuildingGraphic(ctx, 'half_destroyer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected,
-      phaseFrac
+      phaseFrac,
+      beltConns: {
+        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
+        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+      }
     });
   }
 
@@ -6155,12 +6590,19 @@ export class ShapezEngine {
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
     const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     const rDir = getRightDir(b.dir);
+    const rx = b.tx + DIR_DX[rDir];
+    const ry = b.ty + DIR_DY[rDir];
     const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
     const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
     drawBuildingGraphic(ctx, 'cutter', cx, cy, tilePx, {
       dir: b.dir,
       selected: isSelected,
-      phaseFrac
+      phaseFrac,
+      beltConns: {
+        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
+        outLeft: this.isPortOutputConnected(b.tx, b.ty, b.dir),
+        outRight: this.isPortOutputConnected(rx, ry, b.dir)
+      }
     });
   }
 
@@ -6191,6 +6633,10 @@ export class ShapezEngine {
       dir: b.dir,
       selected: isSelected,
       phaseFrac,
+      beltConns: {
+        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
+        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+      },
       fluidColor,
       activePort,
       pumpProgress,
@@ -6206,61 +6652,44 @@ export class ShapezEngine {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
     const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
-    const p = b.item ? b.progress || 0 : 0;
-    const mixProg = b.item ? Math.min(1, p / 0.58) : 0;
-    const easedSpin = mixProg < 0.5 ? 2 * mixProg * mixProg : 1 - Math.pow(-2 * mixProg + 2, 2) / 2;
-    const mixSpin = b.item && p < 0.58 ? easedSpin * Math.PI * 4 : 0;
-
-    // 0.58~0.78 구간에서 고체 염료로 추출되며 수조 액체가 1 -> 0으로 빠지고 비어있는 검은 통으로 복귀
-    let mixVatLevel = 1;
-    if (b.item && p >= 0.58) {
-      const drainT = Math.min(1, (p - 0.58) / 0.2);
-      mixVatLevel = Math.max(0, 1 - Math.pow(drainT, 1.35));
-    }
-
-    // 0.28~0.68: 도관 속 액체가 수조까지 전진(0->1), 0.68~1.0: 꼬리가 수조로 빨려 들어감(1->2)
-    const calcFlow = (prog) => {
-      if (prog < 0.28) return 0;
-      if (prog < 0.68) return (prog - 0.28) / 0.4;
-      return 1 + (prog - 0.68) / 0.32;
-    };
-    const leftFlow = b.dyeInLeft ? calcFlow(b.dyeInLeftProg || 0) : 0;
-    const rightFlow = b.dyeInRight ? calcFlow(b.dyeInRightProg || 0) : 0;
-
-    // 수조 반원은 액체 앞머리가 수조 벽면에 닿는 시점(prog >= 0.62)부터 서서히 차오름
-    const leftFill = b.item
-      ? 1
-      : b.dyeInLeft
-        ? Math.max(0, Math.min(1, ((b.dyeInLeftProg || 0) - 0.62) / 0.38))
-        : b.bufferA
-          ? 1
-          : 0;
-    const rightFill = b.item
-      ? 1
-      : b.dyeInRight
-        ? Math.max(0, Math.min(1, ((b.dyeInRightProg || 0) - 0.62) / 0.38))
-        : b.bufferB
-          ? 1
-          : 0;
-
-    const leftReady = (b.item && p < 0.78 && b.mixLeftColor) || Boolean(b.bufferA);
-    const rightReady = (b.item && p < 0.78 && b.mixRightColor) || Boolean(b.bufferB);
-
+    const lDir = getLeftDir(b.dir);
+    const rDir = getRightDir(b.dir);
+    const backDir = getBackDir(b.dir);
+    // 1층: 기본 벨트 트랙 바닥만 먼저 그림 (2층 염료가 이 위로 이동)
     drawBuildingGraphic(ctx, 'mixer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected,
       phaseFrac,
-      fluidColor: b.item && p < 0.78 ? b.mixResultColor : null,
-      mixLeftColor: leftReady ? (b.item && p < 0.78 ? b.mixLeftColor : b.bufferA) : null,
-      mixRightColor: rightReady ? (b.item && p < 0.78 ? b.mixRightColor : b.bufferB) : null,
-      mixLeftFill: leftFill,
-      mixRightFill: rightFill,
-      mixLeftFlow: leftFlow,
-      mixRightFlow: rightFlow,
-      mixProgress: mixProg,
-      mixSpin,
-      mixVatLevel: b.item && p >= 0.78 && !b.bufferA && !b.bufferB ? 0 : mixVatLevel,
-      vatSpin: this.animClock * 1.4
+      layer: 'belt',
+      beltConns: {
+        inLeft: this.hasFeederFrom(b.tx + DIR_DX[lDir], b.ty + DIR_DY[lDir], backDir),
+        inRight: this.hasFeederFrom(b.tx + DIR_DX[rDir], b.ty + DIR_DY[rDir], backDir),
+        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+      }
+    });
+  }
+
+  drawStackerBase(ctx, b, sx, sy, tilePx) {
+    const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const rDir = getRightDir(b.dir);
+    const rx = b.tx + DIR_DX[rDir];
+    const ry = b.ty + DIR_DY[rDir];
+    const backDir = getBackDir(b.dir);
+    const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+    const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+    // 1층: 왼쪽 관통 벨트 + 오른쪽 픽업 벨트만 먼저 그림
+    drawBuildingGraphic(ctx, 'stacker', cx, cy, tilePx, {
+      dir: b.dir,
+      selected: isSelected,
+      phaseFrac,
+      layer: 'belt',
+      beltConns: {
+        inLeft: this.hasFeederFrom(b.tx, b.ty, backDir),
+        inRight: this.hasFeederFrom(rx, ry, backDir),
+        outLeft: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+      }
     });
   }
 
@@ -6318,7 +6747,8 @@ export class ShapezEngine {
     drawBuildingGraphic(ctx, 'extractor', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected,
-      phaseFrac
+      phaseFrac,
+      beltConns: { out: isConnected }
     });
   }
 
@@ -6959,20 +7389,108 @@ export class ShapezEngine {
         }
       };
 
+      // 2층: 좌·우 입력 염료와 완성 출력 염료를 먼저 그린 뒤, 3층 혼합기 하우징을 그 위에 올림
       drawInletDye(-1, b.dyeInLeft, b.dyeInLeftProg);
       drawInletDye(1, b.dyeInRight, b.dyeInRightProg);
 
-      // 2) 중앙 수조 절반 구분 교반 휠 회전 & 고체 염료 추출·배출
       const p = b.item ? b.progress || 0 : 0;
+      const canExit =
+        this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+      const outLy =
+        b.item && p >= 0.78
+          ? canExit
+            ? -((p - 0.78) / 0.22) * 0.5 * tilePx
+            : Math.max(-0.22 * tilePx, -((p - 0.78) / 0.22) * 0.5 * tilePx)
+          : 0;
+      if (b.item && p >= 0.78) {
+        drawAtLocal(0, outLy, b.item, 1, 1);
+      }
+
+      // 3층: 혼합기 하우징 전체 (좌·우 입구 후드, 3×1 브릿지, 유리 도관, 중앙 원형 수조 림/내부)
       const mixProg = b.item ? Math.min(1, p / 0.58) : 0;
       const easedSpin = mixProg < 0.5 ? 2 * mixProg * mixProg : 1 - Math.pow(-2 * mixProg + 2, 2) / 2;
-      const spinAngle = b.item && p < 0.58 ? easedSpin * Math.PI * 4 : 0;
+      const mixSpin = b.item && p < 0.58 ? easedSpin * Math.PI * 4 : 0;
 
-      // 수조를 정확히 좌·우 반으로 나누는 일자 교반 휠 (혼합 시 2바퀴 회전 후 다시 세로 정위치)
-      const bladeR = tilePx * 0.4 * 0.72 * 0.92;
+      let mixVatLevel = 1;
+      if (b.item && p >= 0.58) {
+        const drainT = Math.min(1, (p - 0.58) / 0.2);
+        mixVatLevel = Math.max(0, 1 - Math.pow(drainT, 1.35));
+      }
+
+      const calcFlow = (prog) => {
+        if (prog < 0.28) return 0;
+        if (prog < 0.68) return (prog - 0.28) / 0.4;
+        return 1 + (prog - 0.68) / 0.32;
+      };
+      const leftFlow = b.dyeInLeft ? calcFlow(b.dyeInLeftProg || 0) : 0;
+      const rightFlow = b.dyeInRight ? calcFlow(b.dyeInRightProg || 0) : 0;
+
+      const leftFill = b.item
+        ? 1
+        : b.dyeInLeft
+          ? Math.max(0, Math.min(1, ((b.dyeInLeftProg || 0) - 0.62) / 0.38))
+          : b.bufferA
+            ? 1
+            : 0;
+      const rightFill = b.item
+        ? 1
+        : b.dyeInRight
+          ? Math.max(0, Math.min(1, ((b.dyeInRightProg || 0) - 0.62) / 0.38))
+          : b.bufferB
+            ? 1
+            : 0;
+
+      const leftReady = (b.item && p < 0.78 && b.mixLeftColor) || Boolean(b.bufferA);
+      const rightReady = (b.item && p < 0.78 && b.mixRightColor) || Boolean(b.bufferB);
+      const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+      const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+
+      drawBuildingGraphic(ctx, 'mixer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+        dir: b.dir,
+        selected: isSelected,
+        phaseFrac,
+        layer: 'housing',
+        fluidColor: b.item && p < 0.78 ? b.mixResultColor : null,
+        mixLeftColor: leftReady ? (b.item && p < 0.78 ? b.mixLeftColor : b.bufferA) : null,
+        mixRightColor: rightReady ? (b.item && p < 0.78 ? b.mixRightColor : b.bufferB) : null,
+        mixLeftFill: leftFill,
+        mixRightFill: rightFill,
+        mixLeftFlow: leftFlow,
+        mixRightFlow: rightFlow,
+        mixProgress: mixProg,
+        mixSpin,
+        mixVatLevel: b.item && p >= 0.78 && !b.bufferA && !b.bufferB ? 0 : mixVatLevel,
+        vatSpin: this.animClock * 1.4
+      });
+
+      // 중앙 수조 창 내부에서 응축·출발하는 고체 염료 (수조 내벽 안쪽에만 표시되어 상단 림 아래로 자연스럽게 빠져나감)
+      const innerR = tilePx * 0.4 * 0.72;
+      if (b.item && p >= 0.58) {
+        ctx.save();
+        ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+        ctx.rotate(rad);
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+        ctx.clip();
+        if (p < 0.78) {
+          const extractT = (p - 0.58) / 0.2;
+          const eased = 1 - Math.pow(1 - extractT, 2);
+          const popScale = 0.45 + 0.55 * eased;
+          const popAlpha = Math.min(1, 0.15 + eased * 0.85);
+          ctx.rotate((1 - eased) * 0.7);
+          ctx.globalAlpha = popAlpha;
+          drawItemCached(ctx, b.item, 0, 0, itemSize * popScale);
+        } else {
+          drawItemCached(ctx, b.item, 0, outLy, itemSize);
+        }
+        ctx.restore();
+      }
+
+      // 중앙 수조 절반 구분 교반 휠
+      const bladeR = innerR * 0.92;
       ctx.save();
       ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
-      ctx.rotate(rad + spinAngle);
+      ctx.rotate(rad + mixSpin);
       ctx.strokeStyle = '#475569';
       ctx.lineWidth = Math.max(1.8, tilePx * 0.042);
       ctx.lineCap = 'round';
@@ -6988,31 +7506,182 @@ export class ShapezEngine {
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+      return;
+    }
 
-      if (b.item && p >= 0.58) {
-        if (p < 0.78) {
-          // 0.58~0.78: 수조 액체가 중앙으로 응축되며 회전하던 물감이 서서히 고체 염료 방울로 실체화
-          const extractT = (p - 0.58) / 0.2;
-          const eased = 1 - Math.pow(1 - extractT, 2);
-          const popScale = 0.45 + 0.55 * eased;
-          const popAlpha = Math.min(1, 0.15 + eased * 0.85);
-          const settleRot = (1 - eased) * 0.7;
+    if (b.type === 'stacker') {
+      const rad = (b.dir * Math.PI) / 2;
+      const rDir = getRightDir(b.dir);
+      const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
+      const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+      const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+      const frameStroke = isSelected ? '#ffd166' : '#475569';
+
+      const drawAtLocal = (lx, ly, code, scale = 1, alpha = 1) => {
+        if (!code || alpha <= 0.02 || scale <= 0.05) return;
+        const wx = sx + tilePx / 2 + lx * Math.cos(rad) - ly * Math.sin(rad);
+        const wy = sy + tilePx / 2 + lx * Math.sin(rad) + ly * Math.cos(rad);
+        ctx.save();
+        if (alpha < 0.99) ctx.globalAlpha = alpha;
+        drawItemCached(ctx, code, wx, wy, itemSize * scale);
+        ctx.restore();
+      };
+
+      const p = b.item ? b.progress || 0 : 0;
+      const canExit =
+        this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
+
+      // 2층(바닥 벨트 위 도형들): 아래층은 왼쪽에 그대로 있고, 아직 들리지 않은 위층은 오른쪽에 대기
+      if (!b.item) {
+        if (b.bufferA) {
+          const bp = b.bufferAProg !== undefined ? b.bufferAProg : 1;
+          drawAtLocal(0, (0.5 - bp * 0.5) * tilePx, b.bufferA);
+        }
+        if (b.bufferB) {
+          const bp = b.bufferBProg !== undefined ? b.bufferBProg : 1;
+          drawAtLocal(tilePx, (0.5 - bp * 0.5) * tilePx, b.bufferB);
+        }
+      } else if (p < 0.2) {
+        const u = p / 0.2;
+        drawAtLocal(0, (0.5 - u * 0.5) * tilePx, b.stackBottom);
+        drawAtLocal(tilePx, (0.5 - u * 0.5) * tilePx, b.stackTop);
+      } else if (p < 0.68) {
+        // 아래층은 왼쪽 조립 스테이지 중앙(0, 0)에 그대로 고정되어 위층이 내려와 합쳐지기를 기다림
+        drawAtLocal(0, 0, b.stackBottom);
+      } else if (p < 0.74) {
+        // 결합 완료된 복합 도형 (아래층+위층 통합)
+        drawAtLocal(0, 0, b.item);
+      } else {
+        // 앞쪽 출구(-0.5 * tilePx)로 배출 (막힘 시 -0.22 * tilePx에서 정지)
+        const lyBase = -((p - 0.74) / 0.26) * 0.5 * tilePx;
+        const ly = canExit ? lyBase : Math.max(-0.22 * tilePx, lyBase);
+        drawAtLocal(0, ly, b.item);
+      }
+
+      // 3층: 조립 스테이지·픽업 베이·갠트리 레일 하우징 (입출구 도형은 프레임 아래층으로 통과)
+      const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
+      const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
+      drawBuildingGraphic(ctx, 'stacker', cx, cy, tilePx, {
+        dir: b.dir,
+        selected: isSelected,
+        phaseFrac,
+        layer: 'housing'
+      });
+
+      // 4층(공중 이송): 오른쪽 위층 도형이 집어 올려져 왼쪽 위층으로 옮겨져 착지 + 로봇 그리퍼 암
+      let gripperX = tilePx;
+      let lift = 0;
+      let gripClose = 0; // 0: 집게 열림, 1: 집게 닫힘(파지)
+      let topScale = 1;
+      let showTop = false;
+      const targetScale = b.stackSameLayer ? 1.0 : 0.74;
+
+      if (b.item && p >= 0.14 && p < 0.2) {
+        // 0.14~0.20: 도형 도착 직후 오른쪽 베이에서 집게가 오므라들며 파지 준비
+        const u = (p - 0.14) / 0.06;
+        gripClose = u;
+        gripperX = tilePx;
+      } else if (b.item && p >= 0.2 && p < 0.68) {
+        showTop = true;
+        gripClose = 1;
+        if (p < 0.3) {
+          // 0.20~0.30: 오른쪽 픽업 베이에서 집어 올림
+          const u = (p - 0.2) / 0.1;
+          lift = 1 - Math.pow(1 - u, 2);
+          gripperX = tilePx;
+          topScale = 1;
+        } else if (p < 0.56) {
+          // 0.30~0.56: 공중에 뜬 채 오른쪽(tilePx) -> 왼쪽(0)으로 수평 이동하며 위층 비율로 축소
+          const u = (p - 0.3) / 0.26;
+          const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+          lift = 1;
+          gripperX = tilePx * (1 - eased);
+          topScale = 1 + (targetScale - 1) * eased;
+        } else {
+          // 0.56~0.68: 왼쪽 아래층 도형 정중앙 위로 수직 하강 착지
+          const u = (p - 0.56) / 0.12;
+          lift = 1 - u * u;
+          gripperX = 0;
+          topScale = targetScale;
+        }
+      } else if (b.item && p >= 0.68 && p < 0.74) {
+        // 0.68~0.74: 결합 직후 왼쪽(0)에서 집게가 스르륵 열리며 분리 (위치 점프 방지)
+        const u = (p - 0.68) / 0.06;
+        gripperX = 0;
+        gripClose = 1 - u;
+      } else if (b.item && p >= 0.74) {
+        // 0.74~0.96: 열린 상태의 로봇 그리퍼 암이 다음 작업을 위해 오른쪽(tilePx)으로 부드럽게 복귀
+        const u = Math.min(1, (p - 0.74) / 0.22);
+        const eased = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        gripperX = tilePx * eased;
+        gripClose = 0;
+      }
+
+      // 공중 그림자 + 떠서 이동하는 위층 도형
+      if (showTop && b.stackTop) {
+        if (lift > 0.05) {
           ctx.save();
           ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
-          ctx.rotate(settleRot);
-          ctx.globalAlpha = popAlpha;
-          drawItemCached(ctx, b.item, 0, 0, itemSize * popScale);
+          ctx.rotate(rad);
+          ctx.fillStyle = `rgba(15, 23, 42, ${(lift * 0.22).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(gripperX, tilePx * 0.04 * lift, itemSize * topScale * 0.38, 0, Math.PI * 2);
+          ctx.fill();
           ctx.restore();
-        } else {
-          // 0.78~1.0: 고체화된 염료가 빈 수조 위에서 앞쪽 출구로 부드럽게 배출 (막힘 시 -0.22 * tilePx 정지)
-          const outT = (p - 0.78) / 0.22;
-          const canExit =
-            this.getBeltFrontLimit(b.tx + DIR_DX[b.dir], b.ty + DIR_DY[b.dir], getBackDir(b.dir)) >= 1.0;
-          const lyBase = -outT * 0.5 * tilePx;
-          const ly = canExit ? lyBase : Math.max(-0.22 * tilePx, lyBase);
-          drawAtLocal(0, ly, b.item, 1, 1);
         }
+        const floatScale = topScale * (1 + lift * 0.14);
+        drawAtLocal(gripperX, -lift * tilePx * 0.09, b.stackTop, floatScale, 1);
       }
+
+      // 결합 순간 임팩트 링 (0.67~0.77)
+      if (b.item && p >= 0.67 && p < 0.77) {
+        const hitT = (p - 0.67) / 0.1;
+        ctx.save();
+        ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+        ctx.strokeStyle = `rgba(51, 65, 85, ${((1 - hitT) * 0.45).toFixed(2)})`;
+        ctx.lineWidth = Math.max(1.2, tilePx * 0.028);
+        ctx.beginPath();
+        ctx.arc(0, 0, tilePx * (0.18 + hitT * 0.16), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 갠트리 슬라이딩 로봇팔 그리퍼(셔틀 캐리지 + 양쪽 클로 집게발)
+      ctx.save();
+      ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+      ctx.rotate(rad);
+      const gy = -tilePx * 0.02 - lift * tilePx * 0.03;
+      const clawSpread = tilePx * (0.18 - gripClose * 0.055);
+      const clawH = tilePx * 0.22;
+      const clawW = tilePx * 0.048;
+
+      // 양쪽 집게발(클로 암)
+      ctx.fillStyle = '#64748b';
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.1, tilePx * 0.022);
+      [-1, 1].forEach((side) => {
+        const cxClaw = gripperX + side * clawSpread;
+        roundRectPath(ctx, cxClaw - clawW / 2, gy - clawH * 0.35, clawW, clawH * 0.78, clawW * 0.4);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 중앙 셔틀 캐리지 본체
+      const gw = tilePx * 0.21;
+      const gh = tilePx * 0.23;
+      roundRectPath(ctx, gripperX - gw / 2, gy - gh / 2, gw, gh, tilePx * 0.045);
+      ctx.fillStyle = showTop ? '#cbd5e1' : '#94a3b8';
+      ctx.fill();
+      ctx.strokeStyle = frameStroke;
+      ctx.lineWidth = Math.max(1.2, tilePx * 0.026);
+      ctx.stroke();
+
+      // 집게 중앙 작동 램프 (파지·이송 중 밝은 시안 점등)
+      ctx.fillStyle = gripClose > 0.3 ? '#38bdf8' : '#475569';
+      ctx.beginPath();
+      ctx.arc(gripperX, gy, tilePx * 0.038, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       return;
     }
 

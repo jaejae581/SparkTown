@@ -218,16 +218,19 @@ function traceQuadrantOuter(ctx, shapeType, quadIdx, r) {
   ctx.restore();
 }
 
-function traceQuadrantRadials(ctx, shapeType, quadIdx, r) {
+function traceQuadrantRadialEdge(ctx, shapeType, quadIdx, r, which) {
   const angleOffset = (quadIdx - 1) * (Math.PI / 2);
   const edge1 = shapeType === 'S' ? r * 0.58 : shapeType === 'W' ? r * 0.95 : r;
   const edge2 = shapeType === 'S' ? r * 0.58 : shapeType === 'W' ? r * 0.45 : r;
   ctx.save();
   ctx.rotate(angleOffset);
   ctx.beginPath();
-  ctx.moveTo(edge1, 0);
-  ctx.lineTo(0, 0);
-  ctx.lineTo(0, edge2);
+  ctx.moveTo(0, 0);
+  if (which === 0) {
+    ctx.lineTo(edge1, 0);
+  } else {
+    ctx.lineTo(0, edge2);
+  }
   ctx.restore();
 }
 
@@ -299,12 +302,64 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
       ctx.lineWidth = outlineW * 2;
       ctx.stroke();
 
-      traceQuadrantRadials(ctx, shapeType, quadIdx, r);
-      ctx.lineWidth = outlineW;
+      // 인접 사분면이 비어있는 절단면은 외곽선과 동일한 두께(outlineW * 2), 맞닿은 분할선은 절반씩(outlineW) 그림
+      const prevEmpty = quads[(quadIdx + 3) % 4] === '--';
+      const nextEmpty = quads[(quadIdx + 1) % 4] === '--';
+      traceQuadrantRadialEdge(ctx, shapeType, quadIdx, r, 0);
+      ctx.lineWidth = prevEmpty ? outlineW * 2 : outlineW;
+      ctx.stroke();
+
+      traceQuadrantRadialEdge(ctx, shapeType, quadIdx, r, 1);
+      ctx.lineWidth = nextEmpty ? outlineW * 2 : outlineW;
       ctx.stroke();
       ctx.restore();
     });
   });
+
+  // 오직 사각형('R')으로만 이루어져 있고, 1조각 또는 인접 2조각(반쪽)이라 중심 방향 구분이 안 될 때만 핀포인트 표시
+  const allQuads = layers.flatMap((quads) => quads.filter((q) => q !== '--'));
+  const onlyRect = allQuads.length > 0 && allQuads.every((q) => q[0] === 'R');
+  let showAmbiguousRectPin = false;
+  if (onlyRect) {
+    const occupiedMask = [false, false, false, false];
+    layers.forEach((quads) => {
+      quads.forEach((q, idx) => {
+        if (q !== '--') occupiedMask[idx] = true;
+      });
+    });
+    const occIdxs = occupiedMask.map((v, i) => (v ? i : -1)).filter((i) => i !== -1);
+    if (occIdxs.length === 1) {
+      showAmbiguousRectPin = true;
+    } else if (occIdxs.length === 2) {
+      const diff = Math.abs(occIdxs[0] - occIdxs[1]);
+      // 인접한 2개(반쪽: diff === 1 또는 3)만 구분 불가, 대각선(diff === 2)은 구분 가능
+      if (diff === 1 || diff === 3) {
+        showAmbiguousRectPin = true;
+      }
+    }
+  }
+  if (showAmbiguousRectPin) {
+    const pinArm = Math.max(2.6, size * 0.11);
+    const pinR = Math.max(1.3, size * 0.042);
+
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.42)';
+    ctx.lineWidth = Math.max(0.9, outlineW * 0.72);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-pinArm, 0);
+    ctx.lineTo(pinArm, 0);
+    ctx.moveTo(0, -pinArm);
+    ctx.lineTo(0, pinArm);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.65)';
+    ctx.lineWidth = Math.max(0.8, outlineW * 0.58);
+    ctx.beginPath();
+    ctx.arc(0, 0, pinR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   ctx.restore();
 }
