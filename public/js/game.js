@@ -310,6 +310,45 @@ function renderShapezDock() {
   renderShapezVariantBar(dockEl, activeVariantAnchor, activeVariantSlotDef);
 }
 
+function positionCanvasPopover(pop, info) {
+  const wrap = document.getElementById('town-stage-wrap');
+  if (!pop || !wrap) return;
+
+  const z = parseFloat(document.documentElement.style.zoom);
+  const zoom = Number.isFinite(z) && z > 0 ? z : 1;
+  const wrapRect = wrap.getBoundingClientRect();
+  const wrapW = wrapRect.width / zoom;
+  const wrapH = wrapRect.height / zoom;
+  const popW = pop.offsetWidth || 176;
+  const popH = pop.offsetHeight || 44;
+
+  // 대상 영역의 오른쪽 위 모서리 기준 배치 (공간 부족 시 왼쪽/아래쪽으로 자동 보정)
+  const rawX = typeof info?.topRightX === 'number' ? info.topRightX : info?.clientX;
+  const rawY = typeof info?.topRightY === 'number' ? info.topRightY : info?.clientY;
+  const ax = typeof rawX === 'number' ? (rawX - wrapRect.left) / zoom : wrapW / 2;
+  const ay = typeof rawY === 'number' ? (rawY - wrapRect.top) / zoom : wrapH / 2;
+
+  let left = ax + 10;
+  if (left + popW > wrapW - 60) {
+    left = ax - popW - 44;
+  }
+  let top = ay - popH - 8;
+  if (top < 96) {
+    top = ay + 10;
+  }
+
+  left = Math.max(12, Math.min(wrapW - popW - 60, left));
+  top = Math.max(96, Math.min(wrapH - popH - 12, top));
+
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+}
+
+function positionInspectorPopover(info) {
+  if (!inspectedBuilding) return;
+  positionCanvasPopover(document.getElementById('grid-inspector-bar'), info);
+}
+
 function updateInspectorBar(info) {
   inspectedBuilding = info?.building || null;
   const pop = document.getElementById('grid-inspector-bar');
@@ -323,36 +362,13 @@ function updateInspectorBar(info) {
 
   const def = getBuildingDef(inspectedBuilding.type);
   document.getElementById('inspector-name').textContent = def ? def.name : inspectedBuilding.type;
-  document.getElementById('inspector-dir').textContent = def?.rotatable
-    ? `${DIR_NAMES[inspectedBuilding.dir] || '-'} (${DIR_ARROWS[inspectedBuilding.dir] || ''})`
-    : '고정';
   const descEl = document.getElementById('inspector-desc');
   if (descEl) descEl.textContent = def?.desc || '';
   const rotBtn = document.getElementById('btn-inspector-rotate');
   if (rotBtn) rotBtn.classList.toggle('hidden', !def?.rotatable);
   pop.classList.remove('hidden');
 
-  // 건물 바로 옆에 팝오버 배치 (zoom 보정)
-  const z = parseFloat(document.documentElement.style.zoom);
-  const zoom = Number.isFinite(z) && z > 0 ? z : 1;
-  const wrapRect = wrap.getBoundingClientRect();
-  const wrapW = wrapRect.width / zoom;
-  const wrapH = wrapRect.height / zoom;
-  const popW = pop.offsetWidth || 224;
-  const popH = pop.offsetHeight || 120;
-
-  const anchorX = typeof info.clientX === 'number' ? (info.clientX - wrapRect.left) / zoom : wrapW / 2;
-  const anchorY = typeof info.clientY === 'number' ? (info.clientY - wrapRect.top) / zoom : wrapH / 2;
-
-  let left = anchorX + 32;
-  if (left + popW > wrapW - 64) {
-    left = anchorX - popW - 32;
-  }
-  left = Math.max(12, Math.min(wrapW - popW - 64, left));
-  const top = Math.max(104, Math.min(wrapH - popH - 12, anchorY - popH / 2));
-
-  pop.style.left = `${Math.round(left)}px`;
-  pop.style.top = `${Math.round(top)}px`;
+  positionInspectorPopover(info);
 }
 
 function positionFloatingBar(bar, clientX, clientY) {
@@ -382,8 +398,10 @@ function updateSelectionMenu(info) {
     bar.classList.add('hidden');
     return;
   }
+  const countEl = document.getElementById('selection-count-label');
+  if (countEl) countEl.textContent = `${info.count}개 선택`;
   bar.classList.remove('hidden');
-  positionFloatingBar(bar, info.clientX, info.clientY);
+  positionCanvasPopover(bar, info);
 }
 
 function updatePasteMenu(info) {
@@ -396,7 +414,6 @@ function updatePasteMenu(info) {
     bar.classList.add('hidden');
     return;
   }
-  stepBtn.textContent = '붙여넣기';
   if (rotBtn) rotBtn.classList.remove('hidden');
   bar.classList.remove('hidden');
   positionFloatingBar(bar, info.clientX, info.clientY);
@@ -776,8 +793,14 @@ export function startGameSession(sessionData, onLogout) {
       onInspectBuilding: (info) => {
         updateInspectorBar(info);
       },
+      onInspectorReposition: (pos) => {
+        positionInspectorPopover(pos);
+      },
       onSelectionMenu: (info) => {
         updateSelectionMenu(info);
+      },
+      onSelectionReposition: (pos) => {
+        positionCanvasPopover(document.getElementById('selection-action-bar'), pos);
       },
       onPasteMenu: (info) => {
         updatePasteMenu(info);

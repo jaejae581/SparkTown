@@ -170,9 +170,10 @@ function getBuildingSprite(type) {
 export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
   const s = size;
   const half = s / 2;
-  const selected = Boolean(opts.selected);
+  // 선택 하이라이트는 최외곽 테두리(drawTileSetPerimeter)로만 표시하고 기계 내부 색상은 유지
+  const selected = false;
   const ghostColor = opts.ghostColor || null;
-  const borderCol = selected ? '#ffd166' : ghostColor || '#64748b';
+  const borderCol = ghostColor || '#64748b';
 
   ctx.save();
   ctx.translate(cx, cy);
@@ -185,7 +186,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const is180 = type === 'rotator_180';
     const isSq = !!opts.squareIcon;
     const frameStroke = ghostColor || (selected ? '#ffd166' : '#475569');
-    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.35)' : '#e2e7f0';
+    const metalFill = '#e2e7f0';
     const phaseFrac = opts.phaseFrac !== undefined && opts.phaseFrac !== null ? opts.phaseFrac : 0;
     const conns = opts.beltConns || { in: false, out: false };
 
@@ -195,7 +196,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const beltTopY = conns.out ? -hh : -s * 0.26;
     const beltBotY = conns.in ? hh : s * 0.26;
     if (conns.in || conns.out) {
-      ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.35)' : '#d2d4d9';
+      ctx.fillStyle = '#d2d4d9';
       ctx.fillRect(-tw / 2, beltTopY, tw, beltBotY - beltTopY);
       ctx.strokeStyle = ghostColor || '#91949e';
       ctx.lineWidth = Math.max(1.3, s * 0.026);
@@ -206,27 +207,25 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.lineTo(tw / 2, beltBotY);
       ctx.stroke();
 
-      if (!ghostColor) {
-        ctx.save();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(-tw / 2, beltTopY, tw, beltBotY - beltTopY);
+      ctx.clip();
+      ctx.fillStyle = ghostColor || '#c0c2c7';
+      const step = s / 3;
+      const offset = phaseFrac * step;
+      const chevW = isSq ? s * 0.12 : s * 0.156;
+      const chevH = isSq ? s * 0.06 : s * 0.078;
+      for (let y = hh + step; y >= -hh - step; y -= step) {
+        const py = y - offset;
         ctx.beginPath();
-        ctx.rect(-tw / 2, beltTopY, tw, beltBotY - beltTopY);
-        ctx.clip();
-        ctx.fillStyle = '#c0c2c7';
-        const step = s / 3;
-        const offset = phaseFrac * step;
-        const chevW = isSq ? s * 0.12 : s * 0.156;
-        const chevH = isSq ? s * 0.06 : s * 0.078;
-        for (let y = hh + step; y >= -hh - step; y -= step) {
-          const py = y - offset;
-          ctx.beginPath();
-          ctx.moveTo(-chevW, py + chevH);
-          ctx.lineTo(0, py - chevH);
-          ctx.lineTo(chevW, py + chevH);
-          ctx.closePath();
-          ctx.fill();
-        }
-        ctx.restore();
+        ctx.moveTo(-chevW, py + chevH);
+        ctx.lineTo(0, py - chevH);
+        ctx.lineTo(chevW, py + chevH);
+        ctx.closePath();
+        ctx.fill();
       }
+      ctx.restore();
     }
 
     // 2. 중앙 원형 회전 플랫폼 (도형과 함께 회전)
@@ -234,7 +233,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     if (opts.turntableAngle) ctx.rotate(opts.turntableAngle);
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.28, 0, Math.PI * 2);
-    ctx.fillStyle = ghostColor ? 'rgba(238, 241, 246, 0.55)' : '#eef1f6';
+    ctx.fillStyle = '#eef1f6';
     ctx.fill();
     ctx.lineWidth = Math.max(1.4, s * 0.032);
     ctx.strokeStyle = frameStroke;
@@ -242,7 +241,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.18, 0, Math.PI * 2);
-    ctx.fillStyle = ghostColor ? 'rgba(221, 226, 236, 0.45)' : '#dde2ec';
+    ctx.fillStyle = '#dde2ec';
     ctx.fill();
 
     // 턴테이블 4방향 회전 눈금
@@ -255,6 +254,19 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.lineTo(Math.cos(a) * s * 0.265, Math.sin(a) * s * 0.265);
       ctx.stroke();
     }
+    ctx.restore();
+
+    // 중앙 원형 회전 플랫폼 정중앙 진행 방향 고정 삼각형 (회전판과 함께 돌지 않고 입->출 방향 고정 표시)
+    ctx.save();
+    ctx.fillStyle = ghostColor || '#94a3b8';
+    const triW = s * 0.11;
+    const triH = s * 0.065;
+    ctx.beginPath();
+    ctx.moveTo(0, -triH);
+    ctx.lineTo(triW, triH);
+    ctx.lineTo(-triW, triH);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
 
     // 3. 1x1 기계 하우징 프레임 (중앙 원형 창을 뚫어 턴테이블·벨트와 통합)
@@ -284,27 +296,6 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.strokeStyle = frameStroke;
     ctx.lineWidth = Math.max(1.2, s * 0.026);
     ctx.stroke();
-
-    // 입·출구 방향 포트 마크 (독립 배치 시에도 진입/배출 방향 즉시 인지)
-    if (!ghostColor) {
-      // 상단 출구 방향 화살표 탭
-      ctx.fillStyle = '#475569';
-      ctx.beginPath();
-      ctx.moveTo(0, -hBox - s * 0.045);
-      ctx.lineTo(s * 0.08, -hBox + s * 0.035);
-      ctx.lineTo(-s * 0.08, -hBox + s * 0.035);
-      ctx.closePath();
-      ctx.fill();
-
-      // 하단 입구 방향 인입 노치
-      ctx.fillStyle = '#64748b';
-      ctx.beginPath();
-      ctx.moveTo(-s * 0.075, hBox - s * 0.02);
-      ctx.lineTo(s * 0.075, hBox - s * 0.02);
-      ctx.lineTo(0, hBox - s * 0.085);
-      ctx.closePath();
-      ctx.fill();
-    }
 
     // 4. 외곽 회전 가이드 아크 화살표 (하우징 베젤 위 배치)
     const rimR = s * 0.375;
@@ -358,8 +349,8 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   if (type === 'cutter') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
-    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
-    const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    const metalFill = '#e2e5ed';
+    const beltFill = '#d2d4d9';
     const railCol = ghostColor || '#91949e';
     const chevronCol = ghostColor || '#c0c2c7';
     const tw = s * 0.56;
@@ -525,7 +516,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   if (type === 'half_destroyer') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
-    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
+    const metalFill = '#e2e5ed';
     const chevronCol = ghostColor || '#c0c2c7';
     const conns = opts.beltConns || { in: false, out: false };
 
@@ -534,7 +525,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const hh = s * 0.5;
     const topY = conns.out ? -hh : -s * 0.32;
     const botY = conns.in ? hh : s * 0.32;
-    ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    ctx.fillStyle = '#d2d4d9';
     ctx.fillRect(-tw / 2, topY, tw, botY - topY);
     ctx.strokeStyle = ghostColor || '#91949e';
     ctx.lineWidth = Math.max(1.4, s * 0.026);
@@ -584,24 +575,19 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const pitH = s * 0.48;
     ctx.save();
     roundRectPath(ctx, pitX, pitY, pitW, pitH, s * 0.045);
-    if (ghostColor) {
-      ctx.fillStyle = 'rgba(51, 65, 85, 0.35)';
-      ctx.fill();
-    } else {
-      const depthGrad = ctx.createLinearGradient(pitX, pitY, pitX + pitW * 0.65, pitY + pitH);
-      depthGrad.addColorStop(0, '#0f172a');
-      depthGrad.addColorStop(0.45, '#1e293b');
-      depthGrad.addColorStop(1, '#475569');
-      ctx.fillStyle = depthGrad;
-      ctx.fill();
+    const depthGrad = ctx.createLinearGradient(pitX, pitY, pitX + pitW * 0.65, pitY + pitH);
+    depthGrad.addColorStop(0, '#0f172a');
+    depthGrad.addColorStop(0.45, '#1e293b');
+    depthGrad.addColorStop(1, '#475569');
+    ctx.fillStyle = depthGrad;
+    ctx.fill();
 
-      // 안쪽 입구 테두리 음영 그라데이션
-      const rimGrad = ctx.createLinearGradient(pitX, pitY, pitX, pitY + pitH * 0.32);
-      rimGrad.addColorStop(0, 'rgba(2, 6, 23, 0.62)');
-      rimGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
-      ctx.fillStyle = rimGrad;
-      ctx.fillRect(pitX, pitY, pitW, pitH * 0.32);
-    }
+    // 안쪽 입구 테두리 음영 그라데이션
+    const rimGrad = ctx.createLinearGradient(pitX, pitY, pitX, pitY + pitH * 0.32);
+    rimGrad.addColorStop(0, 'rgba(2, 6, 23, 0.62)');
+    rimGrad.addColorStop(1, 'rgba(2, 6, 23, 0)');
+    ctx.fillStyle = rimGrad;
+    ctx.fillRect(pitX, pitY, pitW, pitH * 0.32);
     ctx.restore();
 
     roundRectPath(ctx, pitX, pitY, pitW, pitH, s * 0.045);
@@ -667,13 +653,13 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const frameLW = Math.max(1.6, s * 0.036);
     const fluidHex = opts.fluidColor ? SHAPE_COLORS[opts.fluidColor] || '#f472b6' : null;
     const activePort = opts.activePort || null;
-    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
+    const metalFill = '#e2e7f0';
 
     // 1) 왼쪽(메인) 칸 컨베이어 벨트 (연결 시에만 타일 끝 ±0.5s까지 연장)
     const pConns = opts.beltConns || { in: false, out: false };
     const pTopY = pConns.out ? -s * 0.5 : -s * 0.36;
     const pBotY = pConns.in ? s * 0.5 : s * 0.36;
-    ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+    ctx.fillStyle = '#d2d4d9';
     ctx.fillRect(beltX - beltW / 2, pTopY, beltW, pBotY - pTopY);
     ctx.strokeStyle = ghostColor || '#91949e';
     ctx.lineWidth = railW;
@@ -684,12 +670,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(beltX + beltW / 2, pBotY);
     ctx.stroke();
 
-    if (!ghostColor) {
+    {
       ctx.save();
       ctx.beginPath();
       ctx.rect(beltX - beltW / 2, pTopY, beltW, pBotY - pTopY);
       ctx.clip();
-      ctx.fillStyle = '#c0c2c7';
+      ctx.fillStyle = ghostColor || '#c0c2c7';
       const step = s / 3;
       const offset = phaseFrac * step;
       const chevW = isSq ? s * 0.1 : s * 0.156;
@@ -821,33 +807,30 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.save();
     roundRectPath(ctx, winX, winY, winW, winH, s * 0.055);
     ctx.clip();
-    ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+    ctx.fillStyle = '#d2d4d9';
     ctx.fillRect(winX, winY, winW, winH);
-    if (!ghostColor) {
-      // 원본 벨트와 동일한 레일 및 화살표 대비(#d2d4d9 바닥 + #c0c2c7 화살표)
-      ctx.strokeStyle = '#91949e';
-      ctx.lineWidth = railW;
-      ctx.beginPath();
-      ctx.moveTo(beltX - beltW / 2, winY);
-      ctx.lineTo(beltX - beltW / 2, winY + winH);
-      ctx.moveTo(beltX + beltW / 2, winY);
-      ctx.lineTo(beltX + beltW / 2, winY + winH);
-      ctx.stroke();
+    ctx.strokeStyle = ghostColor || '#91949e';
+    ctx.lineWidth = railW;
+    ctx.beginPath();
+    ctx.moveTo(beltX - beltW / 2, winY);
+    ctx.lineTo(beltX - beltW / 2, winY + winH);
+    ctx.moveTo(beltX + beltW / 2, winY);
+    ctx.lineTo(beltX + beltW / 2, winY + winH);
+    ctx.stroke();
 
-      ctx.fillStyle = '#c0c2c7';
-      const step = s / 3;
-      const offset = phaseFrac * step;
-      const chevW = isSq ? s * 0.1 : s * 0.156;
-      const chevH = isSq ? s * 0.05 : s * 0.078;
-      for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
-        const py = y - offset;
-        ctx.beginPath();
-        ctx.moveTo(beltX - chevW, py + chevH);
-        ctx.lineTo(beltX, py - chevH);
-        ctx.lineTo(beltX + chevW, py + chevH);
-        ctx.closePath();
-        ctx.fill();
-      }
+    ctx.fillStyle = ghostColor || '#c0c2c7';
+    const step = s / 3;
+    const offset = phaseFrac * step;
+    const chevW = isSq ? s * 0.1 : s * 0.156;
+    const chevH = isSq ? s * 0.05 : s * 0.078;
+    for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+      const py = y - offset;
+      ctx.beginPath();
+      ctx.moveTo(beltX - chevW, py + chevH);
+      ctx.lineTo(beltX, py - chevH);
+      ctx.lineTo(beltX + chevW, py + chevH);
+      ctx.closePath();
+      ctx.fill();
     }
     ctx.restore();
 
@@ -894,13 +877,13 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     // 5) 오른쪽 칸 원형 페인트통 수조 (빈 통일 때도 실린더 입체감 유지)
     const vatInProg = opts.dyeInProg !== undefined ? opts.dyeInProg : 1;
     const vatSpin = opts.vatSpin !== undefined ? opts.vatSpin : 0;
-    ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
+    ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.arc(vatX, 0, innerR, 0, Math.PI * 2);
     ctx.fill();
 
     // 빈 통에서도 유지되는 유리 실린더 깊이감 및 반짝임 하이라이트
-    if (!ghostColor) {
+    {
       const emptyCyl = ctx.createRadialGradient(vatX - innerR * 0.26, -innerR * 0.26, innerR * 0.06, vatX, 0, innerR);
       emptyCyl.addColorStop(0, 'rgba(226, 232, 240, 0.28)');
       emptyCyl.addColorStop(0.45, 'rgba(148, 163, 184, 0.08)');
@@ -1042,7 +1025,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
     const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
     const frameLW = Math.max(1.6, s * 0.036);
-    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
+    const metalFill = '#e2e7f0';
 
     // 1층: 좌·우 꺾임 입력 벨트 트랙 + 중앙 위쪽 출력 벨트 트랙 (연결 시에만 타일 끝 ±0.5s까지 연장)
     const mConns = opts.beltConns || { inLeft: false, inRight: false, out: false };
@@ -1073,7 +1056,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.stroke();
 
       // 내부 벨트 바닥 (drawBelt의 trackW - railWidth 규격과 1:1 일치)
-      ctx.strokeStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+      ctx.strokeStyle = '#d2d4d9';
       ctx.lineWidth = beltW - railW;
       traceSideInlet(-1);
       ctx.stroke();
@@ -1085,14 +1068,14 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.stroke();
 
       // 벨트 진행 화살표 (좌·우 입력은 위->중앙 안쪽, 중앙 출구는 위쪽)
-      if (!ghostColor) {
+      {
         const chevW = isSq ? s * 0.065 : s * 0.156;
         const chevH = isSq ? s * 0.032 : s * 0.078;
         const drawChev = (x, y, ang) => {
           ctx.save();
           ctx.translate(x, y);
           ctx.rotate(ang);
-          ctx.fillStyle = '#c0c2c7';
+          ctx.fillStyle = ghostColor || '#c0c2c7';
           ctx.beginPath();
           ctx.moveTo(-chevW, chevH);
           ctx.lineTo(0, -chevH);
@@ -1175,10 +1158,10 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ]) {
         const px = sign < 0 ? -pipeOuter : pipeInner;
         roundRectPath(ctx, px, -pipeH / 2, pipeLen, pipeH, pipeH * 0.45);
-        ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
+        ctx.fillStyle = '#1e293b';
         ctx.fill();
 
-        if (!ghostColor) {
+        {
           ctx.save();
           roundRectPath(ctx, px + 1, -pipeH / 2 + 1, pipeLen - 2, pipeH - 2, pipeH * 0.4);
           ctx.clip();
@@ -1230,12 +1213,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     }
 
     // 3) 중앙 원형 혼합 수조 (빈 통일 때도 실린더 입체감 유지)
-    ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.15)' : '#1e293b';
+    ctx.fillStyle = '#1e293b';
     ctx.beginPath();
     ctx.arc(0, 0, innerR, 0, Math.PI * 2);
     ctx.fill();
 
-    if (!ghostColor) {
+    {
       const emptyCyl = ctx.createRadialGradient(-innerR * 0.26, -innerR * 0.26, innerR * 0.06, 0, 0, innerR);
       emptyCyl.addColorStop(0, 'rgba(226, 232, 240, 0.28)');
       emptyCyl.addColorStop(0.45, 'rgba(148, 163, 184, 0.08)');
@@ -1429,12 +1412,12 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const phaseFrac = opts.phaseFrac !== undefined ? opts.phaseFrac : 0;
     const frameStroke = selected ? '#ffd166' : ghostColor || '#475569';
     const frameLW = Math.max(1.6, s * 0.036);
-    const metalFill = ghostColor ? 'rgba(226, 231, 240, 0.28)' : '#e2e7f0';
+    const metalFill = '#e2e7f0';
 
     // 1층: 왼쪽(아래층) 직통 벨트 + 오른쪽(위층) 픽업 진입 벨트
     if (layer === 'belt' || layer === 'full') {
       const drawTrack = (bx, topY, botY) => {
-        ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+        ctx.fillStyle = '#d2d4d9';
         ctx.fillRect(bx - (beltW - railW) / 2, topY, beltW - railW, botY - topY);
         ctx.strokeStyle = ghostColor || '#91949e';
         ctx.lineWidth = railW;
@@ -1445,27 +1428,25 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.lineTo(bx + beltW / 2, botY);
         ctx.stroke();
 
-        if (!ghostColor) {
-          ctx.save();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(bx - beltW / 2, topY, beltW, botY - topY);
+        ctx.clip();
+        ctx.fillStyle = ghostColor || '#c0c2c7';
+        const step = s / 3;
+        const offset = phaseFrac * step;
+        const chevW = isSq ? s * 0.085 : s * 0.156;
+        const chevH = isSq ? s * 0.042 : s * 0.078;
+        for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+          const py = y - offset;
           ctx.beginPath();
-          ctx.rect(bx - beltW / 2, topY, beltW, botY - topY);
-          ctx.clip();
-          ctx.fillStyle = '#c0c2c7';
-          const step = s / 3;
-          const offset = phaseFrac * step;
-          const chevW = isSq ? s * 0.085 : s * 0.156;
-          const chevH = isSq ? s * 0.042 : s * 0.078;
-          for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
-            const py = y - offset;
-            ctx.beginPath();
-            ctx.moveTo(bx - chevW, py + chevH);
-            ctx.lineTo(bx, py - chevH);
-            ctx.lineTo(bx + chevW, py + chevH);
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.restore();
+          ctx.moveTo(bx - chevW, py + chevH);
+          ctx.lineTo(bx, py - chevH);
+          ctx.lineTo(bx + chevW, py + chevH);
+          ctx.closePath();
+          ctx.fill();
         }
+        ctx.restore();
       };
 
       const sConns = opts.beltConns || { inLeft: false, inRight: false, outLeft: false };
@@ -1541,32 +1522,30 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.save();
         roundRectPath(ctx, wx, wy, wBox, hBox, s * 0.05);
         ctx.clip();
-        ctx.fillStyle = ghostColor ? 'rgba(210, 212, 217, 0.25)' : '#d2d4d9';
+        ctx.fillStyle = '#d2d4d9';
         ctx.fillRect(wx, wy, wBox, hBox);
-        if (!ghostColor) {
-          ctx.strokeStyle = '#91949e';
-          ctx.lineWidth = railW;
-          ctx.beginPath();
-          ctx.moveTo(cxBox - beltW / 2, wy);
-          ctx.lineTo(cxBox - beltW / 2, wy + hBox);
-          ctx.moveTo(cxBox + beltW / 2, wy);
-          ctx.lineTo(cxBox + beltW / 2, wy + hBox);
-          ctx.stroke();
+        ctx.strokeStyle = ghostColor || '#91949e';
+        ctx.lineWidth = railW;
+        ctx.beginPath();
+        ctx.moveTo(cxBox - beltW / 2, wy);
+        ctx.lineTo(cxBox - beltW / 2, wy + hBox);
+        ctx.moveTo(cxBox + beltW / 2, wy);
+        ctx.lineTo(cxBox + beltW / 2, wy + hBox);
+        ctx.stroke();
 
-          ctx.fillStyle = '#c0c2c7';
-          const step = s / 3;
-          const offset = phaseFrac * step;
-          const chevW = isSq ? s * 0.085 : s * 0.156;
-          const chevH = isSq ? s * 0.042 : s * 0.078;
-          for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
-            const py = y - offset;
-            ctx.beginPath();
-            ctx.moveTo(cxBox - chevW, py + chevH);
-            ctx.lineTo(cxBox, py - chevH);
-            ctx.lineTo(cxBox + chevW, py + chevH);
-            ctx.closePath();
-            ctx.fill();
-          }
+        ctx.fillStyle = ghostColor || '#c0c2c7';
+        const step = s / 3;
+        const offset = phaseFrac * step;
+        const chevW = isSq ? s * 0.085 : s * 0.156;
+        const chevH = isSq ? s * 0.042 : s * 0.078;
+        for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+          const py = y - offset;
+          ctx.beginPath();
+          ctx.moveTo(cxBox - chevW, py + chevH);
+          ctx.lineTo(cxBox, py - chevH);
+          ctx.lineTo(cxBox + chevW, py + chevH);
+          ctx.closePath();
+          ctx.fill();
         }
         ctx.restore();
       }
@@ -1581,11 +1560,11 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     punchWindow(rightX, pickYOff, pWinW, pWinH, false);
 
     // 적층기 고유 디테일: 왼쪽 조립대 4코너 클램프 볼트 + 오른쪽 픽업 베이 상단 스토퍼 범퍼
-    if (!ghostColor) {
+    {
       const boltR = isSq ? s * 0.022 : s * 0.032;
       const bxOff = stageW * 0.37;
       const byOff = stageH * 0.37;
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = ghostColor || '#64748b';
       [
         [leftX - bxOff, -byOff],
         [leftX + bxOff, -byOff],
@@ -1602,7 +1581,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       const stopH = isSq ? s * 0.045 : s * 0.06;
       const stopY = pickYOff - pWinH / 2 - stopH * 0.65;
       roundRectPath(ctx, rightX - stopW / 2, stopY, stopW, stopH, stopH * 0.4);
-      ctx.fillStyle = '#475569';
+      ctx.fillStyle = ghostColor || '#475569';
       ctx.fill();
     }
 
@@ -1631,11 +1610,11 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.lineTo(gantryRight - trackInset, gantryY + trackGap);
     ctx.stroke();
 
-    if (!ghostColor) {
+    {
       const midX = (leftX + rightX) * 0.5;
       const cw = isSq ? s * 0.035 : s * 0.055;
       const ch = isSq ? s * 0.03 : s * 0.042;
-      ctx.strokeStyle = '#475569';
+      ctx.strokeStyle = frameStroke;
       ctx.lineWidth = Math.max(1.1, s * 0.022);
       ctx.beginPath();
       ctx.moveTo(midX + cw, gantryY - ch);
@@ -1699,8 +1678,8 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
   if (type === 'extractor') {
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#6b707c');
-    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
-    const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    const metalFill = '#e2e5ed';
+    const beltFill = '#d2d4d9';
     const railCol = ghostColor || '#91949e';
     const chevronCol = ghostColor || '#c0c2c7';
 
@@ -1714,11 +1693,11 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const hh = s / 2;
 
     // 0. 채굴기 내부 바닥 (광산 타일 톤의 연한 회색 + 중앙 채굴구)
-    ctx.fillStyle = ghostColor ? 'rgba(226, 232, 240, 0.25)' : 'rgba(15, 23, 42, 0.055)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.055)';
     roundRectPath(ctx, -hi, -hi, inner, inner, s * 0.08);
     ctx.fill();
 
-    if (!ghostColor) {
+    {
       ctx.beginPath();
       ctx.arc(0, 0, s * 0.16, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.06)';
@@ -1767,7 +1746,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         }
         ctx.restore();
       }
-    } else if (!ghostColor) {
+    } else {
       const cy = -ho + (ho - hi) * 0.25;
       ctx.fillStyle = railCol;
       ctx.beginPath();
@@ -2121,7 +2100,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const chevW = s * 0.156;
     const chevH = s * 0.078;
     const step = s / 3;
-    const off = phaseFrac * step;
+    const off = (phaseFrac + 0.5) * step;
     const drawChev = (x, y, ang, color) => {
       ctx.save();
       ctx.translate(x, y);
@@ -2136,10 +2115,15 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
     };
 
-    // 하 -> 상 (중앙 연속 스크롤)
-    for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+    // 하 -> 중앙 (타일 경계에서 중앙 합류부까지 끊김 없이 스크롤, 정지 시 +0.33s 중앙 정렬)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-beltW * 0.48, s * 0.14, beltW * 0.96, s * 0.36);
+    ctx.clip();
+    for (let y = s * 0.5 + step; y >= s * 0.1 - step; y -= step) {
       drawChev(0, y - off, 0, '#aeb3be');
     }
+    ctx.restore();
     // 좌 -> 중앙 (타일 경계에서 중앙 합류부까지 끊김 없이 스크롤)
     ctx.save();
     ctx.beginPath();
@@ -2213,7 +2197,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const chevW = s * 0.156;
     const chevH = s * 0.078;
     const step = s / 3;
-    const off = phaseFrac * step;
+    const off = (phaseFrac + 0.5) * step;
     const drawChev = (x, y, ang, color) => {
       ctx.save();
       ctx.translate(x, y);
@@ -2228,15 +2212,21 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
     };
 
-    for (let y = s * 0.5 + step; y >= -s * 0.5 - step; y -= step) {
+    // 하 -> 중앙 (타일 경계에서 중앙 분배부까지 끊김 없이 스크롤, 정지 시 +0.33s 중앙 정렬)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-beltW * 0.48, s * 0.14, beltW * 0.96, s * 0.36);
+    ctx.clip();
+    for (let y = s * 0.5 + step; y >= s * 0.1 - step; y -= step) {
       drawChev(0, y - off, 0, '#aeb3be');
     }
+    ctx.restore();
     // 중앙 -> 좌측 출구 (연한 화살표가 끊김 없이 스크롤)
     ctx.save();
     ctx.beginPath();
     ctx.rect(-s * 0.5, -beltW * 0.48, s * 0.36, beltW * 0.96);
     ctx.clip();
-    for (let x = -s * 0.1 + step; x >= -s * 0.5 - step; x -= step) {
+    for (let x = -s * 0.5 + step; x <= -s * 0.1 + step; x += step) {
       drawChev(x - off, 0, -Math.PI / 2, '#aeb3be');
     }
     ctx.restore();
@@ -2245,7 +2235,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     ctx.beginPath();
     ctx.rect(s * 0.14, -beltW * 0.48, s * 0.36, beltW * 0.96);
     ctx.clip();
-    for (let x = s * 0.1 - step; x <= s * 0.5 + step; x += step) {
+    for (let x = s * 0.5 - step; x >= s * 0.1 - step; x -= step) {
       drawChev(x + off, 0, Math.PI / 2, '#aeb3be');
     }
     ctx.restore();
@@ -2287,9 +2277,9 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
     const isExit = type === 'tunnel_exit';
     const layer = opts.layer || 'full'; // 'base' | 'hood' | 'full'
     const strokeCol = ghostColor || (selected ? '#f59e0b' : '#475569');
-    const metalFill = ghostColor ? 'rgba(226, 229, 237, 0.55)' : '#e2e5ed';
-    const wallFill = ghostColor ? 'rgba(203, 213, 225, 0.55)' : '#cfd6e3';
-    const beltFill = ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9';
+    const metalFill = '#e2e5ed';
+    const wallFill = '#cfd6e3';
+    const beltFill = '#d2d4d9';
     const railCol = ghostColor || '#91949e';
     const chevCol = ghostColor || '#aeb4c0';
     const phaseFrac = opts.phaseFrac !== undefined && opts.phaseFrac !== null ? opts.phaseFrac : 0;
@@ -2325,13 +2315,13 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
 
       const rampGrad = ctx.createLinearGradient(0, rampTopY, 0, rampBotY);
       if (isExit) {
-        rampGrad.addColorStop(0, ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9');
-        rampGrad.addColorStop(0.55, ghostColor ? 'rgba(100, 116, 139, 0.4)' : '#64748b');
-        rampGrad.addColorStop(1, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#1e293b');
+        rampGrad.addColorStop(0, '#d2d4d9');
+        rampGrad.addColorStop(0.55, '#64748b');
+        rampGrad.addColorStop(1, '#1e293b');
       } else {
-        rampGrad.addColorStop(0, ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#1e293b');
-        rampGrad.addColorStop(0.45, ghostColor ? 'rgba(100, 116, 139, 0.4)' : '#64748b');
-        rampGrad.addColorStop(1, ghostColor ? 'rgba(210, 212, 217, 0.45)' : '#d2d4d9');
+        rampGrad.addColorStop(0, '#1e293b');
+        rampGrad.addColorStop(0.45, '#64748b');
+        rampGrad.addColorStop(1, '#d2d4d9');
       }
 
       ctx.beginPath();
@@ -2414,7 +2404,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       ctx.restore();
 
       // 1-d. 아치형 깊은 지하 동굴 구멍 (#0f172a)
-      ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.55)' : '#0f172a';
+      ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       if (isExit) {
         ctx.moveTo(-caveHalfW - s * 0.01, s * 0.20);
@@ -2481,7 +2471,7 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
       const domeInner = caveHalfW * 1.06;
 
       // 2-a. 아치 입구 안쪽 어두운 동굴 그림자 립
-      ctx.fillStyle = ghostColor ? 'rgba(15, 23, 42, 0.4)' : '#0f172a';
+      ctx.fillStyle = '#0f172a';
       ctx.beginPath();
       if (isExit) {
         ctx.ellipse(0, s * 0.15, domeInner * 1.08, s * 0.055, 0, 0, Math.PI * 2);
@@ -2526,8 +2516,8 @@ export function drawBuildingGraphic(ctx, type, cx, cy, size, opts = {}) {
         ctx.stroke();
       }
 
-      // 2-d. 아치 정수리 위 고채도·둥근 모서리 단일 삼각 화살표 (아치 테두리 안쪽에 깔끔히 수납)
-      const accent = ghostColor || (isExit ? '#12c964' : '#008cff');
+      // 2-d. 아치 정수리 위 고채도·둥근 모서리 단일 삼각 화살표 (고스트일 때도 입구 파랑/출구 초록 극명히 유지, 불가일 때만 빨강)
+      const accent = ghostColor === '#ef476f' ? '#ef476f' : isExit ? '#12c964' : '#008cff';
       const midY = isExit ? s * 0.305 : -s * 0.305;
       const mW = s * 0.115;
       const mH = s * 0.065;
@@ -3064,11 +3054,95 @@ export class ShapezEngine {
     if (!b || !this.canvas) return null;
     const rect = this.canvas.getBoundingClientRect();
     const tilePx = BASE_TILE_PX * this.zoom;
-    const sx = this.width / 2 + ((b.tx + 0.5) * tilePx - this.camX * this.zoom);
-    const sy = this.height / 2 + ((b.ty + 0.5) * tilePx - this.camY * this.zoom);
+    let minTx = b.tx;
+    let maxTx = b.tx;
+    let minTy = b.ty;
+    let maxTy = b.ty;
+    getExtraTileOffsets(b.type, b.dir).forEach((off) => {
+      minTx = Math.min(minTx, b.tx + off.dx);
+      maxTx = Math.max(maxTx, b.tx + off.dx);
+      minTy = Math.min(minTy, b.ty + off.dy);
+      maxTy = Math.max(maxTy, b.ty + off.dy);
+    });
+    const bKey = keyOf(b.tx, b.ty);
+    const isSingleSelected = this.selectedKeys.size === 1 && this.selectedKeys.has(bKey);
+    let anchorTx = maxTx + 1;
+    let anchorTy = minTy;
+    if (isSingleSelected) {
+      if (this._inspectorAnchor && this._inspectorAnchor.key === bKey && this._inspectorAnchor.type === b.type) {
+        anchorTx = this._inspectorAnchor.anchorTx;
+        anchorTy = this._inspectorAnchor.anchorTy;
+      } else {
+        this._inspectorAnchor = { key: bKey, type: b.type, anchorTx, anchorTy };
+      }
+    }
+    const sx = this.width / 2 + (((minTx + maxTx + 1) / 2) * tilePx - this.camX * this.zoom);
+    const sy = this.height / 2 + (((minTy + maxTy + 1) / 2) * tilePx - this.camY * this.zoom);
+    const rx = this.width / 2 + (anchorTx * tilePx - this.camX * this.zoom);
+    const ty = this.height / 2 + (anchorTy * tilePx - this.camY * this.zoom);
+    const scaleX = rect.width / Math.max(1, this.width);
+    const scaleY = rect.height / Math.max(1, this.height);
     return {
-      clientX: rect.left + (sx / Math.max(1, this.width)) * rect.width,
-      clientY: rect.top + (sy / Math.max(1, this.height)) * rect.height
+      clientX: rect.left + sx * scaleX,
+      clientY: rect.top + sy * scaleY,
+      topRightX: rect.left + rx * scaleX,
+      topRightY: rect.top + ty * scaleY
+    };
+  }
+
+  setSelectionAnchorFromClient(clientX, clientY) {
+    if (!this.canvas) return;
+    const { sx, sy } = this.getCanvasLocalPos(clientX, clientY);
+    const tilePx = BASE_TILE_PX * this.zoom;
+    const tx = (sx - this.width / 2 + this.camX * this.zoom) / tilePx;
+    const ty = (sy - this.height / 2 + this.camY * this.zoom) / tilePx;
+    this._selectionAnchor = { tx, ty };
+  }
+
+  getSelectionClientPos() {
+    if (!this.canvas || this.selectedKeys.size === 0) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const tilePx = BASE_TILE_PX * this.zoom;
+    const scaleX = rect.width / Math.max(1, this.width);
+    const scaleY = rect.height / Math.max(1, this.height);
+    if (this._selectionAnchor) {
+      const ax = this.width / 2 + (this._selectionAnchor.tx * tilePx - this.camX * this.zoom);
+      const ay = this.height / 2 + (this._selectionAnchor.ty * tilePx - this.camY * this.zoom);
+      return {
+        clientX: rect.left + ax * scaleX,
+        clientY: rect.top + ay * scaleY,
+        topRightX: rect.left + ax * scaleX,
+        topRightY: rect.top + ay * scaleY
+      };
+    }
+    let minTx = Infinity;
+    let maxTx = -Infinity;
+    let minTy = Infinity;
+    let maxTy = -Infinity;
+    this.selectedKeys.forEach((k) => {
+      const b = this.buildings.get(k);
+      if (!b) return;
+      minTx = Math.min(minTx, b.tx);
+      maxTx = Math.max(maxTx, b.tx);
+      minTy = Math.min(minTy, b.ty);
+      maxTy = Math.max(maxTy, b.ty);
+      getExtraTileOffsets(b.type, b.dir).forEach((off) => {
+        minTx = Math.min(minTx, b.tx + off.dx);
+        maxTx = Math.max(maxTx, b.tx + off.dx);
+        minTy = Math.min(minTy, b.ty + off.dy);
+        maxTy = Math.max(maxTy, b.ty + off.dy);
+      });
+    });
+    if (!Number.isFinite(minTx)) return null;
+    const sx = this.width / 2 + (((minTx + maxTx + 1) / 2) * tilePx - this.camX * this.zoom);
+    const sy = this.height / 2 + (((minTy + maxTy + 1) / 2) * tilePx - this.camY * this.zoom);
+    const rx = this.width / 2 + ((maxTx + 1) * tilePx - this.camX * this.zoom);
+    const ty = this.height / 2 + (minTy * tilePx - this.camY * this.zoom);
+    return {
+      clientX: rect.left + sx * scaleX,
+      clientY: rect.top + sy * scaleY,
+      topRightX: rect.left + rx * scaleX,
+      topRightY: rect.top + ty * scaleY
     };
   }
 
@@ -3412,7 +3486,6 @@ export class ShapezEngine {
     const def = getBuildingDef(type);
     if (!def || type === 'pan' || type === 'erase' || type === 'select') return false;
     if (this.hubLevel < def.unlockLevel) return false;
-    if (type === 'extractor' && !this.getResourceAt(tx, ty)) return false;
 
     const k = keyOf(tx, ty);
     const existing = ignoreKeys?.has(k) ? null : this.buildings.get(k);
@@ -3444,6 +3517,25 @@ export class ShapezEngine {
       }
     }
     return null;
+  }
+
+  resolveGhostTunnelMatch(tx, ty, dir, ghostMap, ignoreKeys = null) {
+    const backDir = getBackDir(dir);
+    for (let dist = 1; dist <= 5; dist++) {
+      const nx = tx + DIR_DX[backDir] * dist;
+      const ny = ty + DIR_DY[backDir] * dist;
+      const k = keyOf(nx, ny);
+      const gb = ghostMap?.get(k);
+      if (gb && gb.type === 'tunnel' && gb.dir === dir) {
+        return gb.tunnelKind === 'exit' ? { kind: 'entry', entry: null } : { kind: 'exit', entry: gb };
+      }
+      if (ignoreKeys?.has(k)) continue;
+      const nb = this.buildings.get(k);
+      if (nb && !nb.isSecondary && nb.type === 'tunnel' && nb.dir === dir) {
+        return nb.tunnelKind === 'exit' ? { kind: 'entry', entry: null } : { kind: 'exit', entry: nb };
+      }
+    }
+    return { kind: 'entry', entry: null };
   }
 
   findMatchingTunnelExit(tx, ty, dir) {
@@ -3574,6 +3666,9 @@ export class ShapezEngine {
         cooldown: 0
       };
       this.buildings.set(keyOf(tx, ty), b);
+      if (type === 'tunnel') {
+        this.reconcileTunnels();
+      }
     }
 
     if (!silent) {
@@ -3582,11 +3677,48 @@ export class ShapezEngine {
     return true;
   }
 
+  reconcileTunnels() {
+    const lanes = new Map();
+    this.buildings.forEach((b) => {
+      if (b.isSecondary || b.type !== 'tunnel') return;
+      const laneCoord = b.dir === 0 || b.dir === 2 ? b.tx : b.ty;
+      const lk = `${b.dir}:${laneCoord}`;
+      if (!lanes.has(lk)) lanes.set(lk, []);
+      lanes.get(lk).push(b);
+    });
+    lanes.forEach((list) => {
+      const dir = list[0].dir;
+      // 상류(진입 쪽) -> 하류(진출 쪽) 순서로 정렬
+      list.sort((a, b) => {
+        if (dir === 0) return b.ty - a.ty;
+        if (dir === 2) return a.ty - b.ty;
+        if (dir === 1) return a.tx - b.tx;
+        return b.tx - a.tx;
+      });
+      let i = 0;
+      while (i < list.length) {
+        const cur = list[i];
+        cur.tunnelKind = 'entry';
+        const next = list[i + 1];
+        if (next) {
+          const dist = Math.abs(next.tx - cur.tx) + Math.abs(next.ty - cur.ty);
+          if (dist <= 5) {
+            next.tunnelKind = 'exit';
+            i += 2;
+            continue;
+          }
+        }
+        i += 1;
+      }
+    });
+  }
+
   removeBuildingAt(tx, ty, silent = false) {
     const k = keyOf(tx, ty);
     const b = this.buildings.get(k);
     if (!b) return false;
     const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
+    const wasTunnel = main?.type === 'tunnel';
     if (main) {
       if (Array.isArray(main.secTiles)) {
         main.secTiles.forEach((st) => this.buildings.delete(keyOf(st.x, st.y)));
@@ -3596,6 +3728,9 @@ export class ShapezEngine {
       this.buildings.delete(keyOf(main.tx, main.ty));
     }
     this.buildings.delete(k);
+    if (wasTunnel) {
+      this.reconcileTunnels();
+    }
     if (!silent) {
       this.callbacks.onStateChange?.();
     }
@@ -3648,7 +3783,7 @@ export class ShapezEngine {
     b.dir = nextDir;
     b.fromDir = getBackDir(nextDir);
     if (b.type === 'tunnel') {
-      b.tunnelKind = this.findMatchingTunnelEntry(b.tx, b.ty, nextDir) ? 'exit' : 'entry';
+      this.reconcileTunnels();
     }
     if (this.activeTool === b.type) {
       this.placeDir = nextDir;
@@ -5093,7 +5228,11 @@ export class ShapezEngine {
       const dxPx = e.clientX - this.dragMoveData.clientX;
       const dyPx = e.clientY - this.dragMoveData.clientY;
       if (Math.abs(dxPx) > 6 || Math.abs(dyPx) > 6) {
-        this.dragMoveData.moved = true;
+        if (!this.dragMoveData.moved) {
+          this.dragMoveData.moved = true;
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionMenu?.(null);
+        }
       }
       if (this.dragMoveData.moved) {
         this.dragMoveData.dx = tx - this.dragMoveData.originTx;
@@ -5240,10 +5379,21 @@ export class ShapezEngine {
             this.removeBuildingAt(it.tx, it.ty, true);
           });
           const newKeys = new Set();
-          d.items.forEach((it) => {
+          const sortedItems = [...d.items].sort((a, b) => {
+            const ae = a.type === 'tunnel' && a.tunnelKind === 'exit' ? 1 : 0;
+            const be = b.type === 'tunnel' && b.tunnelKind === 'exit' ? 1 : 0;
+            return ae - be;
+          });
+          sortedItems.forEach((it) => {
             const ntx = it.tx + d.dx;
             const nty = it.ty + d.dy;
-            if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true, { tunnelKind: it.tunnelKind })) {
+            const tk =
+              it.type === 'tunnel'
+                ? this.findMatchingTunnelEntry(ntx, nty, it.dir)
+                  ? 'exit'
+                  : 'entry'
+                : it.tunnelKind;
+            if (this.placeBuildingInternal(ntx, nty, it.type, it.dir, true, { tunnelKind: tk })) {
               newKeys.add(keyOf(ntx, nty));
             }
           });
@@ -5251,8 +5401,14 @@ export class ShapezEngine {
           this.selectedKeys = newKeys;
           this.selectedTileKey = newKeys.size === 1 ? Array.from(newKeys)[0] : null;
           this.callbacks.onInspectBuilding?.(null);
+          if (newKeys.size > 1) {
+            this.setSelectionAnchorFromClient(e.clientX, e.clientY);
+          } else {
+            this._selectionAnchor = null;
+          }
+          const selPos = newKeys.size > 1 ? this.getSelectionClientPos() : null;
           this.callbacks.onSelectionMenu?.(
-            newKeys.size > 1 ? { clientX: e.clientX, clientY: e.clientY, count: newKeys.size } : null
+            newKeys.size > 1 && selPos ? { count: newKeys.size, ...selPos } : null
           );
           this.callbacks.onStateChange?.();
         }
@@ -5260,6 +5416,7 @@ export class ShapezEngine {
         const k = keyOf(d.clickedMain.tx, d.clickedMain.ty);
         this.selectedTileKey = k;
         this.selectedKeys = new Set([k]);
+        this._inspectorAnchor = null;
         const pos = this.getBuildingClientPos(d.clickedMain);
         this.callbacks.onSelectionMenu?.(null);
         this.callbacks.onInspectBuilding?.({ building: d.clickedMain, ...pos });
@@ -5298,11 +5455,11 @@ export class ShapezEngine {
         } else if (this.selectedKeys.size > 1) {
           this.selectedTileKey = null;
           this.callbacks.onInspectBuilding?.(null);
-          this.callbacks.onSelectionMenu?.({
-            clientX: e.clientX,
-            clientY: e.clientY,
-            count: this.selectedKeys.size
-          });
+          this.setSelectionAnchorFromClient(e.clientX, e.clientY);
+          const selPos = this.getSelectionClientPos();
+          this.callbacks.onSelectionMenu?.(
+            selPos ? { count: this.selectedKeys.size, ...selPos } : null
+          );
         } else {
           this.selectedTileKey = null;
           this.callbacks.onInspectBuilding?.(null);
@@ -5406,17 +5563,19 @@ export class ShapezEngine {
 
   // 타일 키 Set의 최외곽 경계선만 그리는 공통 헬퍼 (선택 영역 & 복사 영역 공용)
   drawTileSetPerimeter(ctx, keysSet, tilePx, toScreenX, toScreenY, opts) {
-    const tiles = new Set();
-    keysSet.forEach((k) => {
-      const b = this.buildings.get(k);
-      if (!b) return;
-      tiles.add(keyOf(b.tx, b.ty));
-      if (Array.isArray(b.secTiles)) {
-        b.secTiles.forEach((st) => tiles.add(keyOf(st.x, st.y)));
-      } else if (isTwoTile(b.type) && b.secX !== undefined) {
-        tiles.add(keyOf(b.secX, b.secY));
-      }
-    });
+    const tiles = opts.rawTiles ? keysSet : new Set();
+    if (!opts.rawTiles) {
+      keysSet.forEach((k) => {
+        const b = this.buildings.get(k);
+        if (!b) return;
+        tiles.add(keyOf(b.tx, b.ty));
+        if (Array.isArray(b.secTiles)) {
+          b.secTiles.forEach((st) => tiles.add(keyOf(st.x, st.y)));
+        } else if (isTwoTile(b.type) && b.secX !== undefined) {
+          tiles.add(keyOf(b.secX, b.secY));
+        }
+      });
+    }
     if (tiles.size === 0) return;
 
     ctx.save();
@@ -5499,8 +5658,76 @@ export class ShapezEngine {
       return 'straight';
     };
 
-    ctx.save();
-    ctx.globalAlpha = 0.72;
+    if (!this._ghostScratchCanvas) {
+      this._ghostScratchCanvas = document.createElement('canvas');
+      this._ghostScratchCtx = this._ghostScratchCanvas.getContext('2d');
+    }
+    const scratch = this._ghostScratchCanvas;
+    const gCtx = this._ghostScratchCtx;
+    const cw = Math.max(1, this.canvas?.width || Math.round(this.width));
+    const ch = Math.max(1, this.canvas?.height || Math.round(this.height));
+    if (scratch.width !== cw || scratch.height !== ch) {
+      scratch.width = cw;
+      scratch.height = ch;
+    }
+    const dprX = cw / Math.max(1, this.width);
+    const dprY = ch / Math.max(1, this.height);
+    gCtx.setTransform(1, 0, 0, 1, 0, 0);
+    gCtx.clearRect(0, 0, cw, ch);
+    gCtx.setTransform(dprX, 0, 0, dprY, 0, 0);
+
+    const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+
+    // 터널 출구/입구가 직선 5칸 이내의 상대 터널과 연결되는 경우 초록색 지하 컨베이어벨트 미리보기 먼저 렌더
+    ghostMap.forEach((it) => {
+      if (it.type !== 'tunnel') return;
+      const valid = this.canPlaceAt(it.tx, it.ty, it.type, it.dir, ignoreKeys, allowSameBelt);
+      if (!valid) return;
+      const match = this.resolveGhostTunnelMatch(it.tx, it.ty, it.dir, ghostMap, ignoreKeys);
+      if (match.kind === 'exit' && match.entry) {
+        this.drawTunnelUndergroundCorridor(
+          gCtx,
+          match.entry.tx,
+          match.entry.ty,
+          it.tx,
+          it.ty,
+          it.dir,
+          toScreenX,
+          toScreenY,
+          tilePx,
+          phaseFrac,
+          { isPreview: true }
+        );
+      } else if (match.kind === 'entry') {
+        for (let dist = 1; dist <= 5; dist++) {
+          const nx = it.tx + DIR_DX[it.dir] * dist;
+          const ny = it.ty + DIR_DY[it.dir] * dist;
+          const k = keyOf(nx, ny);
+          if (ghostMap.has(k) || ignoreKeys?.has(k)) continue;
+          const nb = this.buildings.get(k);
+          if (nb && !nb.isSecondary && nb.type === 'tunnel' && nb.dir === it.dir) {
+            if (nb.tunnelKind === 'exit' || nb.tunnelKind === 'entry') {
+              this.drawTunnelUndergroundCorridor(
+                gCtx,
+                it.tx,
+                it.ty,
+                nb.tx,
+                nb.ty,
+                it.dir,
+                toScreenX,
+                toScreenY,
+                tilePx,
+                phaseFrac,
+                { isPreview: true }
+              );
+            }
+            break;
+          }
+        }
+      }
+    });
+
     ghostMap.forEach((it) => {
       const sx = toScreenX(it.tx);
       const sy = toScreenY(it.ty);
@@ -5508,7 +5735,7 @@ export class ShapezEngine {
       const ghostColor = valid ? validColor : '#ef476f';
 
       if (it.type === 'belt') {
-        this.drawBelt(ctx, it, sx, sy, tilePx, {
+        this.drawBelt(gCtx, it, sx, sy, tilePx, {
           turn: getGhostBeltTurn(it),
           railColor: ghostColor,
           chevronColor: ghostColor
@@ -5517,24 +5744,33 @@ export class ShapezEngine {
         const rDir = getRightDir(it.dir);
         const ox = sx + ((DIR_DX[rDir] + DIR_DX[it.dir]) * tilePx) / 2 + tilePx / 2;
         const oy = sy + ((DIR_DY[rDir] + DIR_DY[it.dir]) * tilePx) / 2 + tilePx / 2;
-        drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
+        drawBuildingGraphic(gCtx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else if (isPainterType(it.type)) {
         const rDir = getRightDir(it.dir);
         const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
         const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-        drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
+        drawBuildingGraphic(gCtx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else if (isTwoTile(it.type)) {
         const rDir = getRightDir(it.dir);
         const ox = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
         const oy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
-        drawBuildingGraphic(ctx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
+        drawBuildingGraphic(gCtx, it.type, ox, oy, tilePx, { dir: it.dir, ghostColor });
       } else {
-        drawBuildingGraphic(ctx, it.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
+        let spriteType = it.type;
+        if (it.type === 'tunnel') {
+          const match = this.resolveGhostTunnelMatch(it.tx, it.ty, it.dir, ghostMap, ignoreKeys);
+          spriteType = match.kind === 'exit' ? 'tunnel_exit' : 'tunnel_entry';
+        }
+        drawBuildingGraphic(gCtx, spriteType, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
           dir: it.dir,
           ghostColor
         });
       }
     });
+
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(scratch, 0, 0, this.width, this.height);
     ctx.restore();
   }
 
@@ -5871,21 +6107,27 @@ export class ShapezEngine {
     }
 
     // 4. 건물 렌더링 (일반 디테일 <-> 간략화 오버뷰 스무스 크로스페이드)
+    const isDragMoving = this.pointerMode === 'drag-move' && this.dragMoveData?.moved;
     if (detailAlpha > 0.02) {
       ctx.save();
       ctx.globalAlpha = detailAlpha;
       this.buildings.forEach((b) => {
         if (b.isSecondary) return;
         if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+        const movingOrig = isDragMoving && this.selectedKeys.has(keyOf(b.tx, b.ty));
+        if (movingOrig) ctx.globalAlpha = detailAlpha * 0.25;
         if (b.type === 'belt') {
           this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
         } else {
           this.drawMachineConnectors(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
         }
+        if (movingOrig) ctx.globalAlpha = detailAlpha;
       });
       this.buildings.forEach((b) => {
         if (b.isSecondary) return;
         if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+        const movingOrig = isDragMoving && this.selectedKeys.has(keyOf(b.tx, b.ty));
+        if (movingOrig) ctx.globalAlpha = detailAlpha * 0.25;
         if (isRotatorType(b.type)) {
           this.drawRotatorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
         } else if (b.type === 'half_destroyer') {
@@ -5905,6 +6147,7 @@ export class ShapezEngine {
         } else if (b.type === 'tunnel') {
           this.drawTunnelBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
         }
+        if (movingOrig) ctx.globalAlpha = detailAlpha;
       });
       ctx.restore();
     }
@@ -6092,11 +6335,14 @@ export class ShapezEngine {
         drawItemCached(ctx, ent.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO);
       }
 
-      // 벨트 외 건물 렌더링
+      // 벨트 외 건물 렌더링 (드래그 이동 중인 원본 기계의 상단 덮개·블레이드·후드도 동일하게 흐림 처리)
       this.buildings.forEach((b) => {
         if (b.isSecondary || b.type === 'belt') return;
         if (b.tx < minTx - 2 || b.tx > maxTx + 2 || b.ty < minTy - 2 || b.ty > maxTy + 2) return;
+        const movingOrig = isDragMoving && this.selectedKeys.has(keyOf(b.tx, b.ty));
+        if (movingOrig) ctx.globalAlpha = detailAlpha * 0.25;
         this.drawMachine(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        if (movingOrig) ctx.globalAlpha = detailAlpha;
       });
       ctx.restore();
     }
@@ -6437,13 +6683,60 @@ export class ShapezEngine {
       }
     }
 
-    // 7. 선택된 건물 하이라이트 (전체 묶음 최외곽만 노란 실선)
+    // 7. 선택된 건물 하이라이트 (드래그 이동 중에는 원본 자리를 아주 흐리게 처리)
     if (this.selectedKeys.size > 0) {
       this.drawTileSetPerimeter(ctx, this.selectedKeys, tilePx, toScreenX, toScreenY, {
-        fillStyle: 'rgba(255, 209, 102, 0.14)',
-        strokeStyle: '#ffd166',
+        fillStyle: isDragMoving ? 'rgba(148, 163, 184, 0.05)' : 'rgba(56, 189, 248, 0.12)',
+        strokeStyle: isDragMoving ? 'rgba(148, 163, 184, 0.45)' : '#0284c7',
         lineWidth: 2
       });
+
+      // 단일 구조물 선택 시 배치할 때와 동일한 입·출구 방향 화살표 + 팝오버 위치 실시간 추적
+      if (this.selectedKeys.size === 1 && !(this.pointerMode === 'drag-move' && this.dragMoveData?.moved)) {
+        const onlyKey = Array.from(this.selectedKeys)[0];
+        const selB = this.buildings.get(onlyKey);
+        if (selB && !selB.isSecondary) {
+          if (selB.type !== 'belt') {
+            const bx = toScreenX(selB.tx) + tilePx / 2;
+            const by = toScreenY(selB.ty) + tilePx / 2;
+            ctx.save();
+            ctx.globalAlpha = 0.9;
+            this.drawBuildingPortArrows(ctx, selB.type, selB.dir, bx, by, tilePx, { hasOre: true });
+            ctx.restore();
+          }
+          const pos = this.getBuildingClientPos(selB);
+          if (pos) {
+            const sig = `${onlyKey}:${Math.round(pos.topRightX)},${Math.round(pos.topRightY)}`;
+            if (this._lastInspectorPosSig !== sig) {
+              this._lastInspectorPosSig = sig;
+              this.callbacks.onInspectorReposition?.(pos);
+            }
+          }
+        }
+        this._lastSelectionPosSig = null;
+        this._selectionAnchor = null;
+      } else if (this.selectedKeys.size > 1 && !(this.pointerMode === 'drag-move' && this.dragMoveData?.moved)) {
+        this._lastInspectorPosSig = null;
+        this._inspectorAnchor = null;
+        const pos = this.getSelectionClientPos();
+        if (pos) {
+          const sig = `${this.selectedKeys.size}:${Math.round(pos.topRightX)},${Math.round(pos.topRightY)}`;
+          if (this._lastSelectionPosSig !== sig) {
+            this._lastSelectionPosSig = sig;
+            this.callbacks.onSelectionReposition?.(pos);
+          }
+        }
+      } else {
+        this._lastInspectorPosSig = null;
+        this._lastSelectionPosSig = null;
+        this._inspectorAnchor = null;
+        if (this.selectedKeys.size <= 1) this._selectionAnchor = null;
+      }
+    } else {
+      this._lastInspectorPosSig = null;
+      this._lastSelectionPosSig = null;
+      this._inspectorAnchor = null;
+      this._selectionAnchor = null;
     }
 
     // 7-1. 엑셀 스타일 복사된 원본 영역 표시 (전체 묶음 최외곽만 개미 점선)
@@ -6457,12 +6750,12 @@ export class ShapezEngine {
       });
     }
 
-    // 8. 드래그 박스 선택 영역 (스타크래프트식)
+    // 8. 드래그 박스 선택 영역 (스카이 블루 통일)
     if (this.selectionBox) {
       const { x1, y1, x2, y2 } = this.selectionBox;
       ctx.save();
-      ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
-      ctx.strokeStyle = '#2dd4bf';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.strokeStyle = '#0284c7';
       ctx.lineWidth = 2;
       ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
       ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
@@ -6504,17 +6797,48 @@ export class ShapezEngine {
       return;
     }
 
-    // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기 (연결·동적 벨트 포함)
+    // 8-1. 드래그 중인 선택 묶음 이동 고스트 미리보기 (대상 칸 외곽선 + 연결·동적 벨트 포함)
     if (this.pointerMode === 'drag-move' && this.dragMoveData?.moved) {
       const { dx, dy, items } = this.dragMoveData;
       const ignoreKeys = new Set();
+      const destKeys = new Set();
       items.forEach((it) => {
         ignoreKeys.add(keyOf(it.tx, it.ty));
+        const nx = it.tx + dx;
+        const ny = it.ty + dy;
+        destKeys.add(keyOf(nx, ny));
         getExtraTileOffsets(it.type, it.dir).forEach((off) => {
           ignoreKeys.add(keyOf(it.tx + off.dx, it.ty + off.dy));
+          destKeys.add(keyOf(nx + off.dx, ny + off.dy));
         });
       });
-      this.drawGhostCluster(ctx, items, dx, dy, tilePx, toScreenX, toScreenY, '#ffd166', ignoreKeys);
+      let canPlaceAll = true;
+      destKeys.forEach((dk) => {
+        const [dtx, dty] = dk.split(',').map(Number);
+        if (!this.isTileUnlocked(dtx, dty) || this.isHubTile(dtx, dty)) {
+          canPlaceAll = false;
+          return;
+        }
+        const ex = this.buildings.get(dk);
+        if (ex && !ignoreKeys.has(dk)) canPlaceAll = false;
+      });
+      this.drawTileSetPerimeter(ctx, destKeys, tilePx, toScreenX, toScreenY, {
+        rawTiles: true,
+        fillStyle: canPlaceAll ? 'rgba(56, 189, 248, 0.14)' : 'rgba(239, 71, 111, 0.16)',
+        strokeStyle: canPlaceAll ? '#0284c7' : '#ef476f',
+        lineWidth: 2
+      });
+      this.drawGhostCluster(
+        ctx,
+        items,
+        dx,
+        dy,
+        tilePx,
+        toScreenX,
+        toScreenY,
+        canPlaceAll ? '#38bdf8' : '#ef476f',
+        ignoreKeys
+      );
       this.drawPenHoverCursor(ctx);
       return;
     }
@@ -6604,17 +6928,47 @@ export class ShapezEngine {
           hoverSpriteType = tunnelMatch ? 'tunnel_exit' : 'tunnel_entry';
         }
         if (tunnelMatch && canPlace) {
-          const ex = toScreenX(tunnelMatch.entry.tx) + tilePx / 2;
-          const ey = toScreenY(tunnelMatch.entry.ty) + tilePx / 2;
-          ctx.save();
-          ctx.strokeStyle = '#22c55e';
-          ctx.lineWidth = Math.max(3, tilePx * 0.08);
-          ctx.setLineDash([tilePx * 0.16, tilePx * 0.12]);
-          ctx.beginPath();
-          ctx.moveTo(ex, ey);
-          ctx.lineTo(cx, cy);
-          ctx.stroke();
-          ctx.restore();
+          const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+          const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+          this.drawTunnelUndergroundCorridor(
+            ctx,
+            tunnelMatch.entry.tx,
+            tunnelMatch.entry.ty,
+            pTx,
+            pTy,
+            pDir,
+            toScreenX,
+            toScreenY,
+            tilePx,
+            phaseFrac,
+            { isPreview: true }
+          );
+        } else if (this.activeTool === 'tunnel' && !tunnelMatch && canPlace) {
+          for (let dist = 1; dist <= 5; dist++) {
+            const nx = pTx + DIR_DX[pDir] * dist;
+            const ny = pTy + DIR_DY[pDir] * dist;
+            const nb = this.buildings.get(keyOf(nx, ny));
+            if (nb && !nb.isSecondary && nb.type === 'tunnel' && nb.dir === pDir) {
+              if (nb.tunnelKind === 'entry') {
+                const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
+                const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+                this.drawTunnelUndergroundCorridor(
+                  ctx,
+                  pTx,
+                  pTy,
+                  nb.tx,
+                  nb.ty,
+                  pDir,
+                  toScreenX,
+                  toScreenY,
+                  tilePx,
+                  phaseFrac,
+                  { isPreview: true }
+                );
+              }
+              break;
+            }
+          }
         }
         if (isFourTile(this.activeTool)) {
           const rDir = getRightDir(pDir);
@@ -6648,141 +7002,149 @@ export class ShapezEngine {
         }
 
         // 입/출력 방향 화살표
-        if (
-          this.activeTool !== 'erase' &&
-          this.activeTool !== 'trash' &&
-          this.activeTool !== 'switch' &&
-          this.activeTool !== 'display'
-        ) {
-          const drawDirArrow = (ax, ay, fillCol) => {
-            ctx.save();
-            ctx.translate(ax, ay);
-            ctx.rotate((pDir * Math.PI) / 2);
-            ctx.fillStyle = fillCol;
-            ctx.beginPath();
-            ctx.moveTo(0, -tilePx * 0.16);
-            ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
-            ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
-            ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
-            ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
-            ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
-            ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          };
-
-          if (isFourTile(this.activeTool)) {
-            const rDir = getRightDir(pDir);
-            const sx2 = cx + DIR_DX[rDir] * tilePx;
-            const sy2 = cy + DIR_DY[rDir] * tilePx;
-            const fx1 = cx + DIR_DX[pDir] * tilePx;
-            const fy1 = cy + DIR_DY[pDir] * tilePx;
-            const fx2 = sx2 + DIR_DX[pDir] * tilePx;
-            const fy2 = sy2 + DIR_DY[pDir] * tilePx;
-            drawDirArrow(cx - DIR_DX[pDir] * tilePx * 0.68, cy - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
-            drawDirArrow(sx2 - DIR_DX[pDir] * tilePx * 0.68, sy2 - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
-            drawDirArrow(fx1 + DIR_DX[pDir] * tilePx * 0.68, fy1 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
-            drawDirArrow(fx2 + DIR_DX[pDir] * tilePx * 0.68, fy2 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
-          } else if (isPainterType(this.activeTool)) {
-            const rDir = getRightDir(pDir);
-            const vx = cx + DIR_DX[rDir] * tilePx;
-            const vy = cy + DIR_DY[rDir] * tilePx;
-            // 도형 입력 (주 타일 뒤쪽)
-            drawDirArrow(
-              cx - DIR_DX[pDir] * tilePx * 0.68,
-              cy - DIR_DY[pDir] * tilePx * 0.68,
-              '#38bdf8'
-            );
-            // 도색된 도형 출력 (주 타일 앞쪽)
-            drawDirArrow(
-              cx + DIR_DX[pDir] * tilePx * 0.68,
-              cy + DIR_DY[pDir] * tilePx * 0.68,
-              '#4ade80'
-            );
-            // 페인트통 3면 색 입력 화살표 (앞·우·뒤)
-            const vatPorts = [pDir, rDir, getBackDir(pDir)];
-            for (const sideDir of vatPorts) {
-              const colorInDir = getBackDir(sideDir);
-              ctx.save();
-              ctx.translate(vx + DIR_DX[sideDir] * tilePx * 0.62, vy + DIR_DY[sideDir] * tilePx * 0.62);
-              ctx.rotate((colorInDir * Math.PI) / 2);
-              ctx.fillStyle = '#f472b6';
-              ctx.beginPath();
-              ctx.moveTo(0, -tilePx * 0.13);
-              ctx.lineTo(tilePx * 0.11, tilePx * 0.03);
-              ctx.lineTo(tilePx * 0.04, tilePx * 0.03);
-              ctx.lineTo(tilePx * 0.04, tilePx * 0.13);
-              ctx.lineTo(-tilePx * 0.04, tilePx * 0.13);
-              ctx.lineTo(-tilePx * 0.04, tilePx * 0.03);
-              ctx.lineTo(-tilePx * 0.11, tilePx * 0.03);
-              ctx.closePath();
-              ctx.fill();
-              ctx.restore();
-            }
-          } else if (isThreeTile(this.activeTool)) {
-            const rDir = getRightDir(pDir);
-            const lx = cx - DIR_DX[rDir] * tilePx;
-            const ly = cy - DIR_DY[rDir] * tilePx;
-            const rx = cx + DIR_DX[rDir] * tilePx;
-            const ry = cy + DIR_DY[rDir] * tilePx;
-            // 좌·우 칸 뒤쪽 입력 (염료 1, 염료 2)
-            drawDirArrow(lx - DIR_DX[pDir] * tilePx * 0.68, ly - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
-            drawDirArrow(rx - DIR_DX[pDir] * tilePx * 0.68, ry - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
-            // 중앙 칸 앞쪽 출력 (혼합된 염료)
-            drawDirArrow(cx + DIR_DX[pDir] * tilePx * 0.68, cy + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
-          } else if (isTwoTile(this.activeTool)) {
-            const rDir = getRightDir(pDir);
-            const sx2 = cx + DIR_DX[rDir] * tilePx;
-            const sy2 = cy + DIR_DY[rDir] * tilePx;
-            // 메인 칸 뒤쪽 입력
-            drawDirArrow(
-              cx - DIR_DX[pDir] * tilePx * 0.68,
-              cy - DIR_DY[pDir] * tilePx * 0.68,
-              '#38bdf8'
-            );
-            // 보조 칸 뒤쪽 입력 (절단기·필터 제외 2x1 건물)
-            if (this.activeTool !== 'cutter' && this.activeTool !== 'filter') {
-              drawDirArrow(
-                sx2 - DIR_DX[pDir] * tilePx * 0.68,
-                sy2 - DIR_DY[pDir] * tilePx * 0.68,
-                '#38bdf8'
-              );
-            }
-            // 메인 칸 앞쪽 출력
-            drawDirArrow(
-              cx + DIR_DX[pDir] * tilePx * 0.68,
-              cy + DIR_DY[pDir] * tilePx * 0.68,
-              '#4ade80'
-            );
-            // 보조 칸 앞쪽 출력 (절단기·분배기·필터)
-            if (this.activeTool === 'cutter' || this.activeTool === 'balancer' || this.activeTool === 'filter') {
-              drawDirArrow(
-                sx2 + DIR_DX[pDir] * tilePx * 0.68,
-                sy2 + DIR_DY[pDir] * tilePx * 0.68,
-                '#4ade80'
-              );
-            }
-          } else {
-            if (this.activeTool !== 'extractor' && this.activeTool !== 'belt') {
-              drawDirArrow(
-                cx - DIR_DX[pDir] * tilePx * 0.76,
-                cy - DIR_DY[pDir] * tilePx * 0.76,
-                '#38bdf8'
-              );
-            }
-            drawDirArrow(
-              cx + DIR_DX[pDir] * tilePx * 0.76,
-              cy + DIR_DY[pDir] * tilePx * 0.76,
-              this.activeTool === 'extractor' && !hasOre ? '#ef476f' : '#4ade80'
-            );
-          }
-        }
+        this.drawBuildingPortArrows(ctx, this.activeTool, pDir, cx, cy, tilePx, { hasOre });
         ctx.restore();
       }
     }
 
     this.drawPenHoverCursor(ctx);
+  }
+
+  drawBuildingPortArrows(ctx, type, pDir, cx, cy, tilePx, opts = {}) {
+    if (
+      !type ||
+      type === 'erase' ||
+      type === 'trash' ||
+      type === 'switch' ||
+      type === 'display'
+    ) {
+      return;
+    }
+
+    const hasOre = opts.hasOre !== undefined ? opts.hasOre : true;
+    const drawDirArrow = (ax, ay, fillCol) => {
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate((pDir * Math.PI) / 2);
+      ctx.fillStyle = fillCol;
+      ctx.beginPath();
+      ctx.moveTo(0, -tilePx * 0.16);
+      ctx.lineTo(tilePx * 0.14, tilePx * 0.04);
+      ctx.lineTo(tilePx * 0.05, tilePx * 0.04);
+      ctx.lineTo(tilePx * 0.05, tilePx * 0.16);
+      ctx.lineTo(-tilePx * 0.05, tilePx * 0.16);
+      ctx.lineTo(-tilePx * 0.05, tilePx * 0.04);
+      ctx.lineTo(-tilePx * 0.14, tilePx * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
+    if (isFourTile(type)) {
+      const rDir = getRightDir(pDir);
+      const sx2 = cx + DIR_DX[rDir] * tilePx;
+      const sy2 = cy + DIR_DY[rDir] * tilePx;
+      const fx1 = cx + DIR_DX[pDir] * tilePx;
+      const fy1 = cy + DIR_DY[pDir] * tilePx;
+      const fx2 = sx2 + DIR_DX[pDir] * tilePx;
+      const fy2 = sy2 + DIR_DY[pDir] * tilePx;
+      drawDirArrow(cx - DIR_DX[pDir] * tilePx * 0.68, cy - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+      drawDirArrow(sx2 - DIR_DX[pDir] * tilePx * 0.68, sy2 - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+      drawDirArrow(fx1 + DIR_DX[pDir] * tilePx * 0.68, fy1 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
+      drawDirArrow(fx2 + DIR_DX[pDir] * tilePx * 0.68, fy2 + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
+    } else if (isPainterType(type)) {
+      const rDir = getRightDir(pDir);
+      const vx = cx + DIR_DX[rDir] * tilePx;
+      const vy = cy + DIR_DY[rDir] * tilePx;
+      // 도형 입력 (주 타일 뒤쪽)
+      drawDirArrow(
+        cx - DIR_DX[pDir] * tilePx * 0.68,
+        cy - DIR_DY[pDir] * tilePx * 0.68,
+        '#38bdf8'
+      );
+      // 도색된 도형 출력 (주 타일 앞쪽)
+      drawDirArrow(
+        cx + DIR_DX[pDir] * tilePx * 0.68,
+        cy + DIR_DY[pDir] * tilePx * 0.68,
+        '#4ade80'
+      );
+      // 페인트통 3면 색 입력 화살표 (앞·우·뒤)
+      const vatPorts = [pDir, rDir, getBackDir(pDir)];
+      for (const sideDir of vatPorts) {
+        const colorInDir = getBackDir(sideDir);
+        ctx.save();
+        ctx.translate(vx + DIR_DX[sideDir] * tilePx * 0.62, vy + DIR_DY[sideDir] * tilePx * 0.62);
+        ctx.rotate((colorInDir * Math.PI) / 2);
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.moveTo(0, -tilePx * 0.13);
+        ctx.lineTo(tilePx * 0.11, tilePx * 0.03);
+        ctx.lineTo(tilePx * 0.04, tilePx * 0.03);
+        ctx.lineTo(tilePx * 0.04, tilePx * 0.13);
+        ctx.lineTo(-tilePx * 0.04, tilePx * 0.13);
+        ctx.lineTo(-tilePx * 0.04, tilePx * 0.03);
+        ctx.lineTo(-tilePx * 0.11, tilePx * 0.03);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (isThreeTile(type)) {
+      const rDir = getRightDir(pDir);
+      const lx = cx - DIR_DX[rDir] * tilePx;
+      const ly = cy - DIR_DY[rDir] * tilePx;
+      const rx = cx + DIR_DX[rDir] * tilePx;
+      const ry = cy + DIR_DY[rDir] * tilePx;
+      // 좌·우 칸 뒤쪽 입력 (염료 1, 염료 2)
+      drawDirArrow(lx - DIR_DX[pDir] * tilePx * 0.68, ly - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+      drawDirArrow(rx - DIR_DX[pDir] * tilePx * 0.68, ry - DIR_DY[pDir] * tilePx * 0.68, '#38bdf8');
+      // 중앙 칸 앞쪽 출력 (혼합된 염료)
+      drawDirArrow(cx + DIR_DX[pDir] * tilePx * 0.68, cy + DIR_DY[pDir] * tilePx * 0.68, '#4ade80');
+    } else if (isTwoTile(type)) {
+      const rDir = getRightDir(pDir);
+      const sx2 = cx + DIR_DX[rDir] * tilePx;
+      const sy2 = cy + DIR_DY[rDir] * tilePx;
+      // 메인 칸 뒤쪽 입력
+      drawDirArrow(
+        cx - DIR_DX[pDir] * tilePx * 0.68,
+        cy - DIR_DY[pDir] * tilePx * 0.68,
+        '#38bdf8'
+      );
+      // 보조 칸 뒤쪽 입력 (절단기·필터 제외 2x1 건물)
+      if (type !== 'cutter' && type !== 'filter') {
+        drawDirArrow(
+          sx2 - DIR_DX[pDir] * tilePx * 0.68,
+          sy2 - DIR_DY[pDir] * tilePx * 0.68,
+          '#38bdf8'
+        );
+      }
+      // 메인 칸 앞쪽 출력
+      drawDirArrow(
+        cx + DIR_DX[pDir] * tilePx * 0.68,
+        cy + DIR_DY[pDir] * tilePx * 0.68,
+        '#4ade80'
+      );
+      // 보조 칸 앞쪽 출력 (절단기·분배기·필터)
+      if (type === 'cutter' || type === 'balancer' || type === 'filter') {
+        drawDirArrow(
+          sx2 + DIR_DX[pDir] * tilePx * 0.68,
+          sy2 + DIR_DY[pDir] * tilePx * 0.68,
+          '#4ade80'
+        );
+      }
+    } else {
+      if (type !== 'extractor' && type !== 'belt') {
+        drawDirArrow(
+          cx - DIR_DX[pDir] * tilePx * 0.76,
+          cy - DIR_DY[pDir] * tilePx * 0.76,
+          '#38bdf8'
+        );
+      }
+      drawDirArrow(
+        cx + DIR_DX[pDir] * tilePx * 0.76,
+        cy + DIR_DY[pDir] * tilePx * 0.76,
+        type === 'extractor' && !hasOre ? '#ef476f' : '#4ade80'
+      );
+    }
   }
 
   drawPenHoverCursor(ctx) {
@@ -7127,9 +7489,87 @@ export class ShapezEngine {
   }
 
   // 지하 터널 도로 및 지하 배송 물품(롤러코스터 깊이 축소·확대 효과) 렌더링
+  drawTunnelUndergroundCorridor(ctx, entryTx, entryTy, exitTx, exitTy, dir, toScreenX, toScreenY, tilePx, phaseFrac, opts = {}) {
+    const span = Math.abs(exitTx - entryTx) + Math.abs(exitTy - entryTy);
+    if (span <= 0) return { span: 0, getDepth: () => 0, entryCx: 0, entryCy: 0, rad: 0 };
+    const ramp = Math.min(0.9, span * 0.45);
+    const getDepth = (u) => {
+      if (u <= 0 || u >= span) return 0;
+      if (u < ramp) return 0.5 - 0.5 * Math.cos((Math.PI * u) / ramp);
+      if (u > span - ramp) return 0.5 - 0.5 * Math.cos((Math.PI * (span - u)) / ramp);
+      return 1;
+    };
+
+    const entryCx = toScreenX(entryTx) + tilePx / 2;
+    const entryCy = toScreenY(entryTy) + tilePx / 2;
+    const rad = (dir * Math.PI) / 2;
+    const isPreview = !!opts.isPreview;
+
+    ctx.save();
+    ctx.translate(entryCx, entryCy);
+    ctx.rotate(rad);
+
+    const segs = Math.max(12, span * 6);
+    const baseHalfW = tilePx * 0.28;
+    const leftPts = [];
+    const rightPts = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = (i / segs) * span;
+      const d = getDepth(u);
+      const hw = baseHalfW * (1 - 0.28 * d);
+      const y = -u * tilePx;
+      leftPts.push([-hw, y]);
+      rightPts.push([hw, y]);
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+    for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+    for (let i = rightPts.length - 1; i >= 0; i--) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+    ctx.closePath();
+    ctx.fillStyle = isPreview ? 'rgba(34, 197, 94, 0.16)' : 'rgba(71, 85, 105, 0.14)';
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = isPreview ? 'rgba(34, 197, 94, 0.68)' : 'rgba(71, 85, 105, 0.30)';
+    ctx.lineWidth = Math.max(1.2, tilePx * (isPreview ? 0.026 : 0.022));
+    ctx.setLineDash([tilePx * 0.1, tilePx * 0.08]);
+    ctx.beginPath();
+    ctx.moveTo(leftPts[0][0], leftPts[0][1]);
+    for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
+    ctx.moveTo(rightPts[0][0], rightPts[0][1]);
+    for (let i = 1; i < rightPts.length; i++) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
+    ctx.stroke();
+    ctx.restore();
+
+    const step = tilePx / 3;
+    const offset = phaseFrac * step;
+    for (let k = -1; k <= span * 3 + 1; k++) {
+      const u = (k * step + offset) / tilePx;
+      if (u < 0.22 || u > span - 0.22) continue;
+      const d = getDepth(u);
+      const sc = 1 - 0.28 * d;
+      const cw = tilePx * 0.13 * sc;
+      const ch = tilePx * 0.065 * sc;
+      const py = -u * tilePx;
+      ctx.fillStyle = isPreview
+        ? `rgba(34, 197, 94, ${0.42 + 0.25 * (1 - d)})`
+        : `rgba(71, 85, 105, ${0.18 + 0.1 * (1 - d)})`;
+      ctx.beginPath();
+      ctx.moveTo(-cw, py + ch);
+      ctx.lineTo(0, py - ch);
+      ctx.lineTo(cw, py + ch);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    return { span, getDepth, entryCx, entryCy, rad };
+  }
+
   drawTunnelUndergroundPass(ctx, toScreenX, toScreenY, tilePx, minTx, maxTx, minTy, maxTy) {
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
     const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const isDragMoving = this.pointerMode === 'drag-move' && this.dragMoveData?.moved;
 
     this.buildings.forEach((b) => {
       if (b.isSecondary || b.type !== 'tunnel' || b.tunnelKind === 'exit') return;
@@ -7142,78 +7582,27 @@ export class ShapezEngine {
       const maxY = Math.max(b.ty, mate.ty);
       if (maxX < minTx - 1 || minX > maxTx + 1 || maxY < minTy - 1 || minY > maxTy + 1) return;
 
-      const span = Math.abs(mate.tx - b.tx) + Math.abs(mate.ty - b.ty);
-      const ramp = Math.min(0.9, span * 0.45);
-      // 입구 중심(0) -> 출구 중심(span) 기준 깊이(0=지상, 1=지하 최대 깊이)
-      const getDepth = (u) => {
-        if (u <= 0 || u >= span) return 0;
-        if (u < ramp) return 0.5 - 0.5 * Math.cos((Math.PI * u) / ramp);
-        if (u > span - ramp) return 0.5 - 0.5 * Math.cos((Math.PI * (span - u)) / ramp);
-        return 1;
-      };
-
-      const entryCx = toScreenX(b.tx) + tilePx / 2;
-      const entryCy = toScreenY(b.ty) + tilePx / 2;
-      const rad = (b.dir * Math.PI) / 2;
+      const movingPair =
+        isDragMoving &&
+        (this.selectedKeys.has(keyOf(b.tx, b.ty)) || this.selectedKeys.has(keyOf(mate.tx, mate.ty)));
 
       ctx.save();
+      if (movingPair) ctx.globalAlpha *= 0.25;
+      const { span, getDepth, entryCx, entryCy, rad } = this.drawTunnelUndergroundCorridor(
+        ctx,
+        b.tx,
+        b.ty,
+        mate.tx,
+        mate.ty,
+        b.dir,
+        toScreenX,
+        toScreenY,
+        tilePx,
+        phaseFrac
+      );
+
       ctx.translate(entryCx, entryCy);
       ctx.rotate(rad);
-
-      // 1) 롤러코스터 원근감 있는 지하 터널 통로 (입구에서 좁아지고 지하에서 유지되다 출구에서 넓어짐)
-      const segs = Math.max(12, span * 6);
-      const baseHalfW = tilePx * 0.28;
-      const leftPts = [];
-      const rightPts = [];
-      for (let i = 0; i <= segs; i++) {
-        const u = (i / segs) * span;
-        const d = getDepth(u);
-        const hw = baseHalfW * (1 - 0.28 * d);
-        const y = -u * tilePx;
-        leftPts.push([-hw, y]);
-        rightPts.push([hw, y]);
-      }
-
-      ctx.beginPath();
-      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
-      for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
-      for (let i = rightPts.length - 1; i >= 0; i--) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(71, 85, 105, 0.14)';
-      ctx.fill();
-
-      // 지하 터널 양측 점선 레일 가이드
-      ctx.save();
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.30)';
-      ctx.lineWidth = Math.max(1.2, tilePx * 0.022);
-      ctx.setLineDash([tilePx * 0.1, tilePx * 0.08]);
-      ctx.beginPath();
-      ctx.moveTo(leftPts[0][0], leftPts[0][1]);
-      for (let i = 1; i < leftPts.length; i++) ctx.lineTo(leftPts[i][0], leftPts[i][1]);
-      ctx.moveTo(rightPts[0][0], rightPts[0][1]);
-      for (let i = 1; i < rightPts.length; i++) ctx.lineTo(rightPts[i][0], rightPts[i][1]);
-      ctx.stroke();
-      ctx.restore();
-
-      // 지하 통로 위 벨트 속도로 흐르는 은은한 쉐브론 화살표 (진행 방향 +u로 스크롤)
-      const step = tilePx / 3;
-      const offset = phaseFrac * step;
-      for (let k = -1; k <= span * 3 + 1; k++) {
-        const u = (k * step + offset) / tilePx;
-        if (u < 0.22 || u > span - 0.22) continue;
-        const d = getDepth(u);
-        const sc = 1 - 0.28 * d;
-        const cw = tilePx * 0.13 * sc;
-        const ch = tilePx * 0.065 * sc;
-        const py = -u * tilePx;
-        ctx.fillStyle = `rgba(71, 85, 105, ${0.18 + 0.1 * (1 - d)})`;
-        ctx.beginPath();
-        ctx.moveTo(-cw, py + ch);
-        ctx.lineTo(0, py - ch);
-        ctx.lineTo(cw, py + ch);
-        ctx.closePath();
-        ctx.fill();
-      }
 
       // 2) 지하 터널을 통과 중인 물품들 (깊이에 따라 축소·희미해졌다가 출구에서 확대·선명해짐)
       if (b.tunnelItems && b.tunnelItems.length > 0) {
@@ -7461,7 +7850,9 @@ export class ShapezEngine {
   drawRotatorBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const inConn = this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir));
+    const outConn = this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    const phaseFrac = inConn || outConn ? (this.animClock * beltSpeed * 3) % 1 : 0;
     const { angle } = this.getRotatorAnimState(b, tilePx);
     drawBuildingGraphic(ctx, b.type, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
@@ -7469,8 +7860,8 @@ export class ShapezEngine {
       turntableAngle: angle,
       phaseFrac,
       beltConns: {
-        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
-        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+        in: inConn,
+        out: outConn
       }
     });
   }
@@ -7478,14 +7869,16 @@ export class ShapezEngine {
   drawHalfDestroyerBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const inConn = this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir));
+    const outConn = this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    const phaseFrac = inConn || outConn ? (this.animClock * beltSpeed * 3) % 1 : 0;
     drawBuildingGraphic(ctx, 'half_destroyer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected,
       phaseFrac,
       beltConns: {
-        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
-        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+        in: inConn,
+        out: outConn
       }
     });
   }
@@ -7493,10 +7886,13 @@ export class ShapezEngine {
   drawCutterBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     const rDir = getRightDir(b.dir);
     const rx = b.tx + DIR_DX[rDir];
     const ry = b.ty + DIR_DY[rDir];
+    const inConn = this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir));
+    const outLeft = this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    const outRight = this.isPortOutputConnected(rx, ry, b.dir);
+    const phaseFrac = inConn || outLeft || outRight ? (this.animClock * beltSpeed * 3) % 1 : 0;
     const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
     const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
     drawBuildingGraphic(ctx, 'cutter', cx, cy, tilePx, {
@@ -7504,9 +7900,9 @@ export class ShapezEngine {
       selected: isSelected,
       phaseFrac,
       beltConns: {
-        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
-        outLeft: this.isPortOutputConnected(b.tx, b.ty, b.dir),
-        outRight: this.isPortOutputConnected(rx, ry, b.dir)
+        in: inConn,
+        outLeft,
+        outRight
       }
     });
   }
@@ -7514,11 +7910,13 @@ export class ShapezEngine {
   drawPainterBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     const rDir = getRightDir(b.dir);
     const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
     const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
     const activePort = this.getPainterColorPort(b);
+    const inConn = this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir));
+    const outConn = this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    const phaseFrac = inConn || outConn || Boolean(activePort) ? (this.animClock * beltSpeed * 3) % 1 : 0;
     const fluidColor = b.paintColor || b.chargeColor || b.bufferB || null;
     const dyeInProg = b.dyeInCode ? b.dyeInProg || 0 : 1;
     let pumpProgress = 0;
@@ -7539,8 +7937,8 @@ export class ShapezEngine {
       selected: isSelected,
       phaseFrac,
       beltConns: {
-        in: this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir)),
-        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+        in: inConn,
+        out: outConn
       },
       fluidColor,
       activePort,
@@ -7556,10 +7954,13 @@ export class ShapezEngine {
   drawMixerBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     const lDir = getLeftDir(b.dir);
     const rDir = getRightDir(b.dir);
     const backDir = getBackDir(b.dir);
+    const inLeft = this.hasFeederFrom(b.tx + DIR_DX[lDir], b.ty + DIR_DY[lDir], backDir);
+    const inRight = this.hasFeederFrom(b.tx + DIR_DX[rDir], b.ty + DIR_DY[rDir], backDir);
+    const out = this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    const phaseFrac = inLeft || inRight || out ? (this.animClock * beltSpeed * 3) % 1 : 0;
     // 1층: 기본 벨트 트랙 바닥만 먼저 그림 (2층 염료가 이 위로 이동)
     drawBuildingGraphic(ctx, 'mixer', sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
@@ -7567,9 +7968,9 @@ export class ShapezEngine {
       phaseFrac,
       layer: 'belt',
       beltConns: {
-        inLeft: this.hasFeederFrom(b.tx + DIR_DX[lDir], b.ty + DIR_DY[lDir], backDir),
-        inRight: this.hasFeederFrom(b.tx + DIR_DX[rDir], b.ty + DIR_DY[rDir], backDir),
-        out: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+        inLeft,
+        inRight,
+        out
       }
     });
   }
@@ -7577,11 +7978,14 @@ export class ShapezEngine {
   drawStackerBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
     const rDir = getRightDir(b.dir);
     const rx = b.tx + DIR_DX[rDir];
     const ry = b.ty + DIR_DY[rDir];
     const backDir = getBackDir(b.dir);
+    const inLeft = this.hasFeederFrom(b.tx, b.ty, backDir);
+    const inRight = this.hasFeederFrom(rx, ry, backDir);
+    const outLeft = this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    const phaseFrac = inLeft || inRight || outLeft ? (this.animClock * beltSpeed * 3) % 1 : 0;
     const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
     const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
     // 1층: 왼쪽 관통 벨트 + 오른쪽 픽업 벨트만 먼저 그림
@@ -7591,9 +7995,9 @@ export class ShapezEngine {
       phaseFrac,
       layer: 'belt',
       beltConns: {
-        inLeft: this.hasFeederFrom(b.tx, b.ty, backDir),
-        inRight: this.hasFeederFrom(rx, ry, backDir),
-        outLeft: this.isPortOutputConnected(b.tx, b.ty, b.dir)
+        inLeft,
+        inRight,
+        outLeft
       }
     });
   }
@@ -7601,9 +8005,33 @@ export class ShapezEngine {
   drawBalancerBase(ctx, b, sx, sy, tilePx) {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const backDir = getBackDir(b.dir);
+    const lDir = getLeftDir(b.dir);
+    const rDir = getRightDir(b.dir);
+    let isActive = false;
     if (b.type === 'balancer') {
-      const rDir = getRightDir(b.dir);
+      const rx = b.tx + DIR_DX[rDir];
+      const ry = b.ty + DIR_DY[rDir];
+      isActive =
+        this.hasFeederFrom(b.tx, b.ty, backDir) ||
+        this.hasFeederFrom(rx, ry, backDir) ||
+        this.isPortOutputConnected(b.tx, b.ty, b.dir) ||
+        this.isPortOutputConnected(rx, ry, b.dir);
+    } else if (b.type === 'balancer_merger') {
+      isActive =
+        this.hasFeederFrom(b.tx, b.ty, backDir) ||
+        this.hasFeederFrom(b.tx, b.ty, lDir) ||
+        this.hasFeederFrom(b.tx, b.ty, rDir) ||
+        this.isPortOutputConnected(b.tx, b.ty, b.dir);
+    } else {
+      isActive =
+        this.hasFeederFrom(b.tx, b.ty, backDir) ||
+        this.isPortOutputConnected(b.tx, b.ty, b.dir) ||
+        this.isPortOutputConnected(b.tx, b.ty, lDir) ||
+        this.isPortOutputConnected(b.tx, b.ty, rDir);
+    }
+    const phaseFrac = isActive ? (this.animClock * beltSpeed * 3) % 1 : 0;
+    if (b.type === 'balancer') {
       const cx = sx + (DIR_DX[rDir] * tilePx) / 2 + tilePx / 2;
       const cy = sy + (DIR_DY[rDir] * tilePx) / 2 + tilePx / 2;
       drawBuildingGraphic(ctx, 'balancer', cx, cy, tilePx, {
@@ -7624,7 +8052,11 @@ export class ShapezEngine {
     const isSelected = this.selectedTileKey === keyOf(b.tx, b.ty);
     const spriteType = b.tunnelKind === 'exit' ? 'tunnel_exit' : 'tunnel_entry';
     const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
-    const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
+    const isActive =
+      b.tunnelKind === 'exit'
+        ? this.isPortOutputConnected(b.tx, b.ty, b.dir)
+        : this.hasFeederFrom(b.tx, b.ty, getBackDir(b.dir));
+    const phaseFrac = isActive ? (this.animClock * beltSpeed * 3) % 1 : 0;
     drawBuildingGraphic(ctx, spriteType, sx + tilePx / 2, sy + tilePx / 2, tilePx, {
       dir: b.dir,
       selected: isSelected,
@@ -7653,7 +8085,8 @@ export class ShapezEngine {
       dir: b.dir,
       selected: isSelected,
       phaseFrac,
-      beltConns: { out: isConnected }
+      beltConns: { out: isConnected },
+      noOre: !this.getResourceAt(b.tx, b.ty)
     });
   }
 
@@ -7835,7 +8268,7 @@ export class ShapezEngine {
         const boothH = tilePx * 0.84;
         const winW = tilePx * 0.66;
         const winH = tilePx * 0.58;
-        const frameStroke = isSelected ? '#ffd166' : '#475569';
+        const frameStroke = '#475569';
         const frameLW = Math.max(1.6, tilePx * 0.036);
         const lipH = (boothH - winH) / 2;
 
@@ -8420,7 +8853,7 @@ export class ShapezEngine {
       const itemSize = tilePx * BELT_ITEM_SIZE_RATIO;
       const beltSpeed = 2.0 * getUpgradeMultiplier('belt', this.upgrades.belt);
       const phaseFrac = (this.animClock * beltSpeed * 3) % 1;
-      const frameStroke = isSelected ? '#ffd166' : '#475569';
+      const frameStroke = '#475569';
 
       const drawAtLocal = (lx, ly, code, scale = 1, alpha = 1) => {
         if (!code || alpha <= 0.02 || scale <= 0.05) return;
@@ -8690,6 +9123,28 @@ export class ShapezEngine {
       const slideSpan = Math.min(0.38, 0.28 * (extSpeed / Math.max(0.01, beltSpeed)));
       const slideStart = 1 - slideSpan;
       const p = Math.max(0, Math.min(1, b.cooldown || 0));
+
+      if (!res) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 5.8);
+        const scale = 0.85 + pulse * 0.35;
+        const cx = sx + tilePx / 2;
+        const cy = sy + tilePx / 2;
+        const barW = Math.max(2, tilePx * 0.072);
+        const barH = Math.max(4, tilePx * 0.20);
+        const gap = Math.max(1.5, tilePx * 0.046);
+        const totalH = barH + gap + barW;
+        const topY = -totalH / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = `rgba(239, 71, 111, ${0.76 + pulse * 0.24})`;
+        roundRectPath(ctx, -barW / 2, topY, barW, barH, barW * 0.35);
+        ctx.fill();
+        roundRectPath(ctx, -barW / 2, topY + barH + gap, barW, barW, barW * 0.45);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
 
       if (res) {
         const rad = (b.dir * Math.PI) / 2;

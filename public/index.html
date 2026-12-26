@@ -334,29 +334,62 @@
           <div id="town-stage-wrap" class="stage-layer">
             <canvas id="shapez-canvas" class="infinitode-canvas"></canvas>
 
-            <!-- 건물 클릭 시 바로 근처에 뜨는 설명 + 직관적 회전 팝오버 -->
+            <!-- 건물 클릭 시 오른쪽 위에 뜨는 컴팩트 설명 + 아이콘 액션 팝오버 -->
             <div id="grid-inspector-bar" class="building-popover retro-window hidden">
               <div class="popover-head">
                 <strong id="inspector-name" class="inspector-name">-</strong>
-                <span id="inspector-dir" class="sys-badge tabular-nums">→</span>
+                <div class="popover-actions">
+                  <button type="button" id="btn-inspector-rotate" class="popover-icon-btn is-rotate" title="회전 (R)" aria-label="회전">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                      <polyline points="21 4 21 10 15 10"/><path d="M20.5 10A8.5 8.5 0 1 0 18.4 17.5"/>
+                    </svg>
+                  </button>
+                  <button type="button" id="btn-inspector-demolish" class="popover-icon-btn is-danger" title="철거" aria-label="철거">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
               <div id="inspector-desc" class="popover-desc">-</div>
-              <div class="popover-actions">
-                <button type="button" id="btn-inspector-rotate" class="btn-primary btn-sm" title="회전 (R)">↻ 회전</button>
-                <button type="button" id="btn-inspector-demolish" class="btn-danger btn-sm">철거</button>
-              </div>
             </div>
 
-            <!-- 드래그 선택 끝점 근처 플로팅 바 (복사 / 철거) -->
-            <div id="selection-action-bar" class="selection-action-bar retro-window hidden">
-              <button type="button" id="btn-sel-copy" class="btn-sky btn-sm">복사</button>
-              <button type="button" id="btn-sel-delete" class="btn-danger btn-sm">철거</button>
+            <!-- 드래그 선택 영역 오른쪽 위 플로팅 바 (복사 / 철거) -->
+            <div id="selection-action-bar" class="building-popover is-compact retro-window hidden">
+              <div class="popover-head">
+                <strong id="selection-count-label" class="inspector-name">0개 선택</strong>
+                <div class="popover-actions">
+                  <button type="button" id="btn-sel-copy" class="popover-icon-btn is-copy" title="복사 (Ctrl+C)" aria-label="복사">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                      <rect x="9" y="9" width="11" height="11"/><path d="M5 15H4V4h11v1"/>
+                    </svg>
+                  </button>
+                  <button type="button" id="btn-sel-delete" class="popover-icon-btn is-danger" title="철거 (Del)" aria-label="철거">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <!-- 복사 후 다른 곳 클릭 시 뜨는 2단계 붙여넣기 바 -->
-            <div id="paste-action-bar" class="selection-action-bar retro-window hidden">
-              <button type="button" id="btn-paste-step" class="btn-green btn-sm">붙여넣기</button>
-              <button type="button" id="btn-paste-rotate" class="btn-primary btn-sm hidden" title="회전 (R)">↻ 회전</button>
+            <div id="paste-action-bar" class="building-popover is-compact retro-window hidden">
+              <div class="popover-head">
+                <strong class="inspector-name">붙여넣기</strong>
+                <div class="popover-actions">
+                  <button type="button" id="btn-paste-rotate" class="popover-icon-btn is-rotate hidden" title="회전 (R)" aria-label="회전">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                      <polyline points="21 4 21 10 15 10"/><path d="M20.5 10A8.5 8.5 0 1 0 18.4 17.5"/>
+                    </svg>
+                  </button>
+                  <button type="button" id="btn-paste-step" class="popover-icon-btn is-confirm" title="붙여넣기" aria-label="붙여넣기">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                      <polyline points="4 12 9.5 17.5 20 6.5"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <!-- 좌측 상단: 배경에 동화된 허브 목표 HUD (클릭 시 허브로 부드럽게 이동) -->
