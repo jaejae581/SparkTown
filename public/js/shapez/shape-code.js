@@ -248,7 +248,7 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
       { x: size * 0.16, y: -size * 0.03 },
       { x: -size * 0.04, y: size * 0.15 }
     ];
-    const outlineW = Math.max(1.0, size * 0.044);
+    const outlineW = Math.max(0.6, size * 0.044);
     ctx.save();
     ctx.translate(cx, cy);
     ctx.lineWidth = outlineW;
@@ -280,7 +280,7 @@ export function renderItemToContext(ctx, code, cx, cy, size) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const outlineW = Math.max(1.0, size * 0.044);
+  const outlineW = Math.max(0.6, size * 0.044);
   const layerScales = [0.42, 0.31, 0.22, 0.14];
 
   layers.forEach((quads, layerIdx) => {

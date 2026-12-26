@@ -27,7 +27,11 @@ export const CHUNK_SIZE = 8;
 const BASE_TILE_PX = 48;
 const HUB_MIN = -2;
 const HUB_MAX = 1; // 4x4: -2, -1, 0, 1
-const BELT_ITEM_SIZE_RATIO = 0.48; // 벨트 위 도형 지름 비율
+const BELT_ITEM_SIZE_RATIO = 0.45; // 벨트 위 도형 지름 비율
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.2;
+const OVERVIEW_ZOOM_MIN = 0.42;
+const OVERVIEW_ZOOM_MAX = 0.62;
 const BELT_ITEM_SPACING = 0.54; // 직선 벨트 최소 간격 (> 0.48, 겹침 방지)
 const BELT_CURVE_SPACING = 0.64; // 90도 커브 호 길이 보정 간격 (0.64 * pi/4 = 0.50 > 0.48)
 
@@ -2696,10 +2700,19 @@ export class ShapezEngine {
     };
 
     this.unlockedChunks = new Set(['-1,-1', '0,-1', '-1,0', '0,0']);
+    this.revealedChunks = new Set();
+    this.rebuildRevealedChunks();
     this.buildings = new Map(); // keyOf(tx,ty) -> building object
     this.enteringItems = []; // 허브/기계 안으로 빨려들어가는 진입 애니메이션 아이템
+    this.unlockAnims = []; // 구역 해금 시 자물쇠 열림 + 바닥 개방 애니메이션
+    this.revealAnims = []; // 시야 확장 시 구름 걷힘 애니메이션
 
     this.hoverTile = null;
+    this.hubDetailMode = false;
+    this.hubDetailProg = 0;
+    this.armedChunkKey = null;
+    this.camAnim = null;
+    this._lastHubVisible = null;
     this.tutorialHighlightTile = null;
     this.penHoverPos = null;
     this.selectedTileKey = null;
@@ -2830,6 +2843,8 @@ export class ShapezEngine {
     this.delivered = {};
     this.upgrades = { belt: 1, extractor: 1, processor: 1, painter: 1 };
     this.unlockedChunks = new Set(['-1,-1', '0,-1', '-1,0', '0,0']);
+    this.rebuildRevealedChunks();
+    this.revealAnims = [];
     this.buildings.clear();
   }
 
@@ -2875,6 +2890,7 @@ export class ShapezEngine {
     if (Array.isArray(state.unlockedChunks) && state.unlockedChunks.length > 0) {
       this.unlockedChunks = new Set(state.unlockedChunks);
     }
+    this.rebuildRevealedChunks();
     if (Array.isArray(state.buildings)) {
       state.buildings.forEach((item) => {
         if (item && item.type) {
@@ -2901,10 +2917,37 @@ export class ShapezEngine {
     this.camX = 0;
     this.camY = 0;
     this.zoom = 1.6;
+    this.targetZoom = 1.6;
+    this.zoomAnchor = null;
   }
 
-  adjustZoom(delta) {
-    this.zoom = Math.max(0.45, Math.min(2.2, Number((this.zoom + delta).toFixed(2))));
+  panTo(targetX, targetY, duration = 0.42) {
+    if (Math.hypot(targetX - this.camX, targetY - this.camY) < 1) {
+      this.camX = targetX;
+      this.camY = targetY;
+      this.camAnim = null;
+      return;
+    }
+    this.camAnim = {
+      startX: this.camX,
+      startY: this.camY,
+      targetX,
+      targetY,
+      t: 0,
+      duration: Math.max(0.1, duration)
+    };
+  }
+
+  adjustZoom(delta, anchorClientX = null, anchorClientY = null) {
+    const baseZoom = this.targetZoom !== undefined ? this.targetZoom : this.zoom;
+    const nextZoom = delta >= 0 ? baseZoom * (1 + delta) : baseZoom / (1 - delta);
+    this.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZoom.toFixed(4))));
+    if (anchorClientX !== null && anchorClientY !== null && this.canvas) {
+      const { sx, sy } = this.getCanvasLocalPos(anchorClientX, anchorClientY);
+      this.zoomAnchor = { sx, sy };
+    } else {
+      this.zoomAnchor = null;
+    }
   }
 
   syncCanvasCursor() {
@@ -3156,6 +3199,26 @@ export class ShapezEngine {
     return this.unlockedChunks.has(chunkKey(cx, cy));
   }
 
+  rebuildRevealedChunks() {
+    this._oreClusterCache = null;
+    this.revealedChunks = new Set();
+    this.unlockedChunks.forEach((k) => {
+      const [cxStr, cyStr] = k.split(',');
+      const cx = Number(cxStr);
+      const cy = Number(cyStr);
+      for (let dy = -3; dy <= 3; dy++) {
+        for (let dx = -3; dx <= 3; dx++) {
+          this.revealedChunks.add(chunkKey(cx + dx, cy + dy));
+        }
+      }
+    });
+  }
+
+  // 해금된 구역 + 그로부터 3청크 너머까지만 시야(광물) 공개 (O(1) 캐시 조회)
+  isChunkRevealed(cx, cy) {
+    return this.revealedChunks ? this.revealedChunks.has(chunkKey(cx, cy)) : true;
+  }
+
   isChunkAdjacentToUnlocked(cx, cy) {
     if (this.isChunkUnlocked(cx, cy)) return false;
     return (
@@ -3170,6 +3233,25 @@ export class ShapezEngine {
     return this.isChunkUnlocked(tileToChunk(tx), tileToChunk(ty));
   }
 
+  handleAdjacentChunkClick(cx, cy) {
+    const k = chunkKey(cx, cy);
+    const cost = getChunkUnlockCost(cx, cy);
+    const have = this.delivered[cost.shape] || 0;
+    if (have < cost.count) {
+      this.armedChunkKey = null;
+      this.callbacks.onChunkInsufficient?.({ cx, cy, have, need: cost.count });
+      return;
+    }
+    if (this.armedChunkKey === k) {
+      if (this.unlockChunk(cx, cy)) {
+        this.armedChunkKey = null;
+        this.callbacks.onChunkUnlocked?.({ cx, cy });
+      }
+      return;
+    }
+    this.armedChunkKey = k;
+  }
+
   unlockChunk(cx, cy) {
     const k = chunkKey(cx, cy);
     if (this.unlockedChunks.has(k)) return false;
@@ -3177,6 +3259,31 @@ export class ShapezEngine {
     if ((this.delivered[cost.shape] || 0) < cost.count) return false;
     this.delivered[cost.shape] -= cost.count;
     this.unlockedChunks.add(k);
+    this.unlockAnims.push({ cx, cy, key: k, cost, t: 0, duration: 0.78 });
+
+    // 새로 시야가 열리는 청크들 기록 -> 구름 걷힘 애니메이션
+    const prevRevealed = this.revealedChunks;
+    this.rebuildRevealedChunks();
+    this.revealedChunks.forEach((rk) => {
+      if (!prevRevealed || !prevRevealed.has(rk)) {
+        const [rxStr, ryStr] = rk.split(',');
+        const rx = Number(rxStr);
+        const ry = Number(ryStr);
+        const dx = rx - cx;
+        const dy = ry - cy;
+        const dist = Math.hypot(dx, dy) || 1;
+        this.revealAnims.push({
+          cx: rx,
+          cy: ry,
+          key: rk,
+          dirX: dx / dist,
+          dirY: dy / dist,
+          t: 0,
+          duration: 0.65
+        });
+      }
+    });
+
     this.callbacks.onStateChange?.();
     return true;
   }
@@ -3222,34 +3329,69 @@ export class ShapezEngine {
   getResourceAt(tx, ty) {
     if (this.isHubTile(tx, ty)) return null;
 
-    // 시작 16x16 구역 내 보장 자원 (왼쪽 아래: 원형 도형 CuCuCuCu)
-    if (tx >= -6 && tx <= -4 && ty >= 3 && ty <= 5) return 'CuCuCuCu';
-    if (tx >= 3 && tx <= 5 && ty >= -5 && ty <= -3) return 'RuRuRuRu';
-    if (tx >= -6 && tx <= -4 && ty >= -5 && ty <= -3) return 'color:r';
-    if (tx >= 3 && tx <= 5 && ty >= 3 && ty <= 5) return 'color:g';
+    // 시작 16x16 구역(-8..7): 원작 Shapez처럼 염료 없이 기본 도형(원·사각형)만 자연스러운 비정형 광맥으로 배치
+    if (tx >= -8 && tx <= 7 && ty >= -8 && ty <= 7) {
+      const startCircle =
+        (ty === 2 && tx === -5) ||
+        (ty === 3 && tx >= -5 && tx <= -4) ||
+        (ty === 4 && tx >= -6 && tx <= -3) ||
+        (ty === 5 && tx >= -6 && tx <= -4) ||
+        (ty === 6 && tx === -5);
+      if (startCircle) return 'CuCuCuCu';
 
-    // 외곽 구역: 4x4 블록 기반 패치 생성
-    const bx = Math.floor(tx / 4);
-    const by = Math.floor(ty / 4);
-    if (Math.abs(bx) <= 1 && Math.abs(by) <= 1) return null;
+      const startRect =
+        (ty === -6 && tx === 4) ||
+        (ty === -5 && tx >= 3 && tx <= 5) ||
+        (ty === -4 && tx >= 2 && tx <= 6) ||
+        (ty === -3 && tx >= 3 && tx <= 4);
+      if (startRect) return 'RuRuRuRu';
+
+      return null;
+    }
+
+    // 외곽 구역: 10x10 매크로 셀 기반 유기적 불규칙 광맥 생성 (염료는 외곽 구역부터 등장)
+    const CELL = 10;
+    const bx = Math.floor(tx / CELL);
+    const by = Math.floor(ty / CELL);
+    // 시작 16x16 구역(-8..7)과 겹치는 중앙 셀들은 시작 구역 전용 배치로 위에서 처리
+    if (Math.abs(tx) < 9 && Math.abs(ty) < 9) return null;
 
     const h = hash2D(bx * 13, by * 29);
-    if (h > 0.24) return null;
+    if (h > 0.42) return null;
 
-    // 패치 내부 3x3 정도만 채움
-    const lx = ((tx % 4) + 4) % 4;
-    const ly = ((ty % 4) + 4) % 4;
-    if (lx === 0 || ly === 0) return null;
+    const cx = bx * CELL + 2.5 + hash2D(bx * 31 + 7, by * 17 + 3) * (CELL - 5.0);
+    const cy = by * CELL + 2.5 + hash2D(bx * 19 + 11, by * 43 + 5) * (CELL - 5.0);
+    // 시작 구역 경계(-8..7)와 바로 겹치지 않도록 최소 여유 거리 확보
+    if (cx >= -9 && cx <= 8 && cy >= -9 && cy <= 8) return null;
 
-    const dist = Math.max(Math.abs(bx), Math.abs(by));
+    const baseR = 1.6 + hash2D(bx * 59 + 1, by * 37 + 2) * 1.15;
+
+    const dx = tx + 0.5 - cx;
+    const dy = ty + 0.5 - cy;
+    const ang = Math.atan2(dy, dx);
+    const phase1 = hash2D(bx * 23, by * 41) * Math.PI * 2;
+    const phase2 = hash2D(bx * 47, by * 11) * Math.PI * 2;
+    const wobble = 1 + 0.24 * Math.cos(2 * ang + phase1) + 0.16 * Math.sin(3 * ang + phase2);
+    const edgeNoise = (hash2D(tx * 17 + 5, ty * 31 + 7) - 0.5) * 0.45;
+
+    if (Math.hypot(dx, dy) > baseR * wobble + edgeNoise) return null;
+
+    const dist = Math.max(Math.abs(cx), Math.abs(cy)) / CHUNK_SIZE;
     const kindRoll = hash2D(bx * 71 + 3, by * 53 + 9);
-    if (kindRoll < 0.22) return 'CuCuCuCu';
-    if (kindRoll < 0.44) return 'RuRuRuRu';
-    if (kindRoll < 0.58) return 'color:r';
-    if (kindRoll < 0.72) return 'color:g';
-    if (kindRoll < 0.84) return 'color:b';
-    if (dist >= 2 && kindRoll < 0.93) return 'SuSuSuSu';
-    return dist >= 3 ? 'WuWuWuWu' : 'CuCuCuCu';
+    if (dist < 2.6) {
+      if (kindRoll < 0.22) return 'CuCuCuCu';
+      if (kindRoll < 0.44) return 'RuRuRuRu';
+      if (kindRoll < 0.65) return 'color:r';
+      if (kindRoll < 0.84) return 'color:g';
+      return 'color:b';
+    }
+    if (kindRoll < 0.18) return 'CuCuCuCu';
+    if (kindRoll < 0.36) return 'RuRuRuRu';
+    if (kindRoll < 0.52) return 'color:r';
+    if (kindRoll < 0.68) return 'color:g';
+    if (kindRoll < 0.82) return 'color:b';
+    if (kindRoll < 0.93) return 'SuSuSuSu';
+    return dist >= 3.5 ? 'WuWuWuWu' : 'SuSuSuSu';
   }
 
   screenToTile(clientX, clientY) {
@@ -3802,11 +3944,70 @@ export class ShapezEngine {
     const painterSpeed = 0.25 * paintMult;
     const mixerSpeed = 0.35 * paintMult;
 
+    if (this.targetZoom !== undefined && Math.abs(this.targetZoom - this.zoom) > 0.0005) {
+      const oldZoom = this.zoom;
+      const lerpAlpha = 1 - Math.exp(-dt * 16);
+      const newZoom = oldZoom + (this.targetZoom - oldZoom) * lerpAlpha;
+      if (this.zoomAnchor) {
+        const { sx, sy } = this.zoomAnchor;
+        const wx = (sx - this.width / 2) / oldZoom + this.camX;
+        const wy = (sy - this.height / 2) / oldZoom + this.camY;
+        this.zoom = newZoom;
+        this.camX = wx - (sx - this.width / 2) / newZoom;
+        this.camY = wy - (sy - this.height / 2) / newZoom;
+      } else {
+        this.zoom = newZoom;
+      }
+      if (Math.abs(this.targetZoom - this.zoom) <= 0.001) {
+        this.zoom = this.targetZoom;
+      }
+    }
+
+    if (this.camAnim) {
+      this.camAnim.t += dt / this.camAnim.duration;
+      if (this.camAnim.t >= 1) {
+        this.camX = this.camAnim.targetX;
+        this.camY = this.camAnim.targetY;
+        this.camAnim = null;
+      } else {
+        const u = this.camAnim.t;
+        const eased = 1 - Math.pow(1 - u, 3);
+        this.camX = this.camAnim.startX + (this.camAnim.targetX - this.camAnim.startX) * eased;
+        this.camY = this.camAnim.startY + (this.camAnim.targetY - this.camAnim.startY) * eased;
+      }
+    }
+
+    const hubTarget = this.hubDetailMode ? 1 : 0;
+    if (this.hubDetailProg !== hubTarget) {
+      const step = dt / 0.22;
+      if (this.hubDetailProg < hubTarget) {
+        this.hubDetailProg = Math.min(1, this.hubDetailProg + step);
+      } else {
+        this.hubDetailProg = Math.max(0, this.hubDetailProg - step);
+      }
+    }
+
     for (let i = this.enteringItems.length - 1; i >= 0; i--) {
       const ent = this.enteringItems[i];
       ent.progress += dt * beltSpeed;
       if (ent.progress >= 0.55) {
         this.enteringItems.splice(i, 1);
+      }
+    }
+
+    for (let i = this.unlockAnims.length - 1; i >= 0; i--) {
+      const anim = this.unlockAnims[i];
+      anim.t += dt / anim.duration;
+      if (anim.t >= 1) {
+        this.unlockAnims.splice(i, 1);
+      }
+    }
+
+    for (let i = this.revealAnims.length - 1; i >= 0; i--) {
+      const anim = this.revealAnims[i];
+      anim.t += dt / anim.duration;
+      if (anim.t >= 1) {
+        this.revealAnims.splice(i, 1);
       }
     }
 
@@ -4406,8 +4607,8 @@ export class ShapezEngine {
 
   handleWheel(e) {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 0.1 : -0.1;
-    this.adjustZoom(factor);
+    const factor = e.deltaY < 0 ? 0.12 : -0.12;
+    this.adjustZoom(factor, e.clientX, e.clientY);
   }
 
   getCanvasLocalPos(clientX, clientY) {
@@ -4542,10 +4743,12 @@ export class ShapezEngine {
       if (zoomUnlocked && prev.dist > 12 && cur.dist > 12) {
         const rawRatio = cur.dist / prev.dist;
         const ratio = Math.max(0.8, Math.min(1.25, rawRatio));
-        newZoom = Math.max(0.45, Math.min(2.2, oldZoom * ratio));
+        newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldZoom * ratio));
       }
 
       this.zoom = newZoom;
+      this.targetZoom = newZoom;
+      this.zoomAnchor = null;
       this.camX = wx - (cur.midSx - this.width / 2) / newZoom;
       this.camY = wy - (cur.midSy - this.height / 2) / newZoom;
       this.touchPinch = {
@@ -4588,6 +4791,11 @@ export class ShapezEngine {
       }
       this.pinchCooldown = false;
       this.hoverTile = null;
+    this.hubDetailMode = false;
+    this.hubDetailProg = 0;
+    this.armedChunkKey = null;
+    this.camAnim = null;
+    this._lastHubVisible = null;
       return;
     }
 
@@ -4595,6 +4803,11 @@ export class ShapezEngine {
       if (e.touches.length === 0) {
         this.pinchCooldown = false;
         this.hoverTile = null;
+    this.hubDetailMode = false;
+    this.hubDetailProg = 0;
+    this.armedChunkKey = null;
+    this.camAnim = null;
+    this._lastHubVisible = null;
       }
       return;
     }
@@ -4606,6 +4819,11 @@ export class ShapezEngine {
       }
       this.touchTapStart = null;
       this.hoverTile = null;
+    this.hubDetailMode = false;
+    this.hubDetailProg = 0;
+    this.armedChunkKey = null;
+    this.camAnim = null;
+    this._lastHubVisible = null;
     }
   }
 
@@ -4627,6 +4845,9 @@ export class ShapezEngine {
     if (this.isPointerDown) return;
     const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
     this.hoverTile = { tx, ty };
+    if (this.canvas) {
+      this.canvas.style.cursor = this.isHubTile(tx, ty) ? 'pointer' : '';
+    }
   }
 
   handlePointerLeave(e) {
@@ -4634,6 +4855,11 @@ export class ShapezEngine {
     this.penHoverPos = null;
     if (!this.isPointerDown) {
       this.hoverTile = null;
+    this.hubDetailMode = false;
+    this.hubDetailProg = 0;
+    this.armedChunkKey = null;
+    this.camAnim = null;
+    this._lastHubVisible = null;
     }
   }
 
@@ -4646,6 +4872,11 @@ export class ShapezEngine {
     }
     if (!this.isPointerDown && e.target !== this.canvas) {
       this.hoverTile = null;
+    this.hubDetailMode = false;
+    this.hubDetailProg = 0;
+    this.armedChunkKey = null;
+    this.camAnim = null;
+    this._lastHubVisible = null;
       return;
     }
     this.moveSinglePointer(e);
@@ -4741,11 +4972,17 @@ export class ShapezEngine {
       return;
     }
 
-    // 잠긴 인접 구역 클릭 시 해금 UI 오픈
+    if (this.isHubTile(tx, ty)) {
+      this.pointerMode = 'hub-click';
+      this.hubClickStart = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    // 잠긴 인접 구역 클릭 시 2단계 해금 처리
     const cx = tileToChunk(tx);
     const cy = tileToChunk(ty);
     if (this.isChunkAdjacentToUnlocked(cx, cy)) {
-      this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+      this.handleAdjacentChunkClick(cx, cy);
       this.isPointerDown = false;
       return;
     }
@@ -4882,9 +5119,13 @@ export class ShapezEngine {
     }
 
     if (this.pointerMode === 'pan' && this.panStart) {
+      this.camAnim = null;
       const dx = e.clientX - this.panStart.x;
       const dy = e.clientY - this.panStart.y;
       if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+        if (!this.panStart.moved) {
+          this.armedChunkKey = null;
+        }
         this.panStart.moved = true;
       }
       const rect = this.canvas.getBoundingClientRect();
@@ -5077,7 +5318,7 @@ export class ShapezEngine {
           this.callbacks.onInspectBuilding?.(null);
           this.callbacks.onSelectionMenu?.(null);
           this.callbacks.onPasteMenu?.(null);
-          this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+          this.handleAdjacentChunkClick(cx, cy);
         } else if (this.clipboard?.items?.length) {
           // 복사된 상태: 다른 위치를 클릭하면 그 자리에 바로 고스트 미리보기 + '붙여넣기' 버튼 표시
           this.selectedKeys.clear();
@@ -5105,7 +5346,24 @@ export class ShapezEngine {
             this.selectedKeys.clear();
             this.callbacks.onInspectBuilding?.(null);
             this.callbacks.onSelectionMenu?.(null);
+            this.armedChunkKey = null;
+            if (this.isHubTile(tx, ty)) {
+              this.hubDetailMode = !this.hubDetailMode;
+            }
           }
+        }
+      }
+    } else if (this.pointerMode === 'hub-click' && this.hubClickStart) {
+      const moved = Math.hypot(e.clientX - this.hubClickStart.x, e.clientY - this.hubClickStart.y) > 8;
+      if (!moved) {
+        const { tx, ty } = this.screenToTile(e.clientX, e.clientY);
+        if (this.isHubTile(tx, ty)) {
+          this.armedChunkKey = null;
+          this.selectedTileKey = null;
+          this.selectedKeys.clear();
+          this.callbacks.onInspectBuilding?.(null);
+          this.callbacks.onSelectionMenu?.(null);
+          this.hubDetailMode = !this.hubDetailMode;
         }
       }
     } else if (this.pointerMode === 'pan' && this.panStart && !this.panStart.moved) {
@@ -5113,8 +5371,9 @@ export class ShapezEngine {
       const cx = tileToChunk(tx);
       const cy = tileToChunk(ty);
       if (this.isChunkAdjacentToUnlocked(cx, cy)) {
-        this.callbacks.onSelectLockedChunk?.({ cx, cy, cost: getChunkUnlockCost(cx, cy) });
+        this.handleAdjacentChunkClick(cx, cy);
       } else {
+        this.armedChunkKey = null;
         const b = this.buildings.get(keyOf(tx, ty));
         if (b) {
           const main = b.isSecondary ? this.buildings.get(keyOf(b.mainX, b.mainY)) : b;
@@ -5128,6 +5387,9 @@ export class ShapezEngine {
           this.selectedKeys.clear();
           this.callbacks.onInspectBuilding?.(null);
           this.callbacks.onSelectionChange?.(0);
+          if (this.isHubTile(tx, ty)) {
+            this.hubDetailMode = !this.hubDetailMode;
+          }
         }
       }
     }
@@ -5136,6 +5398,7 @@ export class ShapezEngine {
     this.pointerMode = null;
     this.panStart = null;
     this.selectStart = null;
+    this.hubClickStart = null;
     this.dragMoveData = null;
     this.lastDragTile = null;
     this.touchRotateBefore = null;
@@ -5297,113 +5560,445 @@ export class ShapezEngine {
 
     const toScreenX = (tx) => halfW + (tx * tilePx - this.camX * this.zoom);
     const toScreenY = (ty) => halfH + (ty * tilePx - this.camY * this.zoom);
+    const overviewBlend = Math.max(
+      0,
+      Math.min(1, (OVERVIEW_ZOOM_MAX - this.zoom) / (OVERVIEW_ZOOM_MAX - OVERVIEW_ZOOM_MIN))
+    );
+    const detailAlpha = 1 - overviewBlend;
 
     // 1. 청크 배경 및 잠긴 구역 표시 (원작 Shapez 1 화이트 톤)
+    const adjBorderQueue = [];
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
-        const sx = toScreenX(cx * CHUNK_SIZE);
-        const sy = toScreenY(cy * CHUNK_SIZE);
-        const cw = CHUNK_SIZE * tilePx;
+        const sx = Math.round(toScreenX(cx * CHUNK_SIZE));
+        const sy = Math.round(toScreenY(cy * CHUNK_SIZE));
+        const ex = Math.round(toScreenX((cx + 1) * CHUNK_SIZE));
+        const ey = Math.round(toScreenY((cy + 1) * CHUNK_SIZE));
+        const cw = ex - sx;
+        const ch = ey - sy;
         const unlocked = this.isChunkUnlocked(cx, cy);
         const adj = !unlocked && this.isChunkAdjacentToUnlocked(cx, cy);
+        const revealed = unlocked || adj || this.isChunkRevealed(cx, cy);
 
         if (unlocked) {
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(sx, sy, cw, cw);
-        } else if (adj) {
-          ctx.fillStyle = '#e7edf5';
-          ctx.fillRect(sx, sy, cw, cw);
-          ctx.strokeStyle = 'rgba(217, 119, 6, 0.45)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(sx + 2, sy + 2, cw - 4, cw - 4);
+          ctx.fillRect(sx, sy, cw, ch);
+          const unlockAnim = this.unlockAnims.length
+            ? this.unlockAnims.find((a) => a.key === chunkKey(cx, cy))
+            : null;
+          if (unlockAnim) {
+            const fadeU = unlockAnim.t < 0.3 ? 0 : Math.min(1, (unlockAnim.t - 0.3) / 0.65);
+            const coverAlpha = 1 - (1 - Math.pow(1 - fadeU, 2));
+            if (coverAlpha > 0.01) {
+              ctx.save();
+              ctx.globalAlpha = coverAlpha;
+              ctx.fillStyle = '#dcfce7';
+              ctx.fillRect(sx, sy, cw, ch);
+              if (detailAlpha > 0.05 && this._lockedHatchPattern) {
+                ctx.globalAlpha = coverAlpha * detailAlpha;
+                ctx.fillStyle = this._lockedHatchPattern;
+                ctx.fillRect(sx, sy, cw, ch);
+              }
+              ctx.globalAlpha = coverAlpha;
+              ctx.strokeStyle = '#16a34a';
+              ctx.lineWidth = 2.5;
+              ctx.strokeRect(sx + 1, sy + 1, cw - 2, ch - 2);
+              ctx.restore();
+            }
+          }
         } else {
-          ctx.fillStyle = '#dce3ee';
-          ctx.fillRect(sx, sy, cw, cw);
+          if (detailAlpha > 0.05 && !this._lockedHatchPattern) {
+            const pCan = document.createElement('canvas');
+            pCan.width = 32;
+            pCan.height = 32;
+            const pCtx = pCan.getContext('2d');
+            pCtx.strokeStyle = 'rgba(15, 23, 42, 0.045)';
+            pCtx.lineWidth = 1.5;
+            pCtx.beginPath();
+            pCtx.moveTo(-8, 32);
+            pCtx.lineTo(32, -8);
+            pCtx.moveTo(0, 40);
+            pCtx.lineTo(40, 0);
+            pCtx.stroke();
+            this._lockedHatchPattern = ctx.createPattern(pCan, 'repeat');
+          }
+
+          if (adj) {
+            const cost = getChunkUnlockCost(cx, cy);
+            const canAfford = (this.delivered[cost.shape] || 0) >= cost.count;
+            const isArmed = canAfford && this.armedChunkKey === chunkKey(cx, cy);
+            const pulse = isArmed ? 0.5 + 0.5 * Math.sin(this.animClock * 5.5) : 0;
+            ctx.fillStyle = isArmed
+              ? `rgba(34, 197, 94, ${(0.16 + pulse * 0.14).toFixed(3)})`
+              : canAfford
+                ? '#e6f7ef'
+                : '#dde4ef';
+            ctx.fillRect(sx, sy, cw, ch);
+            if (detailAlpha > 0.05 && this._lockedHatchPattern) {
+              ctx.save();
+              ctx.globalAlpha = detailAlpha;
+              ctx.fillStyle = this._lockedHatchPattern;
+              ctx.fillRect(sx, sy, cw, ch);
+              ctx.restore();
+            }
+            adjBorderQueue.push({ cx, cy, sx, sy, cw, ch, canAfford, isArmed, pulse });
+          } else {
+            ctx.fillStyle = revealed ? '#d8e1ed' : '#e4ebf4';
+            ctx.fillRect(sx, sy, cw, ch);
+            if (detailAlpha > 0.05 && this._lockedHatchPattern) {
+              ctx.save();
+              ctx.globalAlpha = detailAlpha;
+              ctx.fillStyle = this._lockedHatchPattern;
+              ctx.fillRect(sx, sy, cw, ch);
+              ctx.restore();
+            }
+          }
         }
       }
     }
 
-    // 2. 격자 선 (원작 스타일 연한 회색선)
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
-    ctx.beginPath();
-    for (let tx = minTx; tx <= maxTx + 1; tx++) {
-      const sx = Math.round(toScreenX(tx)) + 0.5;
-      ctx.moveTo(sx, 0);
-      ctx.lineTo(sx, this.height);
-    }
-    for (let ty = minTy; ty <= maxTy + 1; ty++) {
-      const sy = Math.round(toScreenY(ty)) + 0.5;
-      ctx.moveTo(0, sy);
-      ctx.lineTo(this.width, sy);
-    }
-    ctx.stroke();
+    // 인접 잠금 구역 테두리 + 열린 땅/잠긴 땅 경계선 (표 격자처럼 공유 변 1회 렌더링)
+    const edgeMap = new Map();
+    const putEdge = (key, x1, y1, x2, y2, prio, color, lw) => {
+      const prev = edgeMap.get(key);
+      if (!prev || prio > prev.prio) {
+        edgeMap.set(key, { x1, y1, x2, y2, prio, color, lw });
+      }
+    };
+    for (const item of adjBorderQueue) {
+      const { cx: ecx, cy: ecy, sx, sy, cw, ch } = item;
+      const basePrio = item.isArmed ? 4 : item.canAfford ? 3 : 1;
+      const baseColor = item.isArmed
+        ? `rgba(22, 163, 74, ${(0.7 + item.pulse * 0.3).toFixed(3)})`
+        : item.canAfford
+          ? '#10b981'
+          : 'rgba(100, 116, 139, 0.5)';
+      const baseLw = item.isArmed ? 3 : item.canAfford ? 2 : 1.5;
 
-    // 3. 자원 패치 렌더링 (채굴기가 설치된 칸은 평소 숨김, 선택 시에만 아래 원료 표시)
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
-        const res = this.getResourceAt(tx, ty);
-        if (!res) continue;
-        const unlocked = this.isTileUnlocked(tx, ty);
-        const k = keyOf(tx, ty);
-        const bOnTile = this.buildings.get(k);
-        const isExt = bOnTile?.type === 'extractor';
-        const isExtSelected = isExt && this.selectedKeys.has(k);
+      const sides = [
+        { k: `H:${ecx},${ecy}`, x1: sx, y1: sy, x2: sx + cw, y2: sy, nx: ecx, ny: ecy - 1 },
+        { k: `H:${ecx},${ecy + 1}`, x1: sx, y1: sy + ch, x2: sx + cw, y2: sy + ch, nx: ecx, ny: ecy + 1 },
+        { k: `V:${ecx},${ecy}`, x1: sx, y1: sy, x2: sx, y2: sy + ch, nx: ecx - 1, ny: ecy },
+        { k: `V:${ecx + 1},${ecy}`, x1: sx + cw, y1: sy, x2: sx + cw, y2: sy + ch, nx: ecx + 1, ny: ecy }
+      ];
+      for (const s of sides) {
+        const bordersUnlocked = this.isChunkUnlocked(s.nx, s.ny);
+        const prio = !item.isArmed && !item.canAfford && bordersUnlocked ? 2 : basePrio;
+        const color = !item.isArmed && !item.canAfford && bordersUnlocked ? '#64748b' : baseColor;
+        const lw = !item.isArmed && !item.canAfford && bordersUnlocked ? 2 : baseLw;
+        putEdge(s.k, s.x1, s.y1, s.x2, s.y2, prio, color, lw);
+      }
+    }
 
-        const sx = toScreenX(tx);
-        const sy = toScreenY(ty);
+    const edges = Array.from(edgeMap.values()).sort((a, b) => a.prio - b.prio);
+    ctx.save();
+    ctx.lineCap = 'square';
+    for (const e of edges) {
+      ctx.strokeStyle = e.color;
+      ctx.lineWidth = e.lw;
+      ctx.beginPath();
+      ctx.moveTo(e.x1, e.y1);
+      ctx.lineTo(e.x2, e.y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 2. 격자 선 (일반 줌 <-> 오버뷰 줌 스무스 크로스페이드)
+    if (detailAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = detailAlpha;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.065)';
+      ctx.beginPath();
+      for (let tx = minTx; tx <= maxTx + 1; tx++) {
+        const sx = Math.round(toScreenX(tx)) + 0.5;
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, this.height);
+      }
+      for (let ty = minTy; ty <= maxTy + 1; ty++) {
+        const sy = Math.round(toScreenY(ty)) + 0.5;
+        ctx.moveTo(0, sy);
+        ctx.lineTo(this.width, sy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (overviewBlend > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = overviewBlend;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.06)';
+      ctx.beginPath();
+      for (let cx = minCx; cx <= maxCx + 1; cx++) {
+        const sx = Math.round(toScreenX(cx * CHUNK_SIZE)) + 0.5;
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, this.height);
+      }
+      for (let cy = minCy; cy <= maxCy + 1; cy++) {
+        const sy = Math.round(toScreenY(cy * CHUNK_SIZE)) + 0.5;
+        ctx.moveTo(0, sy);
+        ctx.lineTo(this.width, sy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. 자원 패치 렌더링 (전환 구간에서는 개별 타일 아이콘과 클러스터 오버뷰가 자연스럽게 교차 페이드)
+    if (detailAlpha > 0.02) {
+      ctx.save();
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          if (!this.isChunkRevealed(tileToChunk(tx), tileToChunk(ty))) continue;
+          const res = this.getResourceAt(tx, ty);
+          if (!res) continue;
+          const unlocked = this.isTileUnlocked(tx, ty);
+          const k = keyOf(tx, ty);
+          const bOnTile = this.buildings.get(k);
+          const isExt = bOnTile?.type === 'extractor';
+          const isExtSelected = isExt && this.selectedKeys.has(k);
+
+          const sx = toScreenX(tx);
+          const sy = toScreenY(ty);
+          ctx.save();
+          ctx.globalAlpha = detailAlpha * (unlocked ? 1 : 0.35);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.035)';
+          ctx.fillRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
+          if (!isExt) {
+            drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.7);
+          } else if (isExtSelected) {
+            ctx.globalAlpha *= 0.32;
+            drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.54);
+          }
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    if (overviewBlend > 0.02) {
+      const cacheKey = `${minTx},${maxTx},${minTy},${maxTy},${this.unlockedChunks.size}`;
+      if (!this._oreClusterCache || this._oreClusterCache.key !== cacheKey) {
+        const visitedOre = new Set();
+        const clusters = [];
+        for (let ty = minTy - 2; ty <= maxTy + 2; ty++) {
+          for (let tx = minTx - 2; tx <= maxTx + 2; tx++) {
+            if (!this.isChunkRevealed(tileToChunk(tx), tileToChunk(ty))) continue;
+            const k = keyOf(tx, ty);
+            if (visitedOre.has(k)) continue;
+            const res = this.getResourceAt(tx, ty);
+            if (!res) continue;
+
+            const queue = [{ tx, ty }];
+            visitedOre.add(k);
+            let head = 0;
+            let sumX = 0;
+            let sumY = 0;
+            const unlockedCells = [];
+            const lockedCells = [];
+            while (head < queue.length && queue.length < 120) {
+              const cur = queue[head++];
+              sumX += cur.tx + 0.5;
+              sumY += cur.ty + 0.5;
+              if (this.isTileUnlocked(cur.tx, cur.ty)) {
+                unlockedCells.push(cur);
+              } else {
+                lockedCells.push(cur);
+              }
+              for (let d = 0; d < 4; d++) {
+                const ntx = cur.tx + DIR_DX[d];
+                const nty = cur.ty + DIR_DY[d];
+                const nk = keyOf(ntx, nty);
+                if (visitedOre.has(nk)) continue;
+                if (!this.isChunkRevealed(tileToChunk(ntx), tileToChunk(nty))) continue;
+                if (this.getResourceAt(ntx, nty) === res) {
+                  visitedOre.add(nk);
+                  queue.push({ tx: ntx, ty: nty });
+                }
+              }
+            }
+            clusters.push({
+              res,
+              unlockedCells,
+              lockedCells,
+              avgTx: sumX / queue.length,
+              avgTy: sumY / queue.length,
+              anyUnlocked: unlockedCells.length > 0
+            });
+          }
+        }
+        this._oreClusterCache = { key: cacheKey, clusters };
+      }
+
+      ctx.save();
+      const oreFillMap = {
+        'color:r': 'rgba(232, 93, 104, 0.28)',
+        'color:g': 'rgba(76, 201, 122, 0.28)',
+        'color:b': 'rgba(75, 123, 236, 0.28)'
+      };
+      const iconSz = Math.max(24, Math.min(62, tilePx * 2.55));
+      const drawGroup = (cells, alphaMult) => {
+        if (!cells.length) return;
         ctx.save();
-        if (!unlocked) ctx.globalAlpha = 0.35;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.035)';
-        ctx.fillRect(sx + 2, sy + 2, tilePx - 4, tilePx - 4);
-        if (!isExt) {
-          drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.7);
-        } else if (isExtSelected) {
-          ctx.globalAlpha = 0.32;
-          drawItemCached(ctx, res, sx + tilePx / 2, sy + tilePx / 2, tilePx * 0.54);
+        ctx.globalAlpha = overviewBlend * alphaMult;
+        ctx.beginPath();
+        for (const cell of cells) {
+          const rx = Math.round(toScreenX(cell.tx));
+          const ry = Math.round(toScreenY(cell.ty));
+          const rx2 = Math.round(toScreenX(cell.tx + 1));
+          const ry2 = Math.round(toScreenY(cell.ty + 1));
+          ctx.rect(rx, ry, rx2 - rx, ry2 - ry);
         }
+        ctx.fill();
         ctx.restore();
+      };
+
+      for (const cl of this._oreClusterCache.clusters) {
+        ctx.fillStyle = oreFillMap[cl.res] || 'rgba(100, 116, 139, 0.24)';
+        drawGroup(cl.unlockedCells, 1);
+        drawGroup(cl.lockedCells, 0.42);
+        ctx.globalAlpha = overviewBlend * (cl.anyUnlocked ? 0.95 : 0.45);
+        drawItemCached(ctx, cl.res, toScreenX(cl.avgTx), toScreenY(cl.avgTy), iconSz);
       }
+      ctx.restore();
     }
 
-    // 3.5. 지하 터널 통로 & 지하 이동 물품 렌더링 (지상 벨트·건물 아래 레이어)
-    this.drawTunnelUndergroundPass(ctx, toScreenX, toScreenY, tilePx, minTx, maxTx, minTy, maxTy);
+    // 3.5. 지하 터널 통로 & 지하 이동 물품 렌더링
+    if (detailAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = detailAlpha;
+      this.drawTunnelUndergroundPass(ctx, toScreenX, toScreenY, tilePx, minTx, maxTx, minTy, maxTy);
+      ctx.restore();
+    }
 
-    // 4. 건물 렌더링 (벨트/슈트 전체 먼저 → 회전기·파쇄기 바닥 전체 → 아이템 순서로 그려 설치/삭제 순서 무관하게 겹침 방지)
-    this.buildings.forEach((b) => {
-      if (b.isSecondary) return;
-      if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
-      if (b.type === 'belt') {
-        this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else {
-        this.drawMachineConnectors(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      }
-    });
-    this.buildings.forEach((b) => {
-      if (b.isSecondary) return;
-      if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
-      if (isRotatorType(b.type)) {
-        this.drawRotatorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'half_destroyer') {
-        this.drawHalfDestroyerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'cutter') {
-        this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (isPainterType(b.type)) {
-        this.drawPainterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'mixer') {
-        this.drawMixerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'stacker') {
-        this.drawStackerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'balancer' || b.type === 'balancer_merger' || b.type === 'balancer_splitter') {
-        this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'extractor') {
-        this.drawExtractorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      } else if (b.type === 'tunnel') {
-        this.drawTunnelBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-      }
-    });
+    // 4. 건물 렌더링 (일반 디테일 <-> 간략화 오버뷰 스무스 크로스페이드)
+    if (detailAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = detailAlpha;
+      this.buildings.forEach((b) => {
+        if (b.isSecondary) return;
+        if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+        if (b.type === 'belt') {
+          this.drawBelt(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else {
+          this.drawMachineConnectors(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        }
+      });
+      this.buildings.forEach((b) => {
+        if (b.isSecondary) return;
+        if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+        if (isRotatorType(b.type)) {
+          this.drawRotatorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'half_destroyer') {
+          this.drawHalfDestroyerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'cutter') {
+          this.drawCutterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (isPainterType(b.type)) {
+          this.drawPainterBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'mixer') {
+          this.drawMixerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'stacker') {
+          this.drawStackerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'balancer' || b.type === 'balancer_merger' || b.type === 'balancer_splitter') {
+          this.drawBalancerBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'extractor') {
+          this.drawExtractorBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        } else if (b.type === 'tunnel') {
+          this.drawTunnelBase(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+        }
+      });
+      ctx.restore();
+    }
 
-    // 벨트 위 아이템 렌더링 (원작 0.5칸 간격 다중 아이템 + 90도 커브 궤적)
+    if (overviewBlend > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = overviewBlend;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = Math.max(2.5, tilePx * 0.44);
+      ctx.beginPath();
+      this.buildings.forEach((b) => {
+        if (b.isSecondary || b.type !== 'belt') return;
+        if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+        const cx = toScreenX(b.tx + 0.5);
+        const cy = toScreenY(b.ty + 0.5);
+        const turn = this.getBeltTurn(b);
+        const outX = cx + DIR_DX[b.dir] * tilePx * 0.52;
+        const outY = cy + DIR_DY[b.dir] * tilePx * 0.52;
+        if (turn === 'left' || turn === 'right') {
+          const inDir = turn === 'left' ? getLeftDir(b.dir) : getRightDir(b.dir);
+          const inX = cx + DIR_DX[inDir] * tilePx * 0.52;
+          const inY = cy + DIR_DY[inDir] * tilePx * 0.52;
+          ctx.moveTo(inX, inY);
+          ctx.quadraticCurveTo(cx, cy, outX, outY);
+        } else {
+          const backDir = getBackDir(b.dir);
+          ctx.moveTo(cx + DIR_DX[backDir] * tilePx * 0.52, cy + DIR_DY[backDir] * tilePx * 0.52);
+          ctx.lineTo(outX, outY);
+        }
+      });
+      ctx.stroke();
+
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = Math.max(1.5, tilePx * 0.24);
+      ctx.setLineDash([Math.max(3, tilePx * 0.35), Math.max(3, tilePx * 0.35)]);
+      ctx.beginPath();
+      this.buildings.forEach((b) => {
+        if (b.type !== 'tunnel' || b.tunnelKind === 'exit') return;
+        const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
+        if (!mate) return;
+        ctx.moveTo(toScreenX(b.tx + 0.5), toScreenY(b.ty + 0.5));
+        ctx.lineTo(toScreenX(mate.tx + 0.5), toScreenY(mate.ty + 0.5));
+      });
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const overviewColors = {
+        extractor: '#64748b',
+        cutter: '#38bdf8',
+        half_destroyer: '#0ea5e9',
+        rotator: '#f59e0b',
+        rotator_ccw: '#f59e0b',
+        rotator_180: '#d97706',
+        painter: '#ec4899',
+        painter_mirrored: '#ec4899',
+        mixer: '#a855f7',
+        stacker: '#10b981',
+        balancer: '#94a3b8',
+        balancer_merger: '#94a3b8',
+        balancer_splitter: '#94a3b8',
+        tunnel: '#475569'
+      };
+      this.buildings.forEach((b) => {
+        if (b.isSecondary || b.type === 'belt') return;
+        if (b.tx < minTx - 2 || b.tx > maxTx + 2 || b.ty < minTy - 2 || b.ty > maxTy + 2) return;
+        const extras = getExtraTileOffsets(b.type, b.dir);
+        let minX = b.tx;
+        let maxX = b.tx;
+        let minY = b.ty;
+        let maxY = b.ty;
+        for (const off of extras) {
+          minX = Math.min(minX, b.tx + off.dx);
+          maxX = Math.max(maxX, b.tx + off.dx);
+          minY = Math.min(minY, b.ty + off.dy);
+          maxY = Math.max(maxY, b.ty + off.dy);
+        }
+        const bx = toScreenX(minX) + 1;
+        const by = toScreenY(minY) + 1;
+        const bw = (maxX - minX + 1) * tilePx - 2;
+        const bh = (maxY - minY + 1) * tilePx - 2;
+        const col = overviewColors[b.type] || '#475569';
+        roundRectPath(ctx, bx, by, bw, bh, Math.max(2, tilePx * 0.16));
+        ctx.fillStyle = col;
+        ctx.fill();
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    // 벨트 위 아이템 렌더링 (원작 0.5칸 간격 다중 아이템 + 90도 커브 궤적, 오버뷰 모드에서는 생략)
     const drawItemOnTile = (b, code, progress, turn) => {
       const sx = toScreenX(b.tx);
       const sy = toScreenY(b.ty);
@@ -5430,81 +6025,152 @@ export class ShapezEngine {
       drawItemCached(ctx, code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO);
     };
 
-    this.buildings.forEach((b) => {
-      if (b.isSecondary) return;
-      if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
-      if (b.type === 'belt' && b.items && b.items.length > 0) {
-        const turn = this.getBeltTurn(b);
-        for (let i = b.items.length - 1; i >= 0; i--) {
-          drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
-        }
-      } else if (b.type === 'tunnel' && b.tunnelKind !== 'exit' && b.tunnelItems && b.tunnelItems.length > 0) {
-        const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
-        const span = mate ? Math.abs(mate.tx - b.tx) + Math.abs(mate.ty - b.ty) : 0;
-        for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
-          const it = b.tunnelItems[i];
-          const u = it.progress - 0.5;
-          if (u < 0.25) {
-            // 터널 입구 진입 & 지하 하강 구간 (0 <= progress < 0.75)
-            const sink = Math.max(0, u / 0.25);
-            const scale = 1 - 0.18 * sink;
-            const alpha = 1 - 0.28 * sink;
-            const sx = toScreenX(b.tx);
-            const sy = toScreenY(b.ty);
-            const rad = (b.dir * Math.PI) / 2;
-            const ly = (0.5 - it.progress) * tilePx;
-            const ix = sx + tilePx / 2 - ly * Math.sin(rad);
-            const iy = sy + tilePx / 2 + ly * Math.cos(rad);
-            ctx.save();
-            ctx.globalAlpha *= alpha;
-            drawItemCached(ctx, it.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO * scale);
-            ctx.restore();
-          } else if (mate && u > span - 0.25) {
-            // 터널 출구 상승 & 벨트 배출 구간 (span - 0.25 < u)
-            const rise = Math.min(1, (u - (span - 0.25)) / 0.35);
-            const scale = 0.82 + 0.18 * rise;
-            const alpha = 0.72 + 0.28 * rise;
-            const sx = toScreenX(mate.tx);
-            const sy = toScreenY(mate.ty);
-            const rad = (b.dir * Math.PI) / 2;
-            const ly = -(u - span) * tilePx;
-            const ix = sx + tilePx / 2 - ly * Math.sin(rad);
-            const iy = sy + tilePx / 2 + ly * Math.cos(rad);
-            ctx.save();
-            ctx.globalAlpha *= alpha;
-            drawItemCached(ctx, it.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO * scale);
-            ctx.restore();
+    if (detailAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = detailAlpha;
+      this.buildings.forEach((b) => {
+        if (b.isSecondary) return;
+        if (b.tx < minTx - 1 || b.tx > maxTx + 1 || b.ty < minTy - 1 || b.ty > maxTy + 1) return;
+        if (b.type === 'belt' && b.items && b.items.length > 0) {
+          const turn = this.getBeltTurn(b);
+          for (let i = b.items.length - 1; i >= 0; i--) {
+            drawItemOnTile(b, b.items[i].code, b.items[i].progress, turn);
+          }
+        } else if (b.type === 'tunnel' && b.tunnelKind !== 'exit' && b.tunnelItems && b.tunnelItems.length > 0) {
+          const mate = this.findMatchingTunnelExit(b.tx, b.ty, b.dir);
+          const span = mate ? Math.abs(mate.tx - b.tx) + Math.abs(mate.ty - b.ty) : 0;
+          for (let i = b.tunnelItems.length - 1; i >= 0; i--) {
+            const it = b.tunnelItems[i];
+            const u = it.progress - 0.5;
+            if (u < 0.25) {
+              // 터널 입구 진입 & 지하 하강 구간 (0 <= progress < 0.75)
+              const sink = Math.max(0, u / 0.25);
+              const scale = 1 - 0.18 * sink;
+              const alpha = 1 - 0.28 * sink;
+              const sx = toScreenX(b.tx);
+              const sy = toScreenY(b.ty);
+              const rad = (b.dir * Math.PI) / 2;
+              const ly = (0.5 - it.progress) * tilePx;
+              const ix = sx + tilePx / 2 - ly * Math.sin(rad);
+              const iy = sy + tilePx / 2 + ly * Math.cos(rad);
+              ctx.save();
+              ctx.globalAlpha *= alpha;
+              drawItemCached(ctx, it.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO * scale);
+              ctx.restore();
+            } else if (mate && u > span - 0.25) {
+              // 터널 출구 상승 & 벨트 배출 구간 (span - 0.25 < u)
+              const rise = Math.min(1, (u - (span - 0.25)) / 0.35);
+              const scale = 0.82 + 0.18 * rise;
+              const alpha = 0.72 + 0.28 * rise;
+              const sx = toScreenX(mate.tx);
+              const sy = toScreenY(mate.ty);
+              const rad = (b.dir * Math.PI) / 2;
+              const ly = -(u - span) * tilePx;
+              const ix = sx + tilePx / 2 - ly * Math.sin(rad);
+              const iy = sy + tilePx / 2 + ly * Math.cos(rad);
+              ctx.save();
+              ctx.globalAlpha *= alpha;
+              drawItemCached(ctx, it.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO * scale);
+              ctx.restore();
+            }
           }
         }
-      }
-    });
+      });
 
-    // 허브/기계 본체 안으로 빨려들어가는 진입 슬라이드 아이템 렌더링
-    for (let i = 0; i < this.enteringItems.length; i++) {
-      const ent = this.enteringItems[i];
-      if (ent.tx < minTx - 1 || ent.tx > maxTx + 1 || ent.ty < minTy - 1 || ent.ty > maxTy + 1) continue;
-      const sx = toScreenX(ent.tx);
-      const sy = toScreenY(ent.ty);
-      const cx = sx + tilePx / 2;
-      const cy = sy + tilePx / 2;
-      const moveDir = getBackDir(ent.fromDir);
-      const offset = (ent.progress - 0.5) * tilePx;
-      const ix = cx + DIR_DX[moveDir] * offset;
-      const iy = cy + DIR_DY[moveDir] * offset;
-      drawItemCached(ctx, ent.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO);
+      // 허브/기계 본체 안으로 빨려들어가는 진입 슬라이드 아이템 렌더링
+      for (let i = 0; i < this.enteringItems.length; i++) {
+        const ent = this.enteringItems[i];
+        if (ent.tx < minTx - 1 || ent.tx > maxTx + 1 || ent.ty < minTy - 1 || ent.ty > maxTy + 1) continue;
+        const sx = toScreenX(ent.tx);
+        const sy = toScreenY(ent.ty);
+        const cx = sx + tilePx / 2;
+        const cy = sy + tilePx / 2;
+        const moveDir = getBackDir(ent.fromDir);
+        const offset = (ent.progress - 0.5) * tilePx;
+        const ix = cx + DIR_DX[moveDir] * offset;
+        const iy = cy + DIR_DY[moveDir] * offset;
+        drawItemCached(ctx, ent.code, ix, iy, tilePx * BELT_ITEM_SIZE_RATIO);
+      }
+
+      // 벨트 외 건물 렌더링
+      this.buildings.forEach((b) => {
+        if (b.isSecondary || b.type === 'belt') return;
+        if (b.tx < minTx - 2 || b.tx > maxTx + 2 || b.ty < minTy - 2 || b.ty > maxTy + 2) return;
+        this.drawMachine(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
+      });
+      ctx.restore();
     }
 
-    // 벨트 외 건물 렌더링
-    this.buildings.forEach((b) => {
-      if (b.isSecondary || b.type === 'belt') return;
-      if (b.tx < minTx - 2 || b.tx > maxTx + 2 || b.ty < minTy - 2 || b.ty > maxTy + 2) return;
-      this.drawMachine(ctx, b, toScreenX(b.tx), toScreenY(b.ty), tilePx);
-    });
+    // 5. 중앙 허브 (4x4) 렌더링 + 시야 내 허브 가시성 콜백
+    const hubSx = toScreenX(HUB_MIN);
+    const hubSy = toScreenY(HUB_MIN);
+    const hubSize = tilePx * 4;
+    this.drawHub(ctx, hubSx, hubSy, hubSize);
+    const hubVisible =
+      hubSx + hubSize > 0 &&
+      hubSx < this.width &&
+      hubSy + hubSize > 0 &&
+      hubSy < this.height;
+    if (hubVisible !== this._lastHubVisible) {
+      this._lastHubVisible = hubVisible;
+      this.callbacks.onHubVisibilityChange?.(hubVisible);
+    }
 
-    // 5. 중앙 허브 (4x4) 렌더링
-    this.drawHub(ctx, toScreenX(HUB_MIN), toScreenY(HUB_MIN), tilePx * 4);
+    // 6. 인접 잠금 구역 자물쇠 + 필요 도형 + 수량(30 / 30) 바닥 각인
+    const drawPadlock = (lx, ly, lSize, unlocked, armed, openRatio = unlocked ? 1 : 0) => {
+      const bw = lSize * 0.76;
+      const bh = lSize * 0.56;
+      const shR = lSize * 0.24;
+      const bodyTop = ly - bh * 0.1;
+      const shLift = openRatio * shR * 0.42;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
-    // 6. 인접 잠금 구역 해금 배지
+      // U자 고리 (중앙 정렬 유지, 몸통 안쪽으로 침범하지 않도록 butt 마감)
+      const bodyStrokeW = Math.max(1.5, lSize * 0.08);
+      const joinY = bodyTop - bodyStrokeW * 0.25;
+      ctx.strokeStyle = unlocked ? (armed ? '#15803d' : '#059669') : '#64748b';
+      ctx.lineWidth = Math.max(2, lSize * 0.13);
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      if (openRatio > 0.05) {
+        const leftGap = openRatio * shR * 0.62;
+        ctx.moveTo(lx - shR, bodyTop - leftGap);
+        ctx.lineTo(lx - shR, bodyTop - shR * 0.35 - shLift);
+        ctx.arc(lx, bodyTop - shR * 0.35 - shLift, shR, Math.PI, 0, false);
+        ctx.lineTo(lx + shR, joinY);
+      } else {
+        ctx.moveTo(lx - shR, joinY);
+        ctx.lineTo(lx - shR, bodyTop - shR * 0.35);
+        ctx.arc(lx, bodyTop - shR * 0.35, shR, Math.PI, 0, false);
+        ctx.lineTo(lx + shR, joinY);
+      }
+      ctx.stroke();
+
+      // 자물쇠 몸통
+      roundRectPath(ctx, lx - bw / 2, bodyTop, bw, bh, lSize * 0.12);
+      ctx.fillStyle = unlocked ? (armed ? '#22c55e' : '#10b981') : '#94a3b8';
+      ctx.fill();
+      ctx.strokeStyle = unlocked ? '#064e3b' : '#475569';
+      ctx.lineWidth = bodyStrokeW;
+      ctx.stroke();
+
+      // 열쇠 구멍 (겹침 없이 단일 실루엣)
+      const keyR = lSize * 0.085;
+      const keyCy = bodyTop + bh * 0.4;
+      const slotHalfW = lSize * 0.036;
+      const joinAng = Math.asin(Math.min(0.95, slotHalfW / keyR));
+      ctx.fillStyle = unlocked ? '#ecfdf5' : '#e2e8f0';
+      ctx.beginPath();
+      ctx.arc(lx, keyCy, keyR, Math.PI / 2 + joinAng, Math.PI / 2 - joinAng, false);
+      ctx.lineTo(lx + slotHalfW, bodyTop + bh * 0.74);
+      ctx.lineTo(lx - slotHalfW, bodyTop + bh * 0.74);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
         if (!this.isChunkAdjacentToUnlocked(cx, cy)) continue;
@@ -5512,23 +6178,262 @@ export class ShapezEngine {
         const sy = toScreenY(cy * CHUNK_SIZE);
         const cw = CHUNK_SIZE * tilePx;
         const cost = getChunkUnlockCost(cx, cy);
-        const canAfford = (this.delivered[cost.shape] || 0) >= cost.count;
-        const badgeW = Math.min(cw - 16, 128);
-        const badgeH = 34;
-        const bx = sx + cw / 2 - badgeW / 2;
-        const by = sy + cw / 2 - badgeH / 2;
-        ctx.fillStyle = canAfford ? '#ffffff' : '#f1f5f9';
-        ctx.fillRect(bx, by, badgeW, badgeH);
-        ctx.strokeStyle = canAfford ? '#d97706' : '#94a3b8';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(bx, by, badgeW, badgeH);
+        const have = this.delivered[cost.shape] || 0;
+        const shownHave = Math.min(have, cost.count);
+        const canAfford = have >= cost.count;
+        const isArmed = canAfford && this.armedChunkKey === chunkKey(cx, cy);
 
-        drawItemCached(ctx, cost.shape, bx + 18, by + 17, 20);
-        ctx.fillStyle = canAfford ? '#b45309' : '#475569';
-        ctx.font = '800 12px Pretendard, sans-serif';
-        ctx.textAlign = 'left';
+        const midX = sx + cw / 2;
+        const midY = sy + cw / 2;
+        if (cw < 48) continue;
+        const lockSize = Math.max(12, Math.min(68, cw * 0.13));
+        const iconSize = Math.round(Math.max(18, Math.min(96, cw * 0.21)) / 2) * 2;
+        const fontSize = Math.max(10, Math.min(42, Math.round(cw * 0.085)));
+        const labelText = `${shownHave} / ${cost.count}`;
+
+        ctx.save();
+        if (!canAfford) ctx.globalAlpha = 0.78;
+        drawPadlock(midX, midY - iconSize * 1.02, lockSize, canAfford, isArmed);
+        ctx.restore();
+
+        ctx.save();
+        if (!canAfford) ctx.globalAlpha = 0.6;
+        drawItemCached(ctx, cost.shape, midX, midY - iconSize * 0.02, iconSize);
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = `900 ${fontSize}px Pretendard, sans-serif`;
+        ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`해금 (${cost.count})`, bx + 34, by + 17);
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = Math.max(2.5, fontSize * 0.2);
+        ctx.strokeText(labelText, midX, midY + iconSize * 0.88);
+        ctx.fillStyle = isArmed ? '#14532d' : canAfford ? '#065f46' : '#334155';
+        ctx.fillText(labelText, midX, midY + iconSize * 0.88);
+        ctx.restore();
+      }
+    }
+
+    // 6-1. 구역 해금 직후 애니메이션 (자물쇠 흔들림 -> 딸깍 열림 -> 위로 떠오르며 페이드아웃)
+    for (const anim of this.unlockAnims) {
+      const sx = toScreenX(anim.cx * CHUNK_SIZE);
+      const sy = toScreenY(anim.cy * CHUNK_SIZE);
+      const cw = CHUNK_SIZE * tilePx;
+      if (cw < 48) continue;
+
+      const midX = sx + cw / 2;
+      const midY = sy + cw / 2;
+      const lockSize = Math.max(12, Math.min(68, cw * 0.13));
+      const iconSize = Math.round(Math.max(18, Math.min(96, cw * 0.21)) / 2) * 2;
+      const fontSize = Math.max(10, Math.min(42, Math.round(cw * 0.085)));
+      const t = anim.t;
+
+      // 0.00~0.30: 흔들림 / 0.30~0.46: 딸깍 열림 / 0.46~1.00: 떠오르며 희미해짐
+      let shakeAng = 0;
+      let openRatio = 0;
+      let lockScale = 1;
+      let floatY = 0;
+      let alpha = 1;
+
+      if (t < 0.3) {
+        const u = t / 0.3;
+        shakeAng = Math.sin(u * Math.PI * 5) * 0.24 * (1 - u * 0.25);
+        openRatio = 0;
+      } else if (t < 0.46) {
+        const u = (t - 0.3) / 0.16;
+        openRatio = 1 - Math.pow(1 - u, 3);
+        lockScale = 1 + Math.sin(u * Math.PI) * 0.18;
+      } else {
+        const u = (t - 0.46) / 0.54;
+        const eased = 1 - Math.pow(1 - u, 2);
+        openRatio = 1;
+        floatY = -eased * iconSize * 0.3;
+        alpha = Math.max(0, 1 - eased);
+      }
+
+      if (alpha <= 0.01) continue;
+
+      // 딸깍 열림 순간 파동 링 (0.30~0.72)
+      if (t >= 0.3 && t < 0.72) {
+        const ringU = (t - 0.3) / 0.42;
+        ctx.save();
+        ctx.strokeStyle = `rgba(16, 185, 129, ${(0.55 * (1 - ringU)).toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.5, lockSize * 0.08);
+        ctx.beginPath();
+        ctx.arc(midX, midY - iconSize * 1.02, lockSize * (0.65 + ringU * 1.25), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // 흔들리고 딸깍 열리는 자물쇠
+      ctx.save();
+      ctx.translate(midX, midY - iconSize * 1.02 + floatY);
+      if (shakeAng !== 0) ctx.rotate(shakeAng);
+      if (lockScale !== 1) ctx.scale(lockScale, lockScale);
+      drawPadlock(0, 0, lockSize, t >= 0.3, true, openRatio);
+      ctx.restore();
+
+      // 도형과 수량도 함께 부드럽게 사라짐
+      drawItemCached(ctx, anim.cost.shape, midX, midY - iconSize * 0.02 + floatY * 0.6, iconSize);
+
+      const labelText = `${anim.cost.count} / ${anim.cost.count}`;
+      ctx.font = `900 ${fontSize}px Pretendard, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = Math.max(2.5, fontSize * 0.2);
+      ctx.strokeText(labelText, midX, midY + iconSize * 0.88 + floatY * 0.4);
+      ctx.fillStyle = '#15803d';
+      ctx.fillText(labelText, midX, midY + iconSize * 0.88 + floatY * 0.4);
+      ctx.restore();
+    }
+
+    // 6-2. 미개척 구역 구름(안개) 오버레이 (오버뷰 축소 시 서서히 투명해져 스무스하게 전환)
+    if (detailAlpha > 0.02) {
+      if (!this._cloudPattern) {
+        const pSize = 256;
+        const cCan = document.createElement('canvas');
+        cCan.width = pSize;
+        cCan.height = pSize;
+        const cCtx = cCan.getContext('2d');
+        cCtx.fillStyle = '#d4deec';
+        cCtx.fillRect(0, 0, pSize, pSize);
+
+        const puffs = [
+          [34, 46, 36],
+          [72, 34, 42],
+          [114, 52, 34],
+          [182, 42, 38],
+          [222, 58, 32],
+          [52, 134, 40],
+          [96, 122, 46],
+          [142, 138, 36],
+          [204, 152, 38],
+          [240, 134, 30],
+          [24, 212, 34],
+          [128, 216, 42],
+          [172, 202, 44],
+          [214, 222, 34]
+        ];
+        const drawSeamlessLayer = (ox, oy, fill) => {
+          cCtx.fillStyle = fill;
+          cCtx.beginPath();
+          for (const [px, py, pr] of puffs) {
+            for (let wx = -pSize; wx <= pSize; wx += pSize) {
+              for (let wy = -pSize; wy <= pSize; wy += pSize) {
+                const cxp = px + ox + wx;
+                const cyp = py + oy + wy;
+                if (cxp + pr < 0 || cxp - pr > pSize || cyp + pr < 0 || cyp - pr > pSize) continue;
+                cCtx.moveTo(cxp + pr, cyp);
+                cCtx.arc(cxp, cyp, pr, 0, Math.PI * 2);
+              }
+            }
+          }
+          cCtx.fill();
+        };
+
+        drawSeamlessLayer(0, 10, '#e3eaf4');
+        drawSeamlessLayer(0, 0, '#f3f6fb');
+        this._cloudPattern = ctx.createPattern(cCan, 'repeat');
+      }
+
+      let hasCloudChunks = false;
+      const cloudEdges = [];
+      ctx.save();
+      ctx.beginPath();
+      for (let cy = minCy - 1; cy <= maxCy + 1; cy++) {
+        for (let cx = minCx - 1; cx <= maxCx + 1; cx++) {
+          if (this.isChunkRevealed(cx, cy)) continue;
+          const sx = Math.round(toScreenX(cx * CHUNK_SIZE));
+          const sy = Math.round(toScreenY(cy * CHUNK_SIZE));
+          const ex = Math.round(toScreenX((cx + 1) * CHUNK_SIZE));
+          const ey = Math.round(toScreenY((cy + 1) * CHUNK_SIZE));
+          ctx.rect(sx, sy, ex - sx, ey - sy);
+          hasCloudChunks = true;
+
+          // 시야 청크와 맞닿은 경계 변을 수집해 뭉게구름 가장자리로 자연스럽게 덮음
+          if (this.isChunkRevealed(cx, cy - 1)) cloudEdges.push([sx, sy, ex, sy, 0, -1]);
+          if (this.isChunkRevealed(cx, cy + 1)) cloudEdges.push([sx, ey, ex, ey, 0, 1]);
+          if (this.isChunkRevealed(cx - 1, cy)) cloudEdges.push([sx, sy, sx, ey, -1, 0]);
+          if (this.isChunkRevealed(cx + 1, cy)) cloudEdges.push([ex, sy, ex, ey, 1, 0]);
+        }
+      }
+      if (hasCloudChunks && this._cloudPattern) {
+        if (typeof DOMMatrix !== 'undefined' && this._cloudPattern.setTransform) {
+          const z = Math.max(0.25, this.zoom);
+          this._cloudPattern.setTransform(new DOMMatrix().translate(toScreenX(0), toScreenY(0)).scale(z, z));
+        }
+        ctx.globalAlpha = detailAlpha;
+        ctx.fillStyle = this._cloudPattern;
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 구름 경계선 뭉게 테두리 (직각 칼날 제거)
+      if (cloudEdges.length > 0) {
+        const chunkW = CHUNK_SIZE * tilePx;
+        const puffR = chunkW * 0.145;
+        const drawEdgePuffs = (fill, ox, oy, rScale) => {
+          ctx.fillStyle = fill;
+          ctx.beginPath();
+          for (const [x1, y1, x2, y2, nx, ny] of cloudEdges) {
+            const steps = 4;
+            for (let i = 0; i <= steps; i++) {
+              const t = i / steps;
+              const px = x1 + (x2 - x1) * t + nx * puffR * 0.15 + ox;
+              const py = y1 + (y2 - y1) * t + ny * puffR * 0.15 + oy;
+              const r = puffR * rScale * (i % 2 === 0 ? 1.0 : 0.78);
+              ctx.moveTo(px + r, py);
+              ctx.arc(px, py, r, 0, Math.PI * 2);
+            }
+          }
+          ctx.fill();
+        };
+        ctx.save();
+        ctx.globalAlpha = detailAlpha;
+        drawEdgePuffs('#dbe4f0', 0, puffR * 0.18, 1.04);
+        drawEdgePuffs('#f3f6fb', 0, 0, 0.96);
+        ctx.restore();
+      }
+
+      // 새로 밝혀지는 구역 구름 걷힘 애니메이션
+      for (const anim of this.revealAnims) {
+        if (anim.cx < minCx - 1 || anim.cx > maxCx + 1 || anim.cy < minCy - 1 || anim.cy > maxCy + 1) continue;
+        const sx = Math.round(toScreenX(anim.cx * CHUNK_SIZE));
+        const sy = Math.round(toScreenY(anim.cy * CHUNK_SIZE));
+        const ex = Math.round(toScreenX((anim.cx + 1) * CHUNK_SIZE));
+        const ey = Math.round(toScreenY((anim.cy + 1) * CHUNK_SIZE));
+        const cw = ex - sx;
+        const ch = ey - sy;
+        const eased = 1 - Math.pow(1 - anim.t, 2);
+        const alpha = Math.max(0, 1 - eased);
+        if (alpha <= 0.01) continue;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const shift = eased * cw * 0.22;
+        ctx.translate(anim.dirX * shift, anim.dirY * shift);
+        ctx.fillStyle = '#e6edf7';
+        ctx.fillRect(sx, sy, cw, ch);
+        const r = cw * (0.28 * (1 - eased * 0.45));
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        [
+          [sx + cw * 0.3, sy + ch * 0.35],
+          [sx + cw * 0.68, sy + ch * 0.32],
+          [sx + cw * 0.48, sy + ch * 0.66],
+          [sx + cw * 0.72, sy + ch * 0.7]
+        ].forEach(([px, py]) => {
+          ctx.moveTo(px + r, py);
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+        });
+        ctx.fill();
+        ctx.restore();
       }
     }
 
@@ -7879,43 +8784,122 @@ export class ShapezEngine {
 
   drawHub(ctx, sx, sy, size) {
     const goal = getHubGoal(this.hubLevel);
-    const hubImg = getBuildingSprite('hub');
+    const overviewBlend = Math.max(
+      0,
+      Math.min(1, (OVERVIEW_ZOOM_MAX - this.zoom) / (OVERVIEW_ZOOM_MAX - OVERVIEW_ZOOM_MIN))
+    );
+    const detailAlpha = 1 - overviewBlend;
 
-    ctx.save();
-    if (hubImg && hubImg.complete && hubImg.naturalWidth > 0) {
-      const pad = size * 0.04;
-      ctx.drawImage(hubImg, sx - pad, sy - pad, size + pad * 2, size + pad * 2);
-    } else {
-      ctx.fillStyle = '#dfe5ef';
-      ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
-      ctx.strokeStyle = '#475569';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(sx + 2, sy + 2, size - 4, size - 4);
+    if (detailAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = detailAlpha;
+      const hubImg = getBuildingSprite('hub');
 
+      if (hubImg && hubImg.complete && hubImg.naturalWidth > 0) {
+        const pad = size * 0.04;
+        ctx.drawImage(hubImg, sx - pad, sy - pad, size + pad * 2, size + pad * 2);
+      } else {
+        ctx.fillStyle = '#dfe5ef';
+        ctx.fillRect(sx + 2, sy + 2, size - 4, size - 4);
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx + 2, sy + 2, size - 4, size - 4);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx + 14, sy + 14, size - 28, size - 28);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
+      }
+
+      // 빨간 책갈피 리본 정중앙 정렬 레벨 표기 (LV + 숫자, 허브 크기에 비례 축소)
+      const ribbonCx = sx + size * 0.189;
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(sx + 14, sy + 14, size - 28, size - 28);
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx + 14, sy + 14, size - 28, size - 28);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${Math.max(5, Math.round(size * 0.056))}px Pretendard, sans-serif`;
+      ctx.fillText('LV', ribbonCx, sy + size * 0.142);
+      ctx.font = `900 ${Math.max(7, Math.round(size * 0.095))}px Pretendard, sans-serif`;
+      ctx.fillText(String(this.hubLevel), ribbonCx, sy + size * 0.212);
+
+      // 목표 도형 렌더링 (상단 도형은 크기 0.36 유지하며 0.45 -> 0.285로 부드럽게 이동, 중단 층은 사이로 슬림하게 등장)
+      const p = this.hubDetailProg || 0;
+      const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const mainY = sy + size * (0.45 - 0.165 * eased);
+      renderItemToContext(ctx, goal.shape, sx + size / 2, mainY, size * 0.36);
+
+      if (eased > 0.08) {
+        const midT = Math.max(0, Math.min(1, (eased - 0.08) / 0.92));
+        const layers = parseShapeLayers(goal.shape);
+        const n = Math.max(1, layers.length);
+        const innerW = size * 0.7;
+        const gap = n > 1 ? size * 0.022 : 0;
+        const slotW = Math.min(size * 0.185, (innerW - gap * (n - 1)) / n);
+        const slotH = size * 0.195;
+        const totalW = slotW * n + gap * (n - 1);
+        const startX = sx + size / 2 - totalW / 2;
+        const slotY = sy + size * 0.46;
+        const midCenterY = slotY + slotH / 2;
+
+        ctx.save();
+        ctx.globalAlpha *= midT;
+        ctx.translate(sx + size / 2, midCenterY);
+        ctx.scale(0.86 + 0.14 * midT, 0.7 + 0.3 * midT);
+        ctx.translate(-(sx + size / 2), -midCenterY);
+
+        for (let li = 0; li < n; li++) {
+          const bx = startX + li * (slotW + gap);
+          const cxSlot = bx + slotW / 2;
+
+          ctx.fillStyle = '#475569';
+          ctx.font = `800 ${Math.max(7, Math.round(size * 0.042))}px Pretendard, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${li + 1}층`, cxSlot, slotY + size * 0.032);
+
+          const layerCode = layers[li].join('');
+          const itemCy = slotY + size * 0.125;
+          const itemSz = Math.min(slotW * 0.78, slotH * 0.7);
+          renderItemToContext(ctx, layerCode, cxSlot, itemCy, itemSz);
+
+          if (li < n - 1) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = `900 ${Math.max(8, Math.round(size * 0.046))}px Pretendard, sans-serif`;
+            ctx.fillText('+', bx + slotW + gap / 2, itemCy);
+          }
+        }
+        ctx.restore();
+      }
+
+      ctx.fillStyle = '#111827';
+      ctx.font = `900 ${Math.max(7, Math.round(size * 0.105))}px Pretendard, sans-serif`;
+      ctx.textAlign = 'center';
+      const goalText = goal.throughputOnly ? `${this.hubProgress} / ${goal.count}/s` : `${this.hubProgress} / ${goal.count}`;
+      ctx.fillText(goalText, sx + size / 2, sy + size * 0.77);
+      ctx.restore();
     }
 
-    // 빨간 책갈피 리본 안쪽 레벨 표기 (화이트 텍스트)
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `800 ${Math.max(8, Math.round(size * 0.055))}px Pretendard, sans-serif`;
-    ctx.fillText('LVL', sx + size * 0.198, sy + size * 0.145);
-    ctx.font = `900 ${Math.max(11, Math.round(size * 0.095))}px Pretendard, sans-serif`;
-    ctx.fillText(String(this.hubLevel), sx + size * 0.198, sy + size * 0.215);
+    if (overviewBlend > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = overviewBlend;
+      const r = Math.max(3, size * 0.06);
+      roundRectPath(ctx, sx + 1, sy + 1, size - 2, size - 2, r);
+      ctx.fillStyle = '#dfe5ef';
+      ctx.fill();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(1.8, size * 0.032);
+      ctx.stroke();
 
-    // 목표 도형 렌더링
-    renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size * 0.45, size * 0.36);
+      const inset = Math.max(4, size * 0.11);
+      roundRectPath(ctx, sx + inset, sy + inset, size - inset * 2, size - inset * 2, Math.max(2, r * 0.65));
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
 
-    ctx.fillStyle = '#111827';
-    ctx.font = `900 ${Math.max(12, Math.round(size * 0.105))}px Pretendard, sans-serif`;
-    ctx.textAlign = 'center';
-    const goalText = goal.throughputOnly ? `${this.hubProgress} / ${goal.count}/s` : `${this.hubProgress} / ${goal.count}`;
-    ctx.fillText(goalText, sx + size / 2, sy + size * 0.77);
-    ctx.restore();
+      renderItemToContext(ctx, goal.shape, sx + size / 2, sy + size / 2, size * 0.54);
+      ctx.restore();
+    }
   }
 }

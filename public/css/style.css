@@ -3215,20 +3215,70 @@ button:disabled {
   flex-shrink: 0;
 }
 
-.shapez-dev-level-bar {
+.shapez-goal-hud {
   position: absolute;
-  left: 12px;
-  top: 12px;
+  left: 16px;
+  top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  box-shadow: none;
+  z-index: 14;
+  cursor: var(--app-pointer);
+  user-select: none;
+  outline: none;
+  opacity: 1;
+  transition: transform 0.18s ease, opacity 0.2s ease;
+}
+
+.shapez-goal-hud.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
+}
+
+.shapez-goal-hud:hover {
+  transform: scale(1.04);
+}
+
+.shapez-goal-hud:active {
+  transform: scale(0.97);
+}
+
+.shapez-goal-hud .hub-goal-img {
+  width: 52px;
+  height: 52px;
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(15, 23, 42, 0.2));
+}
+
+.shapez-goal-prog {
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: #1e293b;
+  text-shadow:
+    -2px -2px 0 rgba(255, 255, 255, 0.94),
+    2px -2px 0 rgba(255, 255, 255, 0.94),
+    -2px 2px 0 rgba(255, 255, 255, 0.94),
+    2px 2px 0 rgba(255, 255, 255, 0.94);
+  white-space: nowrap;
+}
+
+.shapez-dev-level-bar {
   display: inline-flex;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
   padding: 5px;
+  margin-right: 4px;
   background: var(--surface-panel);
   border: 2px solid var(--border-hard);
   border-radius: 4px;
   box-shadow: var(--pixel-shadow-sm);
-  z-index: 14;
   white-space: nowrap;
 }
 
@@ -3452,11 +3502,19 @@ button:disabled {
   pointer-events: none;
 }
 
-.shapez-quick-bar {
+.shapez-right-dock {
   position: absolute;
   right: 0;
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 14;
+}
+
+.shapez-quick-bar {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -3466,7 +3524,6 @@ button:disabled {
   border: none;
   border-radius: 0;
   box-shadow: none;
-  z-index: 14;
 }
 
 .shapez-quick-btn {

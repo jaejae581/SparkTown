@@ -48,7 +48,6 @@ let notebook = null;
 let answerPad = null;
 let wrongBlinkTimer = null;
 let inspectedBuilding = null;
-let pendingChunk = null;
 let lastDockTapAt = 0;
 
 function markDirty() {
@@ -116,7 +115,7 @@ function renderTopStats() {
     if (devLvInput && document.activeElement !== devLvInput) {
       devLvInput.value = String(shapezEngine.hubLevel);
     }
-    if (imgEl) imgEl.src = getShapePreviewUrl(goal.shape, 32);
+    if (imgEl) imgEl.src = getShapePreviewUrl(goal.shape, 64);
     if (progEl) {
       progEl.textContent = goal.throughputOnly
         ? `${shapezEngine.hubProgress} / ${goal.count}/s`
@@ -408,25 +407,6 @@ function updateHistoryButtons(canUndo, canRedo) {
   const rBtn = document.getElementById('btn-shapez-redo');
   if (uBtn) uBtn.disabled = !canUndo;
   if (rBtn) rBtn.disabled = !canRedo;
-}
-
-function updateChunkUnlockBar(info) {
-  pendingChunk = info || null;
-  const bar = document.getElementById('chunk-unlock-bar');
-  if (!bar) return;
-
-  if (!info || !shapezEngine) {
-    bar.classList.add('hidden');
-    return;
-  }
-
-  const have = shapezEngine.delivered[info.cost.shape] || 0;
-  document.getElementById('chunk-unlock-title').textContent = `구역 (${info.cx}, ${info.cy}) 확장`;
-  document.getElementById('chunk-unlock-img').src = getShapePreviewUrl(info.cost.shape, 32);
-  document.getElementById('chunk-unlock-cost').textContent = `${have} / ${info.cost.count}`;
-  const unlockBtn = document.getElementById('btn-chunk-unlock');
-  if (unlockBtn) unlockBtn.disabled = have < info.cost.count;
-  bar.classList.remove('hidden');
 }
 
 function renderUpgradesPanel() {
@@ -777,9 +757,6 @@ export function startGameSession(sessionData, onLogout) {
         if (!document.getElementById('panel-tab-upgrades').classList.contains('hidden')) {
           renderUpgradesPanel();
         }
-        if (pendingChunk) {
-          updateChunkUnlockBar(pendingChunk);
-        }
         markDirty();
         shapezTutorial?.evaluate();
       },
@@ -797,7 +774,6 @@ export function startGameSession(sessionData, onLogout) {
         renderShapezDock();
       },
       onInspectBuilding: (info) => {
-        updateChunkUnlockBar(null);
         updateInspectorBar(info);
       },
       onSelectionMenu: (info) => {
@@ -809,9 +785,18 @@ export function startGameSession(sessionData, onLogout) {
       onHistoryChange: (canUndo, canRedo) => {
         updateHistoryButtons(canUndo, canRedo);
       },
-      onSelectLockedChunk: (info) => {
-        updateInspectorBar(null);
-        updateChunkUnlockBar(info);
+      onChunkUnlocked: () => {
+        playBuySound();
+        renderTopStats();
+        markDirty();
+        flushSave();
+        showToast('새 구역 해금 완료', 'success');
+      },
+      onChunkInsufficient: (info) => {
+        showToast(`필요 도형 부족 (${info.have} / ${info.need})`, 'error');
+      },
+      onHubVisibilityChange: (visible) => {
+        document.getElementById('shapez-goal-hud')?.classList.toggle('is-hidden', visible);
       }
     });
     shapezEngine.start(session.student.gameState.shapezState);
@@ -894,7 +879,6 @@ export function startGameSession(sessionData, onLogout) {
   updateSelectionMenu(null);
   updatePasteMenu(null);
   updateHistoryButtons(false, false);
-  updateChunkUnlockBar(null);
   renderShapezDock();
   renderTopStats();
   renderUpgradesPanel();
@@ -928,7 +912,6 @@ export function stopGameSession() {
     answerPad = null;
   }
   inspectedBuilding = null;
-  pendingChunk = null;
   session = null;
 }
 
@@ -958,6 +941,10 @@ export function initGameEvents() {
   document.getElementById('btn-dev-next-lv')?.addEventListener('click', () =>
     setDevHubLevel(shapezEngine ? shapezEngine.hubLevel + 1 : 1)
   );
+  document.getElementById('shapez-goal-hud')?.addEventListener('click', () => {
+    if (!shapezEngine) return;
+    shapezEngine.panTo(0, 0, 0.42);
+  });
   const devLvInputEl = document.getElementById('dev-hub-level-input');
   if (devLvInputEl) {
     const commitDevInput = () => setDevHubLevel(devLvInputEl.value);
@@ -1045,24 +1032,6 @@ export function initGameEvents() {
     shapezEngine.selectedTileKey = null;
     updateInspectorBar(null);
     markDirty();
-  });
-
-  document.getElementById('btn-chunk-unlock')?.addEventListener('click', () => {
-    if (!shapezEngine || !pendingChunk) return;
-    if (shapezEngine.unlockChunk(pendingChunk.cx, pendingChunk.cy)) {
-      playBuySound();
-      updateChunkUnlockBar(null);
-      renderTopStats();
-      markDirty();
-      flushSave();
-      showToast('새 구역 해금 완료', 'success');
-    } else {
-      showToast('필요 도형 부족', 'error');
-    }
-  });
-
-  document.getElementById('btn-chunk-cancel')?.addEventListener('click', () => {
-    updateChunkUnlockBar(null);
   });
 
   document.querySelectorAll('[data-army-brush]').forEach((btn) => {
@@ -1211,6 +1180,7 @@ export function initGameEvents() {
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && shapezEngine) {
+      shapezEngine.armedChunkKey = null;
       shapezEngine.setTool('select');
       renderShapezDock();
       return;

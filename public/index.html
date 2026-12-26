@@ -359,30 +359,11 @@
               <button type="button" id="btn-paste-rotate" class="btn-primary btn-sm hidden" title="회전 (R)">↻ 회전</button>
             </div>
 
-            <!-- 잠긴 구역 해금 바 -->
-            <div id="chunk-unlock-bar" class="grid-inspector-bar retro-window hidden">
-              <div class="inspector-meta">
-                <strong id="chunk-unlock-title" class="inspector-name">구역 확장</strong>
-                <img id="chunk-unlock-img" class="hub-goal-img" alt="필요 도형" />
-                <span id="chunk-unlock-cost" class="inspector-stats tabular-nums">0 / 30</span>
-              </div>
-              <div class="inspector-actions">
-                <button type="button" id="btn-chunk-unlock" class="btn-green btn-sm">구역 해금</button>
-                <button type="button" id="btn-chunk-cancel" class="btn-secondary btn-sm">취소</button>
-              </div>
-            </div>
-
-            <!-- 좌측 상단: 개발용 허브 레벨 테스트 버튼 -->
-            <div id="shapez-dev-level-bar" class="shapez-dev-level-bar">
-              <label class="shapez-dev-lv-wrap" title="레벨 직접 입력">
-                <span class="shapez-dev-prefix">LV.</span>
-                <input type="number" id="dev-hub-level-input" class="shapez-dev-input tabular-nums" min="1" step="1" value="1" />
-              </label>
-              <div class="shapez-dev-nav-row">
-                <button type="button" id="btn-dev-prev-lv" class="shapez-dev-btn" title="이전 레벨" aria-label="이전 레벨">←</button>
-                <button type="button" id="btn-dev-next-lv" class="shapez-dev-btn" title="다음 레벨" aria-label="다음 레벨">→</button>
-              </div>
-            </div>
+            <!-- 좌측 상단: 배경에 동화된 허브 목표 HUD (클릭 시 허브로 부드럽게 이동) -->
+            <button type="button" id="shapez-goal-hud" class="shapez-goal-hud" title="허브로 이동">
+              <img id="hub-goal-img" class="hub-goal-img" alt="목표 도형" />
+              <span id="hub-goal-progress" class="shapez-goal-prog tabular-nums">0 / 30</span>
+            </button>
 
             <!-- 상단 중앙: Shapez 1 건물 아이콘 전용 독 -->
             <div id="shapez-dock" class="shapez-dock">
@@ -405,8 +386,19 @@
               </div>
             </div>
 
-            <!-- 우측 벽면: 자주 쓰는 퀵 도구 (선택 / 화면이동 / 철거 / 실행취소 / 다시실행) -->
-            <div id="shapez-quick-bar" class="shapez-quick-bar">
+            <!-- 우측 벽면: 개발용 레벨 바 + 자주 쓰는 퀵 도구 리모콘 -->
+            <div class="shapez-right-dock">
+              <div id="shapez-dev-level-bar" class="shapez-dev-level-bar">
+                <label class="shapez-dev-lv-wrap" title="레벨 직접 입력">
+                  <span class="shapez-dev-prefix">LV.</span>
+                  <input type="number" id="dev-hub-level-input" class="shapez-dev-input tabular-nums" min="1" step="1" value="1" />
+                </label>
+                <div class="shapez-dev-nav-row">
+                  <button type="button" id="btn-dev-prev-lv" class="shapez-dev-btn" title="이전 레벨" aria-label="이전 레벨">←</button>
+                  <button type="button" id="btn-dev-next-lv" class="shapez-dev-btn" title="다음 레벨" aria-label="다음 레벨">→</button>
+                </div>
+              </div>
+              <div id="shapez-quick-bar" class="shapez-quick-bar">
               <button type="button" id="btn-tool-select" class="shapez-quick-btn active" data-quick-tool="select" title="선택 커서 (클릭·드래그 박스 선택)">
                 <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
                   <path d="M4 3l7 17 2.5-6.5L20 11 4 3z"/>
@@ -432,6 +424,7 @@
                   <polyline points="15 14 20 9 15 4"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>
                 </svg>
               </button>
+              </div>
             </div>
           </div>
 
